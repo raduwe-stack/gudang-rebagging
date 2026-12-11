@@ -6,7 +6,7 @@ window.APP_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbyPDXTPUE6GMw546OZfUdyM2oewVtOeFLo0m9PdpvEZTcEzREbXiTl9qTacaIQvhDQt/exec',
 
   // OAuth Client ID (Google Cloud Console). HARUS sama dengan GOOGLE_CLIENT_ID di Config.gs
-  GOOGLE_CLIENT_ID: '805899081207-pc5b0tb9urlt9e5jf3akpc52eoc1qmtd.apps.googleusercontent.com805899081207-pc5b0tb9urlt9e5jf3akpc52eoc1qmtd.apps.googleusercontent.com',
+  GOOGLE_CLIENT_ID: '805899081207-pc5b0tb9urlt9e5jf3akpc52eoc1qmtd.apps.googleusercontent.com',
 
   APP_VERSION: '1.2.0',
 

@@ -1,0 +1,96 @@
+/* ============================================================
+   FILE: sync.js — Antrean offline & sinkronisasi
+   ------------------------------------------------------------
+   Alur satu transaksi:
+     input → disimpan di HP (status "menunggu", UUID dibuat di HP)
+           → saat online: dikirim per kelompok maks. 20
+           → server balas: ok / duplikat → "terkirim"
+                            ditolak     → "ditolak" (tidak dikirim ulang, tampil alasannya)
+                            gagal/jaringan → tetap "menunggu", dicoba lagi otomatis
+   Pemicu sinkron: aplikasi dibuka, sinyal kembali, aplikasi kembali ke layar,
+   setiap 60 detik saat online, dan langsung setelah menyimpan input.
+   ============================================================ */
+const Sync = (() => {
+  let running = false;
+  const listeners = new Set();
+  const emit = (e) => listeners.forEach((f) => f(e));
+
+  async function enqueue(type, data, label) {
+    const user = await DB.kv('user');
+    const item = {
+      uuid: uuid(), type, data, label: label || type,
+      email: user?.email || '', clientTime: new Date().toISOString(),
+      status: 'menunggu', tries: 0, createdAt: Date.now()
+    };
+    await DB.put('outbox', item);
+    emit({ type: 'queue' });
+    setTimeout(() => run(), 300);
+    return item;
+  }
+
+  async function pending() {
+    const user = await DB.kv('user');
+    return (await DB.all('outbox')).filter((x) => x.status === 'menunggu' && (!user || x.email === user.email));
+  }
+
+  async function run({ refreshData = true } = {}) {
+    if (running || !navigator.onLine) return;
+    running = true; emit({ type: 'start' });
+    let sent = 0, rejected = 0, error = null;
+    try {
+      const items = (await pending()).sort((a, b) => a.createdAt - b.createdAt);
+      for (let i = 0; i < items.length; i += 20) {
+        const batch = items.slice(i, i + 20);
+        const res = await Api.call('sync', {
+          items: batch.map((x) => ({ uuid: x.uuid, type: x.type, data: x.data, clientTime: x.clientTime }))
+        });
+        for (const r of res.results) {
+          const it = batch.find((x) => x.uuid === r.uuid);
+          if (!it) continue;
+          it.tries++; it.lastTry = Date.now();
+          if (r.status === 'ok' || r.status === 'duplikat') { it.status = 'terkirim'; it.ref = r.ref; it.sentAt = Date.now(); sent++; }
+          else if (r.status === 'ditolak') { it.status = 'ditolak'; it.pesan = r.pesan; rejected++; }
+          else { it.pesan = r.pesan; }
+          await DB.put('outbox', it);
+        }
+      }
+      await prune();
+      if (sent || refreshData) await refresh();
+      await DB.kv('lastSync', Date.now());
+    } catch (e) {
+      error = e;
+    } finally {
+      running = false;
+      emit({ type: 'done', sent, rejected, error });
+    }
+  }
+
+  /** Ambil ulang data referensi & tabel dari server ke HP. */
+  async function refresh() {
+    if (!navigator.onLine) return;
+    const boot = await Api.call('bootstrap');
+    await DB.kv('boot', boot);
+    await DB.kv('user', boot.user);
+    const data = await Api.call('read', { tables: APP_CONFIG.CACHE_TABLES });
+    for (const [name, rows] of Object.entries(data)) await DB.saveTable(name, rows);
+    await DB.kv('lastRefresh', Date.now());
+    emit({ type: 'data' });
+  }
+
+  /** Simpan riwayat "terkirim" maksimal 200 terakhir agar HP tidak penuh. */
+  async function prune() {
+    const sent = (await DB.all('outbox')).filter((x) => x.status === 'terkirim').sort((a, b) => b.sentAt - a.sentAt);
+    for (const x of sent.slice(200)) await DB.del('outbox', x.uuid);
+  }
+
+  return {
+    enqueue, run, refresh, pending,
+    on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    get running() { return running; },
+    start() {
+      window.addEventListener('online', () => run());
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run({ refreshData: false }); });
+      setInterval(() => run({ refreshData: false }), APP_CONFIG.SYNC_INTERVAL);
+    }
+  };
+})();

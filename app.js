@@ -1,0 +1,230 @@
+/* ============================================================
+   FILE: app.js — Inti aplikasi: login, navigasi, status online, router
+   ============================================================ */
+const App = (() => {
+  const ctx = { user: null, boot: null, query: {} };
+
+  // Menu: roles = siapa yang melihat menu ini
+  const NAV = [
+    { sec: 'UMUM' },
+    { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true },
+    { id: 'dashboard', label: 'Dashboard', icon: 'chart', mobile: true },
+    { id: 'stok', label: 'Stok', icon: 'box' },
+    { sec: 'OPERASIONAL' },
+    { id: 'riwayat', label: 'Riwayat', icon: 'list', mobile: true },
+    { id: 'input/laporan', label: 'Laporan harian', icon: 'clipboard', roles: ['MASTER', 'ADMIN'] },
+    { id: 'input/kedatangan', label: 'Kedatangan bahan', icon: 'truck', roles: ['MASTER', 'ADMIN'] },
+    { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER', 'ADMIN'] },
+    { sec: 'MASTER', roles: ['MASTER'] },
+    { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: ['MASTER'] },
+    { sec: 'AKUN' },
+    { id: 'akun', label: 'Akun', icon: 'user', mobile: true }
+  ];
+  const can = (item) => !item.roles || item.roles.includes(ctx.user?.peran);
+  const canInput = () => ['MASTER', 'ADMIN'].includes(ctx.user?.peran);
+
+  const ROUTES = {
+    beranda: (el) => Views.beranda(el, ctx),
+    dashboard: (el) => Dash.dashboard(el, ctx),
+    stok: (el) => Dash.stok(el, ctx),
+    riwayat: (el) => Views.riwayat(el, ctx),
+    akun: (el) => Views.akun(el, ctx),
+    kpi: (el) => Kpi.page(el, ctx),
+    'input/laporan': (el) => Forms.laporan(el, ctx.boot || {}),
+    'input/kedatangan': (el) => Forms.kedatangan(el, ctx.boot || {}),
+    'input/catatan': (el) => Forms.catatan(el, ctx.boot || {})
+  };
+  const ROUTE_ROLES = { kpi: ['MASTER'], 'input/laporan': ['MASTER', 'ADMIN'], 'input/kedatangan': ['MASTER', 'ADMIN'], 'input/catatan': ['MASTER', 'ADMIN'] };
+
+  // ---------------------------------------------------------------- render shell
+  function renderNav() {
+    const route = currentRoute();
+    $('#sidebar').innerHTML = `<div class="brand"><div class="logo">RB</div><div><b>Rebagging</b><span>GUDANG · v${esc(APP_CONFIG.APP_VERSION)}</span></div></div>
+      ${canInput() ? `<button class="btn primary btn-input" id="sideInput">${icon('plus')} Input</button>` : ''}
+      ${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
+        : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(n.label)}</a>`).join('')}`;
+    const mob = NAV.filter((n) => n.mobile);
+    const left = mob.slice(0, 2), right = mob.slice(2);
+    const link = (n) => `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    $('#bottomnav').innerHTML = left.map(link).join('') +
+      (canInput() ? `<button class="fab" id="fab" aria-label="Input baru">${icon('plus')}</button>` : `<span class="fab-placeholder"></span>`) +
+      right.map(link).join('');
+    $('#fab')?.addEventListener('click', openInputMenu);
+    $('#sideInput')?.addEventListener('click', openInputMenu);
+    const u = ctx.user;
+    $('#avatar').innerHTML = u.picture ? `<img src="${esc(u.picture)}" alt="">` : esc((u.nama || '?')[0].toUpperCase());
+  }
+
+  function openInputMenu() {
+    if (!canInput()) return;
+    openSheet(`<h3>Input baru</h3>
+      <button class="choice" data-go="laporan"><div class="ic">${icon('clipboard')}</div><div><b>Laporan harian rebagging</b><span>Tim, personel, bahan & hasil per produk</span></div></button>
+      <button class="choice" data-go="kedatangan"><div class="ic">${icon('truck')}</div><div><b>Kedatangan bahan</b><span>Truk, plat, berat per JB/tier</span></div></button>
+      <button class="choice" data-go="catatan"><div class="ic">${icon('note')}</div><div><b>Catatan lapangan</b><span>Kendala, kejadian, info penting</span></div></button>
+      <p class="small muted" style="text-align:center;margin:6px 0 0">${navigator.onLine ? 'Online · data langsung dikirim' : 'Offline · data disimpan di HP dulu'}</p>`, (sh) => {
+      sh.onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) { closeSheet(); location.hash = '#/input/' + b.dataset.go; } };
+    });
+  }
+
+  function currentRoute() {
+    const h = location.hash.replace(/^#\/?/, '');
+    const [path, qs] = h.split('?');
+    ctx.query = Object.fromEntries(new URLSearchParams(qs || ''));
+    return ROUTES[path] ? path : 'beranda';
+  }
+
+  async function refreshView() {
+    const route = currentRoute();
+    const el = $('#view');
+    el.oninput = el.onchange = el.onclick = el.onkeydown = null;
+    if (ROUTE_ROLES[route] && !ROUTE_ROLES[route].includes(ctx.user.peran)) { location.hash = '#/beranda'; return; }
+    renderNav();
+    const label = NAV.find((n) => n.id === route)?.label || '';
+    $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
+    try { await ROUTES[route](el); } catch (err) { console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
+    window.scrollTo({ top: 0 });
+  }
+
+  // ---------------------------------------------------------------- tema terang (A) / gelap (B)
+  const ICON_SUN = '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  const ICON_MOON = '<svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>';
+  function theme() { return document.documentElement.getAttribute('data-theme') || 'light'; }
+  function setTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('rb_theme', t);
+    document.querySelector('meta[name=theme-color]').setAttribute('content', t === 'dark' ? '#0b1210' : '#1e3a6e');
+    $('#themeBtn').innerHTML = t === 'dark' ? ICON_SUN : ICON_MOON;
+    $('#themeBtn').title = t === 'dark' ? 'Mode terang' : 'Mode gelap';
+  }
+  const toggleTheme = () => setTheme(theme() === 'dark' ? 'light' : 'dark');
+
+  // ---------------------------------------------------------------- status jaringan
+  async function updateNet(state) {
+    const n = $('#net'), t = $('#netText');
+    const pend = ctx.user ? (await Sync.pending()).length : 0;
+    n.classList.toggle('off', !navigator.onLine);
+    n.classList.toggle('syncing', !!state?.syncing);
+    t.textContent = state?.syncing ? 'Mengirim…' : !navigator.onLine ? (pend ? `Offline · ${pend}` : 'Offline') : (pend ? `${pend} menunggu` : 'Online');
+  }
+
+  // ---------------------------------------------------------------- login / logout
+  function showLogin(msg) {
+    $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
+    const m = $('#loginMsg');
+    m.classList.toggle('hidden', !msg); m.textContent = msg || '';
+    if (!navigator.onLine) { $('#gbtn').innerHTML = '<span class="muted small">Butuh sinyal internet untuk login pertama kali.</span>'; return; }
+    if (!Auth.renderButton($('#gbtn'))) {
+      $('#gbtn').innerHTML = '<span class="spinner dark"></span>';
+      document.addEventListener('gsi-ready', () => Auth.renderButton($('#gbtn')), { once: true });
+    }
+  }
+
+  async function onLogin() {
+    const wasLoggedIn = !!ctx.user;
+    if (wasLoggedIn) { updateNet(); Sync.run({ refreshData: false }); return; } // hanya perpanjang token
+    $('#gbtn').innerHTML = '<span class="spinner dark"></span>';
+    try {
+      const me = await Api.call('me');
+      const prev = await DB.kv('user');
+      if (prev && prev.email !== me.email) { await DB.clear('cache'); await DB.kv('boot', null); } // data pengguna lain tidak terbawa
+      await DB.kv('user', me);
+      await enterApp(me);
+      DB.persist();
+      Sync.refresh().then(async () => { ctx.boot = await DB.kv('boot'); refreshView(); }).catch(handleError);
+    } catch (err) {
+      Auth.signOut();
+      showLogin(err.message);
+    }
+  }
+
+  async function enterApp(user) {
+    ctx.user = user;
+    ctx.boot = (await DB.kv('boot')) || { produk: [], bahan: [], tim: [], roster: [] };
+    $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+    await refreshView();
+    updateNet();
+  }
+
+  async function logout() {
+    const pend = (await Sync.pending()).length;
+    if (pend && !(await confirmSheet('Masih ada data belum terkirim', `${pend} data di HP ini belum masuk spreadsheet. Data tetap tersimpan di HP dan akan terkirim saat kamu login lagi dengan akun yang sama.`, 'Tetap keluar', true))) return;
+    Auth.signOut();
+    ctx.user = null;
+    await DB.kv('user', null);
+    await DB.clear('cache');
+    showLogin();
+  }
+
+  function handleError(err) {
+    if (!err) return;
+    if (err.code === 'OFFLINE') return;
+    if (err.code === 'AUTH') {
+      toast('Sesi login habis. Login ulang untuk mengirim data.', 'bad', { label: 'Login', fn: () => Auth.refresh().catch(() => { Auth.signOut(); showLogin('Silakan login ulang. Data antrean di HP tetap aman.'); }) });
+      return;
+    }
+    if (err.code === 'NOT_REGISTERED' || err.code === 'INACTIVE') { Auth.signOut(); showLogin(err.message); return; }
+    toast(err.message || 'Terjadi kesalahan', 'bad');
+  }
+
+  // ---------------------------------------------------------------- service worker & update
+  function registerSW() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            toast('Versi baru tersedia', '', { label: 'Muat ulang', fn: () => nw.postMessage('SKIP_WAITING') });
+          }
+        });
+      });
+    }).catch((e) => console.warn('SW gagal:', e));
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+  }
+
+  // ---------------------------------------------------------------- start
+  async function start() {
+    registerSW();
+    Auth.setOnLogin(onLogin);
+    Sync.start();
+    Sync.on(async (e) => {
+      if (e.type === 'start') updateNet({ syncing: true });
+      if (e.type === 'queue') updateNet();
+      if (e.type === 'data') {
+        ctx.boot = await DB.kv('boot');
+        if (!currentRoute().startsWith('input/')) refreshView();   // jangan ganggu form yang sedang diisi
+      }
+      if (e.type === 'done') {
+        updateNet();
+        if (e.error) handleError(e.error);
+        if (e.sent) toast(`${e.sent} data terkirim ke spreadsheet`, 'ok');
+        if (e.rejected) toast(`${e.rejected} data ditolak server. Cek di Riwayat.`, 'bad', { label: 'Lihat', fn: () => { location.hash = '#/riwayat'; } });
+        if (e.sent || e.rejected) { const r = currentRoute(); if (!r.startsWith('input/')) refreshView(); }
+      }
+    });
+    window.addEventListener('hashchange', refreshView);
+    window.addEventListener('online', () => { updateNet(); toast('Sinyal kembali · mengirim data…', 'ok'); });
+    window.addEventListener('offline', () => { updateNet(); toast('Offline · input tetap bisa, disimpan di HP'); });
+    $('#net').addEventListener('click', () => { location.hash = '#/riwayat'; });
+    $('#avatar').addEventListener('click', () => { location.hash = '#/akun'; });
+    setTheme(theme());
+    $('#themeBtn').addEventListener('click', toggleTheme);
+
+    const saved = await DB.kv('user');
+    if (saved && Auth.token()) {
+      await enterApp(saved);                                   // buka langsung, walau offline
+      if (navigator.onLine) {
+        const go = () => Sync.run().catch(handleError);
+        if (Auth.ready) go(); else document.addEventListener('gsi-ready', go, { once: true });
+        setTimeout(() => { if (!Auth.ready) go(); }, 4000);
+      }
+    } else {
+      showLogin();
+    }
+  }
+
+  return { start, refreshView, openInputMenu, handleError, logout, ctx, toggleTheme, theme };
+})();
+
+document.addEventListener('DOMContentLoaded', App.start);

@@ -1,0 +1,94 @@
+/* ============================================================
+   FILE: auth.js — Login Google (Google Identity Services)
+   ------------------------------------------------------------
+   - ID token Google berlaku ±1 jam. Disimpan di HP agar API bisa dipanggil.
+   - Saat offline, aplikasi tetap terbuka memakai profil terakhir; input
+     masuk antrean. Token baru diminta saat online sebelum mengirim antrean.
+   - Perpanjangan token dicoba diam-diam (auto select). Jika browser tidak
+     mengizinkan (mis. iPhone/cooldown), aplikasi menampilkan tombol
+     "Login ulang" — data antrean TIDAK hilang.
+   ============================================================ */
+const Auth = (() => {
+  const KEY = 'rb_token';
+  let gsiReady = false;
+  let waiters = [];
+  let onLogin = null;
+
+  function decode(t) {
+    try {
+      const p = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(decodeURIComponent(escape(atob(p))));
+    } catch (e) { return null; }
+  }
+
+  function handleCredential(resp) {
+    if (!resp || !resp.credential) return;
+    localStorage.setItem(KEY, resp.credential);
+    const w = waiters; waiters = [];
+    w.forEach((f) => f.resolve(resp.credential));
+    if (onLogin) onLogin(resp.credential);
+  }
+
+  return {
+    setOnLogin(fn) { onLogin = fn; },
+
+    onGsiLoaded() {
+      if (!window.google?.accounts?.id) return;
+      google.accounts.id.initialize({
+        client_id: APP_CONFIG.GOOGLE_CLIENT_ID,
+        callback: handleCredential,
+        auto_select: true,
+        cancel_on_tap_outside: false,
+        itp_support: true,
+        use_fedcm_for_prompt: true
+      });
+      gsiReady = true;
+      document.dispatchEvent(new Event('gsi-ready'));
+    },
+    get ready() { return gsiReady; },
+
+    renderButton(el) {
+      if (!gsiReady) return false;
+      el.innerHTML = '';
+      google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: 280 });
+      return true;
+    },
+
+    token() { return localStorage.getItem(KEY); },
+    claims() { const t = this.token(); return t ? decode(t) : null; },
+    /** true jika token tidak ada / kedaluwarsa (dengan margin 2 menit) */
+    expired() {
+      const c = this.claims();
+      return !c || !c.exp || c.exp * 1000 < Date.now() + 120000;
+    },
+
+    /** Minta token baru tanpa klik (jika browser mengizinkan). */
+    refresh(timeoutMs = 10000) {
+      return new Promise((resolve, reject) => {
+        if (!gsiReady || !navigator.onLine) return reject(new Error('Tidak bisa login ulang saat offline'));
+        const w = { resolve, reject };
+        waiters.push(w);
+        const timer = setTimeout(() => { waiters = waiters.filter((x) => x !== w); reject(new Error('Perlu login ulang')); }, timeoutMs);
+        w.resolve = (t) => { clearTimeout(timer); resolve(t); };
+        try {
+          google.accounts.id.prompt((n) => {
+            if (n.isNotDisplayed?.() || n.isSkippedMoment?.()) {
+              clearTimeout(timer); waiters = waiters.filter((x) => x !== w);
+              reject(new Error('Perlu login ulang'));
+            }
+          });
+        } catch (e) { clearTimeout(timer); reject(e); }
+      });
+    },
+
+    async ensureFresh() {
+      if (!this.expired()) return this.token();
+      return this.refresh();
+    },
+
+    signOut() {
+      localStorage.removeItem(KEY);
+      try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    }
+  };
+})();

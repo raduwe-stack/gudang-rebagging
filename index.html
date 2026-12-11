@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a6e">
+  <meta name="description" content="Aplikasi gudang & rebagging — input lapangan offline, dashboard, KPI">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Rebagging">
+  <title>Gudang Rebagging</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>/* pasang tema sebelum halaman tampil (tanpa kedip) */
+    (function () { var t = localStorage.getItem('rb_theme') || 'light'; document.documentElement.setAttribute('data-theme', t);
+      document.querySelector('meta[name=theme-color]').setAttribute('content', t === 'dark' ? '#0b1210' : '#1e3a6e'); })();</script>
+</head>
+<body>
+  <!-- Layar login -->
+  <section id="login" class="login hidden">
+    <div class="box">
+      <div class="logo">RB</div>
+      <h1>Gudang Rebagging</h1>
+      <p>Masuk dengan akun Google yang sudah didaftarkan oleh Master.</p>
+      <div id="gbtn" class="gbtn"></div>
+      <div id="loginMsg" class="err hidden"></div>
+      <p class="small muted" style="margin:18px 0 0">Setelah login sekali, aplikasi tetap bisa dibuka dan dipakai input tanpa sinyal.</p>
+    </div>
+  </section>
+
+  <!-- Aplikasi -->
+  <div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="brand"><div class="logo">RB</div><span>Rebagging</span></div>
+        <div class="crumb" id="crumb">Sistem Gudang &amp; Rebagging</div>
+        <div class="spacer"></div>
+        <button class="theme-btn" id="themeBtn" aria-label="Ganti tema terang/gelap"></button>
+        <button class="net" id="net" title="Status koneksi & sinkronisasi"><span class="dot"></span><span id="netText">Online</span></button>
+        <button class="avatar" id="avatar" aria-label="Akun"></button>
+      </header>
+      <div id="view"></div>
+    </main>
+    <nav class="bottomnav" id="bottomnav"></nav>
+  </div>
+
+  <div class="toast-wrap" id="toasts"></div>
+
+  <script src="config.js"></script>
+  <script src="ui.js"></script>
+  <script src="db.js"></script>
+  <script src="auth.js"></script>
+  <script src="api.js"></script>
+  <script src="sync.js"></script>
+  <script src="forms.js"></script>
+  <script src="data.js"></script>
+  <script src="charts.js"></script>
+  <script src="views.js"></script>
+  <script src="dash.js"></script>
+  <script src="kpi.js"></script>
+  <script src="app.js"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer onload="Auth.onGsiLoaded()"></script>
+</body>
+</html>

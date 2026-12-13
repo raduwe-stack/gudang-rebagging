@@ -6,7 +6,7 @@
      data & antrean offline dikelola di IndexedDB oleh sync.js.
    - Naikkan VERSION setiap kali file aplikasi diubah agar HP mengambil versi baru.
    ============================================================ */
-const VERSION = 'rb-v2.1.0';
+const VERSION = 'rb-v2.2.0';
 const SHELL = [
   './', 'index.html', 'styles.css', 'config.js', 'ui.js', 'db.js', 'auth.js', 'api.js',
   'sync.js', 'forms.js', 'data.js', 'charts.js', 'views.js', 'dash.js', 'kpi.js', 'produksi.js', 'laporan.js', 'app.js', 'manifest.webmanifest',

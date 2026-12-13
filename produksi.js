@@ -150,7 +150,8 @@ const Prod = (() => {
       ${stk.length ? `<div class="list">${stk.map((s) => `<div class="item"><div class="body"><div class="t">${s.lama ? 'Rebagging aplikasi A' : fmt.date(s.tanggal) + ' · tim ' + esc(s.tim)} · ${fmt.num(s.qtt)} kg${s.kategori ? ' · stiker <b>' + esc(s.kategori) + '</b>' : ''}</div>
         <div class="s">${esc(s.foreman)}${s.hitung ? '' : ' · riwayat aplikasi B (sudah termasuk di rebagging aplikasi A)'}</div></div></div>`).join('')}</div>` : '<p class="small muted">Belum diambil.</p>'}
       ${m ? `<div class="row2" style="margin-top:14px">
-          <button class="btn" data-a="ubah">${icon('note')} Ubah</button><button class="btn danger" data-a="hapus">${icon('trash')} Hapus</button></div>
+          <button class="btn" data-a="ubah">${icon('note')} Ubah data</button><button class="btn danger" data-a="hapus">${icon('trash')} Hapus</button></div>
+        <button class="btn block" data-a="ubahqc" style="margin-top:8px">${icon('check')} Ubah status QC</button>
         ${b.qc === 'REJECT' && b.asal !== 'DIALIHKAN' && !b.tindakan ? `<button class="btn primary block" data-a="tindakan" style="margin-top:8px">${icon('alert')} Catat tindakan reject</button>` : ''}
         ${b.qc === 'REJECT' && b.tindakan === 'REWORK' ? `<p class="small muted" style="margin-top:8px">Hasil rework diinput lewat Input produksi → Hasil rework, pilih batch ini sebagai asal.</p>` : ''}` : ''}
       ${b.pending ? '<p class="small muted" style="margin-top:12px">Masih di antrean HP. Ubah/hapus bisa setelah terkirim.</p>' : ''}`, (sh) => {
@@ -160,6 +161,30 @@ const Prod = (() => {
         if (a.dataset.a === 'ubah') ubahBatch(b);
         if (a.dataset.a === 'hapus') hapusBatch(b);
         if (a.dataset.a === 'tindakan') tindakan(b);
+        if (a.dataset.a === 'ubahqc') ubahQc(b);
+      };
+    });
+  }
+
+  /** Master: ganti status QC (Pass / Reject / kembali Menunggu QC). Tercatat di Riwayat QC & Histori. */
+  function ubahQc(b) {
+    const now = b.qc || 'BATAL';
+    let pilih = now;
+    const L = { BATAL: 'Menunggu QC', PASS: 'Pass', REJECT: 'Reject' };
+    openSheet(`<h3>Ubah status QC</h3><p class="small muted">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${fmt.num(b.qtt)} kg · sekarang <b>${L[now]}</b></p>
+      ${b.ambil > 0 ? `<p class="small" style="color:var(--warn)">Batch ini sudah diambil laporan ${fmt.num(b.ambil)} kg, jadi hanya bisa Pass.</p>` : ''}
+      <div class="seg" id="qSeg" style="margin-bottom:10px">${['BATAL', 'PASS', 'REJECT'].map((k) => `<button data-q="${k}" class="${k === pilih ? 'on' : ''}" ${b.ambil > 0 && k !== 'PASS' ? 'disabled' : ''}>${L[k]}</button>`).join('')}</div>
+      <div class="field"><label>Tanggal QC</label><input class="input" type="date" id="qTgl" value="${esc(b.tglQc || todayISO())}" max="${todayISO()}"></div>
+      <div class="field"><label>Alasan / keterangan <span class="muted">(wajib bila mengubah QC yang sudah ada)</span></label><textarea class="input" id="qKet" placeholder="mis. salah input saat uji coba / hasil resampling lab"></textarea></div>
+      <button class="btn primary block" id="qSave">${icon('check')} Simpan status QC</button>`, (sh) => {
+      $('#qSeg', sh).onclick = (e) => { const q = e.target.closest('[data-q]'); if (!q || q.disabled) return; pilih = q.dataset.q; $$('#qSeg button', sh).forEach((x) => x.classList.toggle('on', x === q)); };
+      $('#qSave', sh).onclick = async () => {
+        if (pilih === now) return toast('Status tidak berubah', 'bad');
+        const ket = $('#qKet', sh).value.trim();
+        if (b.qc && !ket) return toast('Isi alasan perubahan QC', 'bad');
+        const tgl = $('#qTgl', sh).value || todayISO();
+        await Sync.enqueue('qc', { Tanggal: tgl, Koreksi: !!b.qc, items: [{ IDBatch: b.id, Hasil: pilih, Keterangan: ket }] }, `Ubah QC ${L[now]} → ${L[pilih]} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast('Status QC diubah', 'ok'); App.refreshView();
       };
     });
   }

@@ -1,7 +1,7 @@
 /* ============================================================
    FILE: ui.js — Utilitas tampilan: ikon, format angka, toast, sheet
    ============================================================ */
-const APP_BUILD = '2.1.0';   // versi aplikasi (tampil di menu samping)
+const APP_BUILD = '2.2.0';   // versi aplikasi (tampil di menu samping)
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 

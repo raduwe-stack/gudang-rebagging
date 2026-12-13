@@ -143,7 +143,7 @@ const Data = (() => {
           Produk: prodKey(b.Produk), ...j, Asal: b.RefBatch ? 'REWORK' : 'PRODUKSI', RefBatch: b.RefBatch || '', Qtt: b.Qtt, QC: b.QC || '', Keterangan: b.Keterangan, _pending: true };
         prod.push(r); byId[r.IDBatch] = r;
       });
-      if (it.type === 'qc') (d.items || []).forEach((x) => { const r = byId[x.IDBatch]; if (r) { r.QC = x.Hasil; r.TglQC = d.Tanggal; r._pending = true; } });
+      if (it.type === 'qc') (d.items || []).forEach((x) => { const r = byId[x.IDBatch]; if (r) { const bt = x.Hasil === 'BATAL'; r.QC = bt ? '' : x.Hasil; r.TglQC = bt ? '' : d.Tanggal; if (bt || x.Hasil === 'PASS') r.Tindakan = ''; r._pending = true; } });
       if (it.type === 'tindakan_reject') { const r = byId[d.IDBatch]; if (r) { r.Tindakan = d.Tindakan === 'UJI_ULANG_LOLOS' ? 'UJI ULANG LOLOS' : d.Tindakan; if (d.Tindakan === 'UJI_ULANG_LOLOS') r.QC = 'PASS'; r._pending = true; } }
       if (it.type === 'produksi_hapus') { const r = byId[d.IDBatch]; if (r) r.Dihapus = 'antrean'; }
       if (it.type === 'produksi_ubah') { const r = byId[d.IDBatch]; const u = d.ubah || {}; if (r) {

@@ -189,12 +189,20 @@ const Forms = (() => {
           const id = x['ID Kedatangan'] + '|' + x['Kode tier'];
           return chosen.has(id) || (!tier.has(id) && !String(x.Dikerjakan || '').trim());
         }).sort((a, b) => String(ked[a['ID Kedatangan']]['Tanggal datang']).localeCompare(String(ked[b['ID Kedatangan']]['Tanggal datang'])) || (toNum(a.Urutan) - toNum(b.Urutan)));
+        const batas14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+        const usedT = t.tier.filter((x) => {
+          const kd = ked[x['ID Kedatangan']]; if (!kd || prodKey(kd.Bahan) !== P || Data.isDel(kd) || Data.isDel(x) || String(kd.Status).trim() !== 'Ready') return false;
+          const id = x['ID Kedatangan'] + '|' + x['Kode tier'];
+          return !chosen.has(id) && (tier.has(id) || String(x.Dikerjakan || '').trim()) && String(kd['Tanggal datang']).slice(0, 10) >= batas14;
+        });
         if (!avail.length) return toast(`Tidak ada JB ${k.Produk} dari kedatangan Ready yang tersedia`, 'bad');
-        const rows = avail.map((x) => { const kd = ked[x['ID Kedatangan']]; const id = x['ID Kedatangan'] + '|' + x['Kode tier'];
+        const usedRows = usedT.map((x) => { const kd = ked[x['ID Kedatangan']];
+          return `<label class="pick selesai"><input type="checkbox" disabled><span><b>${esc(x['Kode tier'])}</b> · ${fmt.date(kd['Tanggal datang'])} · ${esc(kd.Plat || '')}<br><span class="small muted">sudah direbagging</span></span><b class="num">${fmt.num(toNum(x['Berat (kg)']))} kg</b></label>`; }).join('');
+        const rows = usedRows + avail.map((x) => { const kd = ked[x['ID Kedatangan']]; const id = x['ID Kedatangan'] + '|' + x['Kode tier'];
           return `<label class="pick"><input type="checkbox" value="${esc(id)}" ${chosen.has(id) ? 'checked' : ''}>
             <span><b>${esc(x['Kode tier'])}</b> · ${fmt.date(kd['Tanggal datang'])} · ${esc(kd.Plat || '')}<br><span class="small muted">${esc(kd.ID)}</span></span>
             <b class="num">${fmt.num(toNum(x['Berat (kg)']))} kg</b></label>`; }).join('');
-        openSheet(`<h3>Pilih JB ${esc(P)}</h3><p class="small muted">Yang tampil hanya JB dari kedatangan berstatus Ready yang belum dipakai.</p>
+        openSheet(`<h3>Pilih JB ${esc(P)}</h3><p class="small muted">JB dari kedatangan berstatus Ready. Yang sudah direbagging ditandai dan tidak bisa dipilih.</p>
           <div style="max-height:50vh;overflow:auto">${rows}</div>
           <button class="btn primary block" id="sdone" style="margin-top:12px"><span>Pakai (<span id="scount">0</span>)</span></button>`, (sh) => {
           const upd = () => { const c = $$('input:checked', sh); const tot = c.reduce((s, i) => s + toNum(avail.find((x) => x['ID Kedatangan'] + '|' + x['Kode tier'] === i.value)['Berat (kg)']), 0);
@@ -211,15 +219,20 @@ const Forms = (() => {
         const chosen = new Map((k.batchDiambil || []).filter((x) => x.IDBatch).map((x) => [x.IDBatch, x]));
         const avail = batches.filter((x) => x.produk === P && (x.bisaRebag || chosen.has(x.id)))
           .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.sl.localeCompare(b.sl));
+        const batas14 = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+        const usedB = batches.filter((x) => x.produk === P && x.status === 'Selesai' && !chosen.has(x.id) && x.tanggal >= batas14)
+          .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.sl.localeCompare(b.sl));
         if (!avail.length) return toast(`Tidak ada batch ${k.Produk} yang lolos QC dan masih bersisa`, 'bad');
+        const usedRows = usedB.map((x) => `<div class="pick pick-batch selesai"><input type="checkbox" disabled>
+            <span><b>${fmt.date(x.tanggal)}</b> · ${esc(x.sl)} · ${esc(x.jenisLabel)}<br><span class="small muted">sudah direbagging · ${fmt.num(x.qtt)} kg</span></span></div>`).join('');
         const STIKER = ['', 'SBH', 'SBM', 'FGH', 'FGM'];
         const rows = avail.map((x, i) => { const c = chosen.get(x.id);
           return `<div class="pick pick-batch"><input type="checkbox" data-i="${i}" ${c ? 'checked' : ''}>
             <span><b>${fmt.date(x.tanggal)}</b> · ${esc(x.sl)} · ${esc(x.jenisLabel)}${x.tanda ? ' · ' + esc(x.tanda) : ''}<br><span class="small muted">sisa ${fmt.num(x.sisa)} dari ${fmt.num(x.qtt)} kg</span></span>
             <span class="pick-in"><input class="input" type="number" inputmode="decimal" data-q="${i}" value="${c ? toNum(c.QttDiambil) : x.sisa}" aria-label="Jumlah diambil">
             <select class="input" data-s="${i}" aria-label="Stiker QC di lapangan">${STIKER.map((v) => `<option value="${v}" ${((c && c.Kategori) || '') === v ? 'selected' : ''}>${v || 'stiker…'}</option>`).join('')}</select></span></div>`; }).join('');
-        openSheet(`<h3>Pilih batch ${esc(P)}</h3><p class="small muted">Hanya batch lolos QC (pass) yang masih bersisa. Jumlah bisa diubah jika hanya sebagian. Isi stiker QC yang terlihat di lapangan.</p>
-          <div style="max-height:52vh;overflow:auto">${rows}</div>
+        openSheet(`<h3>Pilih batch ${esc(P)}</h3><p class="small muted">Batch lolos QC (pass) yang masih bersisa; yang sudah direbagging ditandai dan tidak bisa dipilih. Jumlah bisa diubah jika hanya sebagian. Isi stiker QC yang terlihat di lapangan.</p>
+          <div style="max-height:52vh;overflow:auto">${usedRows}${rows}</div>
           <button class="btn primary block" id="sdone" style="margin-top:12px"><span>Pakai (<span id="scount">0</span>)</span></button>`, (sh) => {
           const picked = () => $$('input[type=checkbox]:checked', sh).map((c) => { const i = +c.dataset.i; return { x: avail[i], q: toNum($(`[data-q="${i}"]`, sh).value), s: $(`[data-s="${i}"]`, sh).value }; });
           const upd = () => { const p = picked(); $('#scount', sh).textContent = `${p.length} batch · ${fmt.kg(p.reduce((s, y) => s + y.q, 0))}`; };

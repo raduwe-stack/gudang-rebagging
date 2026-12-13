@@ -32,7 +32,7 @@ const Dash = (() => {
 
   // ================================================================ DASHBOARD
   async function dashboard(el, ctx) {
-    const isMaster = ctx.user.peran === 'MASTER';
+    const isMaster = ['MASTER', 'CAPTAIN'].includes(ctx.user.peran);   // pencapaian = bagian KPI
     if (isMaster) await Kpi.loadTargets();
     const t = await DB.tables(TABLES);
     const f = await getFilter();

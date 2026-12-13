@@ -39,6 +39,7 @@ const Sync = (() => {
 
   async function run({ refreshData = true } = {}) {
     if (running || !navigator.onLine) return;
+    if (typeof App !== 'undefined' && (!App.ctx.user || App.ctx.user.peran === 'VIEWER')) return;   // Viewer tanpa login: tidak ada sinkron
     running = true; emit({ type: 'start' });
     let sent = 0, rejected = 0, error = null;
     try {

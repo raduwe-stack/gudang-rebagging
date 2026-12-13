@@ -34,7 +34,7 @@ const Views = (() => {
     const lapToday = t.laporan.filter((l) => String(l.Tanggal).slice(0, 10) === today);
     const recent = [...t.laporan].sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal))).slice(0, 6);
     const hasData = rows.length || t.kedatangan.length;
-    const canInput = ctx.user.peran !== 'LAPANGAN';
+    const canInput = ['MASTER', 'ADMIN'].includes(ctx.user.peran);
 
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · data diperbarui ${fmt.ago(lastRefresh)}</p></div>
@@ -124,7 +124,7 @@ const Views = (() => {
     const pend = (await Sync.pending()).length;
     const persisted = navigator.storage?.persisted ? await navigator.storage.persisted() : false;
     const est = navigator.storage?.estimate ? await navigator.storage.estimate() : null;
-    const ROLE = { MASTER: 'Master · akses penuh & persetujuan', ADMIN: 'Admin · lihat & buat laporan', LAPANGAN: 'Lapangan · lihat data' };
+    const ROLE = { MASTER: 'Master · akses penuh & persetujuan', CAPTAIN: 'Captain · lihat semua data & KPI, tanpa input', ADMIN: 'Admin · daftar siap rebagging & buat laporan' };
 
     el.innerHTML = `<div class="view form-wrap">
       <div class="view-head"><h1>Akun</h1><p>Profil, sinkronisasi, dan pengaturan</p></div>
@@ -176,7 +176,7 @@ const Views = (() => {
       <h3 style="margin-top:18px">Tambah / ubah</h3>
       <div class="field"><input class="input" id="uemail" type="email" placeholder="email@perusahaan.co.id" autocomplete="off"></div>
       <div class="field"><input class="input" id="unama" placeholder="Nama (samakan dengan nama foreman di laporan lama)"></div>
-      <div class="field"><div class="seg" id="uperan">${['ADMIN', 'LAPANGAN', 'MASTER'].map((r, i) => `<button type="button" data-r="${r}" class="${i === 0 ? 'on' : ''}">${r[0] + r.slice(1).toLowerCase()}</button>`).join('')}</div></div>
+      <div class="field"><div class="seg" id="uperan">${['ADMIN', 'CAPTAIN', 'MASTER'].map((r, i) => `<button type="button" data-r="${r}" class="${i === 0 ? 'on' : ''}">${r[0] + r.slice(1).toLowerCase()}</button>`).join('')}</div></div>
       <button class="btn primary block" id="usave">Simpan pengguna</button>`);
     let peran = 'ADMIN';
     const draw = (users) => {

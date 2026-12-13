@@ -5,9 +5,12 @@
    tidak memicu CORS preflight yang tidak didukung Apps Script.
    ============================================================ */
 const Api = {
-  async call(action, payload = {}, { timeout = 45000 } = {}) {
+  /** Aksi tanpa login (Viewer): hanya "siap". */
+  publik(action, payload = {}) { return this.call(action, payload, { publik: true }); },
+
+  async call(action, payload = {}, { timeout = 45000, publik = false } = {}) {
     if (!navigator.onLine) throw Object.assign(new Error('Sedang offline'), { code: 'OFFLINE' });
-    const idToken = await Auth.ensureFresh().catch(() => { throw Object.assign(new Error('Sesi login habis. Silakan login ulang.'), { code: 'AUTH' }); });
+    const idToken = publik ? '' : await Auth.ensureFresh().catch(() => { throw Object.assign(new Error('Sesi login habis. Silakan login ulang.'), { code: 'AUTH' }); });
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
     let res;

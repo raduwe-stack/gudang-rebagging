@@ -431,3 +431,9 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 tr[hidden] { display: none; }
 .form-wrap .card { scroll-margin-top: 84px; }
 .tbl.rk td, .tbl.rk th { padding-left: 6px; padding-right: 6px; } .tbl.rk .badge { white-space: nowrap; }
+
+/* 2.3.0 · daftar siap rebagging: yang sudah direbagging ditandai & tidak bisa dipilih */
+.item.siap.selesai, .chip.siap.selesai, .pick.selesai { opacity: .5; }
+.item.siap.selesai .t, .chip.siap.selesai b { text-decoration: line-through; }
+.chip.siap { cursor: default; }
+.pick.selesai { pointer-events: none; }

@@ -5,30 +5,38 @@ const App = (() => {
   const ctx = { user: null, boot: null, query: {} };
 
   // Menu: roles = siapa yang melihat menu ini
+  // Peran (2.3.0): VIEWER tanpa login · ADMIN = Viewer + laporan · CAPTAIN = lihat semua tanpa input · MASTER = penuh
+  const MC = ['MASTER', 'CAPTAIN'], LOGIN = ['MASTER', 'ADMIN', 'CAPTAIN'], INP = ['MASTER', 'ADMIN'];
   const NAV = [
     { sec: 'UMUM' },
-    { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true },
-    { id: 'laporan', label: 'Laporan', icon: 'clipboard', mobile: true },
-    { id: 'dashboard', label: 'Dashboard', icon: 'chart', mobile: true },
-    { id: 'stok', label: 'Stok', icon: 'box' },
-    { sec: 'OPERASIONAL' },
-    { id: 'riwayat', label: 'Antrean kirim', icon: 'list' },
-    { id: 'produksi', label: 'Produksi & QC', icon: 'layers' },
-    { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck' },
-    { id: 'input/laporan', label: 'Buat laporan harian', icon: 'plus', roles: ['MASTER', 'ADMIN'] },
-    { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER', 'ADMIN'] },
-    { sec: 'MASTER', roles: ['MASTER'] },
-    { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: ['MASTER'] },
-    { id: 'histori', label: 'Histori', icon: 'clock', roles: ['MASTER'] },
+    { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true, roles: MC },
+    { id: 'siap', label: 'Siap rebagging', icon: 'layers', mobile: ['ADMIN', 'VIEWER'] },
+    { id: 'laporan', label: 'Laporan', icon: 'clipboard', mobile: true, roles: LOGIN },
+    { id: 'dashboard', label: 'Dashboard', icon: 'chart', mobile: true, roles: MC },
+    { id: 'stok', label: 'Stok', icon: 'box', roles: MC },
+    { sec: 'OPERASIONAL', roles: LOGIN },
+    { id: 'riwayat', label: 'Antrean kirim', icon: 'list', roles: INP },
+    { id: 'produksi', label: 'Produksi & QC', icon: 'layers', roles: MC },
+    { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck', roles: MC },
+    { id: 'input/laporan', label: 'Buat laporan harian', icon: 'plus', roles: INP },
+    { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: INP },
+    { sec: 'MASTER', roles: MC },
+    { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: MC },
+    { id: 'histori', label: 'Histori', icon: 'clock', roles: MC },
     { sec: 'AKUN' },
-    { id: 'akun', label: 'Akun', icon: 'user' },
+    { id: 'akun', label: 'Akun', icon: 'user', roles: LOGIN },
+    { id: 'masuk', label: 'Masuk (login)', icon: 'user', roles: ['VIEWER'] },
     { id: 'versi', label: 'Riwayat versi', icon: 'clock' }
   ];
   const can = (item) => !item.roles || item.roles.includes(ctx.user?.peran);
-  const canInput = () => ['MASTER', 'ADMIN'].includes(ctx.user?.peran);
+  const isMob = (n) => can(n) && (n.mobile === true || (Array.isArray(n.mobile) && n.mobile.includes(ctx.user?.peran)));
+  const canInput = () => INP.includes(ctx.user?.peran);
+  const home = () => (MC.includes(ctx.user?.peran) ? 'beranda' : 'siap');
 
   const ROUTES = {
     beranda: (el) => Views.beranda(el, ctx),
+    siap: (el) => Siap.page(el, ctx),
+    masuk: () => keluarViewer(),
     dashboard: (el) => Dash.dashboard(el, ctx),
     stok: (el) => Dash.stok(el, ctx),
     riwayat: (el) => Views.riwayat(el, ctx),
@@ -44,7 +52,8 @@ const App = (() => {
     'input/kedatangan': (el) => Forms.kedatangan(el, ctx.boot || {}),
     'input/catatan': (el) => Forms.catatan(el, ctx.boot || {})
   };
-  const ROUTE_ROLES = { kpi: ['MASTER'], histori: ['MASTER'], 'input/produksi': ['MASTER'], 'input/laporan': ['MASTER', 'ADMIN'], 'input/kedatangan': ['MASTER', 'ADMIN'], 'input/catatan': ['MASTER', 'ADMIN'] };
+  const ROUTE_ROLES = { 'input/produksi': ['MASTER'], 'input/kedatangan': ['MASTER'] };
+  NAV.forEach((n) => { if (n.id && n.roles) ROUTE_ROLES[n.id] = n.roles; });
 
   // ---------------------------------------------------------------- render shell
   function renderNav() {
@@ -53,7 +62,7 @@ const App = (() => {
       ${canInput() ? `<button class="btn primary btn-input" id="sideInput">${icon('plus')} Input</button>` : ''}
       ${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
         : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(n.label)}</a>`).join('')}`;
-    const mob = NAV.filter((n) => n.mobile);
+    const mob = NAV.filter(isMob);
     const left = mob.slice(0, 2), right = mob.slice(2);
     const link = (n) => `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`;
     const inMob = mob.some((n) => n.id === route);
@@ -84,7 +93,7 @@ const App = (() => {
     openSheet(`<h3>Input baru</h3>
       ${M ? `<button class="choice" data-go="produksi"><div class="ic">${icon('layers')}</div><div><b>Produksi harian</b><span>Hasil per shift/line: SB, FG sak baru, FG sak sementara</span></div></button>` : ''}
       <button class="choice" data-go="laporan"><div class="ic">${icon('clipboard')}</div><div><b>Laporan harian rebagging</b><span>Tim, personel, bahan & hasil per produk</span></div></button>
-      <button class="choice" data-go="kedatangan"><div class="ic">${icon('truck')}</div><div><b>Kedatangan bahan</b><span>Truk, plat, berat per JB/tier</span></div></button>
+      ${M ? `<button class="choice" data-go="kedatangan"><div class="ic">${icon('truck')}</div><div><b>Kedatangan bahan</b><span>Truk, plat, berat per JB/tier</span></div></button>` : ''}
       <button class="choice" data-go="catatan"><div class="ic">${icon('note')}</div><div><b>Catatan lapangan</b><span>Kendala, kejadian, info penting</span></div></button>
       <p class="small muted" style="text-align:center;margin:6px 0 0">${navigator.onLine ? 'Online · data langsung dikirim' : 'Offline · data disimpan di HP dulu'}</p>`, (sh) => {
       sh.onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) { closeSheet(); location.hash = '#/input/' + b.dataset.go; } };
@@ -95,14 +104,15 @@ const App = (() => {
     const h = location.hash.replace(/^#\/?/, '');
     const [path, qs] = h.split('?');
     ctx.query = Object.fromEntries(new URLSearchParams(qs || ''));
-    return ROUTES[path] ? path : 'beranda';
+    return ROUTES[path] ? path : home();
   }
 
   async function refreshView() {
+    if (!ctx.user) return;
     const route = currentRoute();
     const el = $('#view');
     el.oninput = el.onchange = el.onclick = el.onkeydown = null;
-    if (ROUTE_ROLES[route] && !ROUTE_ROLES[route].includes(ctx.user.peran)) { location.hash = '#/beranda'; return; }
+    if (ROUTE_ROLES[route] && !ROUTE_ROLES[route].includes(ctx.user.peran)) { location.hash = '#/' + home(); return; }
     renderNav();
     const label = NAV.find((n) => n.id === route)?.label || '';
     $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
@@ -149,6 +159,7 @@ const App = (() => {
     if (wasLoggedIn) { updateNet(); Sync.run({ refreshData: false }); return; } // hanya perpanjang token
     $('#gbtn').innerHTML = '<span class="spinner dark"></span>';
     try {
+      localStorage.removeItem('rb_viewer');
       const me = await Api.call('me');
       const prev = await DB.kv('user');
       if (prev && prev.email !== me.email) { await DB.clear('cache'); await DB.kv('boot', null); } // data pengguna lain tidak terbawa
@@ -160,6 +171,19 @@ const App = (() => {
       Auth.signOut();
       showLogin(err.message);
     }
+  }
+
+  /** Viewer: tanpa login, hanya daftar siap rebagging. */
+  async function enterViewer() {
+    localStorage.setItem('rb_viewer', '1');
+    location.hash = '#/siap';
+    await enterApp({ peran: 'VIEWER', nama: 'Viewer', email: '' });
+  }
+  function keluarViewer() {
+    localStorage.removeItem('rb_viewer');
+    ctx.user = null;
+    history.replaceState(null, '', location.pathname);
+    showLogin();
   }
 
   async function enterApp(user) {
@@ -231,7 +255,8 @@ const App = (() => {
     window.addEventListener('online', () => { updateNet(); toast('Sinyal kembali · mengirim data…', 'ok'); });
     window.addEventListener('offline', () => { updateNet(); toast('Offline · input tetap bisa, disimpan di HP'); });
     $('#net').addEventListener('click', () => { location.hash = '#/riwayat'; });
-    $('#avatar').addEventListener('click', () => { location.hash = '#/akun'; });
+    $('#avatar').addEventListener('click', () => { location.hash = ctx.user?.peran === 'VIEWER' ? '#/masuk' : '#/akun'; });
+    $('#viewerBtn')?.addEventListener('click', enterViewer);
     setTheme(theme());
     $('#themeBtn').addEventListener('click', toggleTheme);
 
@@ -243,6 +268,8 @@ const App = (() => {
         if (Auth.ready) go(); else document.addEventListener('gsi-ready', go, { once: true });
         setTimeout(() => { if (!Auth.ready) go(); }, 4000);
       }
+    } else if (localStorage.getItem('rb_viewer')) {
+      await enterViewer();
     } else {
       showLogin();
     }

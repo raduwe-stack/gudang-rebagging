@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '2.3.0', tgl: '2026-12-13', jenis: 'Fitur', isi: [
+    'Peran baru: Viewer tanpa login (daftar siap rebagging), Captain (lihat semua termasuk KPI, tanpa input).',
+    'Admin: daftar siap rebagging + laporan harian + catatan.',
+    'Input produksi, kedatangan, dan QC khusus Master (dikunci juga di server).',
+    'Halaman Siap rebagging: batch SB & FG sak sementara + bahan baku Ready; yang sudah direbagging ditandai.',
+    'Pemilih batch/JB di laporan menampilkan yang sudah direbagging (ditandai, tidak bisa dipilih).'] },
   { v: '2.2.2', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
     'Layar putih saat refresh diperbaiki: file versi lama dan baru tidak lagi tercampur.',
     'Aplikasi selalu mengambil file terbaru saat ada sinyal; file tersimpan dipakai hanya saat offline.',

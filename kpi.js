@@ -135,12 +135,13 @@ const Kpi = (() => {
 
   // ================================================================ HALAMAN
   async function page(el, appCtx) {
-    const tab = appCtx.query.tab || 'skor';
+    const ro = appCtx.user.peran !== 'MASTER';          // Captain: hanya melihat
+    const tab = ro ? 'skor' : (appCtx.query.tab || 'skor');
     const c = await load();
     const pendingLap = c.t.laporan.filter((l) => l.Status !== 'Draft' && !isApproved(l, c.pendApprove));
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>KPI &amp; Persetujuan</h1><p>Khusus Master · KPI Foreman Oper Sak</p></div>
-      <div class="seg" style="margin-bottom:14px">
+      <div class="view-head"><h1>KPI &amp; Persetujuan</h1><p>${ro ? 'Hanya lihat (Captain)' : 'Khusus Master'} · KPI Foreman Oper Sak</p></div>
+      <div class="seg" style="margin-bottom:14px${ro ? ';display:none' : ''}">
         <button class="${tab === 'skor' ? 'on' : ''}" data-tab="skor">Scorecard</button>
         <button class="${tab === 'setuju' ? 'on' : ''}" data-tab="setuju">Persetujuan${pendingLap.length ? ` (${pendingLap.length})` : ''}</button>
         <button class="${tab === 'atur' ? 'on' : ''}" data-tab="atur">Target &amp; KPI</button>
@@ -154,6 +155,7 @@ const Kpi = (() => {
 
   // ---------------------------------------------------------------- Scorecard
   async function skorTab(body, c, appCtx) {
+    const ro = appCtx.user.peran !== 'MASTER';
     const st = (await DB.kv('kpiView')) || { year: new Date().getFullYear(), onlyApproved: true };
     const years = [...new Set([new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, st.year])].sort();
     const S = scorecard(c, st.year, st.onlyApproved);
@@ -168,8 +170,8 @@ const Kpi = (() => {
         <div class="card" style="display:flex;align-items:center;gap:16px">${Charts.ring(S.totMid, 'Mid-Year', 130)}<div><div class="muted small">Total Final Skor Mid-Year</div><div class="stat-big">${pctS(S.totMid)}</div><div class="small muted">Januari–Juni ${st.year}</div></div></div>
         <div class="card" style="display:flex;align-items:center;gap:16px">${Charts.ring(S.totEnd, 'End-Year', 130)}<div><div class="muted small">Total Final Skor End-Year</div><div class="stat-big">${pctS(S.totEnd)}</div><div class="small muted">Januari–Desember ${st.year}</div></div></div>
       </div>
-      <div class="card kpi-actions"><button class="btn sm" data-act="lock">${icon('check')} Kunci nilai otomatis</button><button class="btn sm" data-act="print">${icon('list')} Cetak / PDF</button>
-        <span class="small muted">Ketuk sel bulan untuk mengisi nilai manual.</span></div>
+      <div class="card kpi-actions">${ro ? '' : `<button class="btn sm" data-act="lock">${icon('check')} Kunci nilai otomatis</button>`}<button class="btn sm" data-act="print">${icon('list')} Cetak / PDF</button>
+        ${ro ? '' : '<span class="small muted">Ketuk sel bulan untuk mengisi nilai manual.</span>'}</div>
       <div class="kpi-cards">${S.rows.map((r) => kpiCard(r, st.year)).join('')}</div>
       <div class="card desk-only print-area" style="margin-top:12px">
         <div class="print-only"><h2 style="margin:0 0 6px;text-align:center">KEY PERFORMANCE INDICATOR ${st.year}</h2>
@@ -182,7 +184,7 @@ const Kpi = (() => {
 
     body.onclick = async (e) => {
       const y = e.target.closest('[data-year]'); if (y) { await DB.kv('kpiView', { ...st, year: +y.dataset.year }); return App.refreshView(); }
-      const cell = e.target.closest('[data-cell]'); if (cell) { const [no, m] = cell.dataset.cell.split('|').map(Number); return editCell(S.rows.find((r) => r.def.No === no), m, st.year); }
+      const cell = !ro && e.target.closest('[data-cell]'); if (cell) { const [no, m] = cell.dataset.cell.split('|').map(Number); return editCell(S.rows.find((r) => r.def.No === no), m, st.year); }
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'print') window.print();
       if (a.dataset.act === 'lock') lockSheet(S, st.year);

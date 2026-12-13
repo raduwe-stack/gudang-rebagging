@@ -397,7 +397,7 @@ const Prod = (() => {
         <div class="stat ${ked.filter((k) => k.Status !== 'Ready').length ? 'warn' : ''}"><div class="lbl">Pending</div><div class="val">${ked.filter((k) => k.Status !== 'Ready').length}</div></div>
         <div class="stat ${ked.some((k) => k.kosong) ? 'bad' : ''}"><div class="lbl">Tier tanpa berat</div><div class="val">${ked.reduce((s, k) => s + k.kosong, 0)}</div></div>
       </div>
-      ${ctx.user.peran !== 'LAPANGAN' ? `<div style="margin-bottom:12px"><a class="btn primary" href="#/input/kedatangan">${icon('plus')} Input kedatangan</a></div>` : ''}
+      ${ctx.user.peran === 'MASTER' ? `<div style="margin-bottom:12px"><a class="btn primary" href="#/input/kedatangan">${icon('plus')} Input kedatangan</a></div>` : ''}
       <div class="card">
         <div class="row2">
           <div class="field"><label>Cari bahan / plat / ID</label><input class="input" data-f="q" value="${esc(f.q)}"></div>

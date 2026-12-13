@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.1.0', tgl: '2026-12-13', jenis: 'Fitur', isi: [
+    'Tampilan baru "Panen Emas" sesuai logo URP Agro Industry: hijau tua + oranye, mode cerah dan mode gelap.',
+    'Logo URP tampil di menu samping, bilah atas, dan layar login.',
+    'Hiasan di laptop: banner judul dengan daun dan gelombang oranye, siluet tanaman di menu samping.',
+    'Ikon aplikasi baru (RB + tunas + gelombang Panen Emas).'] },
   { v: '3.0.1', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
     'Pilihan yang aktif (shift 1/2, status, tab) kini berwarna gelap dengan tulisan putih supaya jelas terlihat di lapangan.'] },
   { v: '3.0.0', tgl: '2026-12-13', jenis: 'Besar', isi: [

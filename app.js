@@ -60,7 +60,7 @@ const App = (() => {
   // ---------------------------------------------------------------- render shell
   function renderNav() {
     const route = currentRoute();
-    $('#sidebar').innerHTML = `<div class="brand"><div class="logo">RB</div><div><b>Rebagging</b><span>GUDANG · v${esc(APP_BUILD)}</span></div></div>
+    $('#sidebar').innerHTML = `<div class="brand"><div class="logo"><img class="lg-c" src="icons/logo.png" alt="URP Agro Industry"><img class="lg-w" src="icons/logo-white.png" alt="URP Agro Industry"></div><div><b>Gudang Rebagging</b><span>URP AGRO · v${esc(APP_BUILD)}</span></div></div>
       ${canInput() ? `<button class="btn primary btn-input" id="sideInput">${icon('plus')} Input</button>` : ''}
       ${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
         : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(n.label)}</a>`).join('')}`;
@@ -129,7 +129,7 @@ const App = (() => {
   function setTheme(t) {
     document.documentElement.setAttribute('data-theme', t);
     localStorage.setItem('rb_theme', t);
-    document.querySelector('meta[name=theme-color]').setAttribute('content', t === 'dark' ? '#0b1210' : '#1e3a6e');
+    document.querySelector('meta[name=theme-color]').setAttribute('content', t === 'dark' ? '#062A22' : '#0B5A4A');
     $('#themeBtn').innerHTML = t === 'dark' ? ICON_SUN : ICON_MOON;
     $('#themeBtn').title = t === 'dark' ? 'Mode terang' : 'Mode gelap';
   }

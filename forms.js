@@ -46,8 +46,22 @@ const Forms = (() => {
     // daftar produk dibaca saat dipakai, supaya ikut terbarui jika data selesai dimuat setelah form dibuka
     const prodList = () => ((typeof App !== 'undefined' && App.ctx.boot) || boot).produk || [];
     const timOpts = Array.from(new Set(['A', 'B', 'C', 'D', 'E', 'F'].concat(boot.tim || [])));
+    // 3.0.0: pekerjaan karung yang masih buka (dipilih per baris produk), karung rusak, sortir
+    const kerjaBuka = await Karung.terbuka().catch(() => []);
+    st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {};
+    const isProdukJadi = (k) => String(k.Jenis || 'Produk jadi').toLowerCase() !== 'bahan baku';
+    function autoKerja(k) {
+      if (!isProdukJadi(k)) { k.IDKerja = ''; return; }
+      if (k.IDKerja && !kerjaBuka.some((x) => x.id === k.IDKerja)) k.IDKerja = '';   // pekerjaan sudah ditutup
+      if (k.IDKerja || k._kerjaManual) return;
+      const P = prodKey(k.Produk);
+      const cocok = P ? kerjaBuka.filter((x) => x.produkRencana.split(',').map(prodKey).includes(P)) : [];
+      if (cocok.length === 1) k.IDKerja = cocok[0].id;
+      else if (kerjaBuka.length === 1) k.IDKerja = kerjaBuka[0].id;
+    }
 
     function render() {
+      st.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach(autoKerja)));
       const T = totals(st);
       el.innerHTML = `
       <div class="view form-wrap">
@@ -63,12 +77,24 @@ const Forms = (() => {
         </div>
         ${st.tim.map((t, ti) => timHtml(t, ti, timOpts)).join('')}
         <button class="btn block" data-act="addTim" style="margin:4px 0 14px">${icon('plus')} Tambah tim</button>
+        ${karungHtml()}
         <div class="card" id="lapTotals">${totalsHtml(T)}</div>
         <div class="form-actions">
           <button class="btn" data-act="reset">${icon('trash')}</button>
           <button class="btn primary block" data-act="save">${icon('check')} Simpan laporan</button>
         </div>
       </div>`;
+    }
+    function karungHtml() {
+      return `<div class="card"><h3>Karung &amp; sortir</h3>
+        ${kerjaBuka.length ? `<p class="small muted" style="margin:0 0 8px">Karung rusak hari ini per pekerjaan (lembar). Karung terpakai dihitung otomatis dari hasil.</p>
+          ${kerjaBuka.map((x) => `<div class="field"><label>Rusak · ${esc(x.nama)} <span class="small muted">(sisa ${fmt.num(x.sisa)})</span></label>
+            <input class="input" type="number" inputmode="numeric" data-path="rusak.${esc(x.id)}" value="${esc(st.rusak[x.id] || '')}" placeholder="0"></div>`).join('')}`
+          : '<p class="small muted" style="margin:0 0 8px">Belum ada pekerjaan karung yang dibuka Master.</p>'}
+        <div class="row2">
+          <div class="field"><label>Sortir sak FG → sablon</label><input class="input" type="number" inputmode="numeric" data-path="sortirIn.SAK_FG_SABLON" value="${esc(st.sortirIn.SAK_FG_SABLON || '')}" placeholder="lembar"></div>
+          <div class="field"><label>Sortir sak bekas → produksi</label><input class="input" type="number" inputmode="numeric" data-path="sortirIn.SAK_BEKAS_PRODUKSI" value="${esc(st.sortirIn.SAK_BEKAS_PRODUKSI || '')}" placeholder="lembar"></div>
+        </div></div>`;
     }
     const totalsHtml = (T) => `<h3>Ringkasan</h3><div class="row3 small">
         <div><div class="muted">Bahan</div><b class="num">${fmt.kg(T.b)}</b></div>
@@ -131,6 +157,10 @@ const Forms = (() => {
         </div>
         <div class="calc" data-calc="${p}">${calcHtml(blokCalc(k))}</div>
         ${sumberHtml(k, ti, gi, ki)}
+        ${isProdukJadi(k) && kerjaBuka.length ? `<div class="field"><label>Karung dari pekerjaan</label><select class="input" data-path="${p}.IDKerja" data-kerja="1">
+          <option value="">— tidak pakai karung baru —</option>
+          ${kerjaBuka.map((x) => `<option value="${esc(x.id)}" ${k.IDKerja === x.id ? 'selected' : ''}>${esc(x.nama)} · ${x.isi} kg/sak</option>`).join('')}</select>
+          ${k.IDKerja && toNum(k.QttHasil) ? `<div class="small muted" style="margin-top:4px">≈ ${fmt.num(Math.round(toNum(k.QttHasil) / (kerjaBuka.find((x) => x.id === k.IDKerja) || { isi: 25 }).isi * 100) / 100)} lembar terpakai</div>` : ''}</div>` : ''}
         <details class="more"><summary>Jenis, kg/sak, pesanan khusus</summary>
           <div class="row2">
             <div class="field"><label>Jenis</label><select class="input" data-path="${p}.Jenis">
@@ -299,6 +329,7 @@ const Forms = (() => {
     el.oninput = el.onchange = (e) => {
       const path = e.target.dataset.path; if (!path) return;
       setPath(st, path, e.target.value);
+      if (e.target.dataset.kerja) { getPath(st, path.replace(/\.IDKerja$/, ''))._kerjaManual = true; saveDraft('draft_laporan', st); return; }
       if (/\.Produk$/.test(path)) {
         const pr = prodList().find((x) => prodKey(x.Produk) === prodKey(e.target.value));
         const base = path.replace(/\.Produk$/, '');
@@ -307,6 +338,7 @@ const Forms = (() => {
       const mm = path.match(/^(.*\.blok\.\d+)\.(Produk|Jenis)$/);
       if (mm && e.type === 'change') {
         const k = getPath(st, mm[1]);
+        if (!k._kerjaManual) k.IDKerja = '';   // pilih ulang pekerjaan karung otomatis
         if ((k.batchDiambil || []).length || (k.tierDiambil || []).length) { k.batchDiambil = []; k.tierDiambil = []; toast('Pilihan batch/JB dikosongkan karena produk atau jenis berubah'); }
         saveDraft('draft_laporan', st); return render();
       }
@@ -340,7 +372,10 @@ const Forms = (() => {
           const err = validate(); if (err) return toast(err, 'bad');
           const T = totals(st);
           const out = JSON.parse(JSON.stringify(st));
-          out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); })));
+          out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; if (!k.IDKerja) delete k.IDKerja; })));
+          out.karungRusak = Object.entries(st.rusak || {}).filter(([id, v]) => toNum(v) > 0 && kerjaBuka.some((x) => x.id === id)).map(([IDKerja, v]) => ({ IDKerja, Lembar: Math.round(toNum(v)) }));
+          out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));
+          delete out.rusak; delete out.sortirIn;
           await Sync.enqueue('laporan_harian', out,
             `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`);
           await DB.kv('draft_laporan', null);

@@ -18,6 +18,7 @@ const App = (() => {
     { id: 'riwayat', label: 'Antrean kirim', icon: 'list', roles: INP },
     { id: 'produksi', label: 'Produksi & QC', icon: 'layers', roles: MC },
     { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck', roles: MC },
+    { id: 'karung', label: 'Karung & sortir', icon: 'box', roles: MC },
     { id: 'input/laporan', label: 'Buat laporan harian', icon: 'plus', roles: INP },
     { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: INP },
     { sec: 'MASTER', roles: MC },
@@ -36,6 +37,7 @@ const App = (() => {
   const ROUTES = {
     beranda: (el) => Views.beranda(el, ctx),
     siap: (el) => Siap.page(el, ctx),
+    karung: (el) => Karung.page(el, ctx),
     masuk: () => keluarViewer(),
     dashboard: (el) => Dash.dashboard(el, ctx),
     stok: (el) => Dash.stok(el, ctx),

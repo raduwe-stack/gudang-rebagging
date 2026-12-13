@@ -38,7 +38,7 @@ const Kpi = (() => {
     t.pwaKpi.forEach((r) => defMap.set(toNum(r.No), r));
     (await pendingOf('kpi_definisi')).forEach((x) => defMap.set(toNum(x.data.kpi.No), x.data.kpi));
     const defs = [...defMap.values()].filter((d) => String(d.Aktif ?? 'YA').toUpperCase() !== 'TIDAK').sort((a, b) => toNum(a.No) - toNum(b.No))
-      .map((d) => ({ ...d, No: toNum(d.No), Bobot: toNum(d.Bobot), Target: toNum(d.Target) }));
+      .map((d) => ({ ...d, No: toNum(d.No), Bobot: toNum(d.Bobot), Target: toNum(d.Target), Sumber: sumberEff(d) }));
     // nilai: baris terakhir per Tahun|Bulan|No
     const nilai = {};
     const putN = (n, pending) => { nilai[`${toNum(n.Tahun)}|${toNum(n.Bulan)}|${toNum(n.No)}`] = { v: n.Nilai === '' || n.Nilai === null || n.Nilai === undefined ? null : toNum(n.Nilai), jenis: n.Jenis || 'MANUAL', catatan: n.Catatan, oleh: n.Oleh, pending }; };
@@ -49,6 +49,11 @@ const Kpi = (() => {
     (await pendingOf('setujui_laporan')).forEach((x) => x.data.ids.forEach((id) => pendApprove.add(id)));
     return { t, defs, nilai, pendApprove };
   }
+
+  // 3.0.0: KPI 1, 4, 5, 6 otomatis dari data karung/sortir/opname (definisi lama di sheet masih MANUAL)
+  const AUTO_NO = { 1: 'OTOMATIS_KARUNG_AKURASI', 4: 'OTOMATIS_KARUNG_RUSAK', 5: 'OTOMATIS_SORTIR', 6: 'OTOMATIS_OPNAME' };
+  const AUTO_KEY = { OTOMATIS_KARUNG_AKURASI: 'k1', OTOMATIS_KARUNG_RUSAK: 'k4', OTOMATIS_SORTIR: 'k5', OTOMATIS_OPNAME: 'k6' };
+  function sumberEff(d) { const s = String(d.Sumber || 'MANUAL'); return s === 'MANUAL' && AUTO_NO[toNum(d.No)] ? AUTO_NO[toNum(d.No)] : s; }
 
   const isApproved = (l, pend) => String(l.Rekap).toLowerCase() === 'direkap' || pend.has(l.IDLaporan);
 
@@ -102,6 +107,7 @@ const Kpi = (() => {
         if (saved && saved.v !== null) { v = saved.v; src = saved.jenis === 'KUNCI_OTOMATIS' ? 'kunci' : 'manual'; }
         else if (d.Sumber === 'OTOMATIS_LOSSES' && auto.losses[m] !== null) { v = auto.losses[m]; src = 'auto'; }
         else if (d.Sumber === 'OTOMATIS_PRODUKTIVITAS' && auto.prod[m] !== null) { v = auto.prod[m]; src = 'auto'; }
+        else if (AUTO_KEY[d.Sumber] && ctx.karung && ctx.karung[AUTO_KEY[d.Sumber]][m] !== null) { v = ctx.karung[AUTO_KEY[d.Sumber]][m]; src = 'auto'; }
         months.push({ v, src, pending: saved?.pending, catatan: saved?.catatan });
       }
       const vals = months.map((x) => x.v);
@@ -158,6 +164,7 @@ const Kpi = (() => {
     const ro = appCtx.user.peran !== 'MASTER';
     const st = (await DB.kv('kpiView')) || { year: new Date().getFullYear(), onlyApproved: true };
     const years = [...new Set([new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, st.year])].sort();
+    c.karung = await Karung.kpi(st.year).catch(() => null);
     const S = scorecard(c, st.year, st.onlyApproved);
     const badBobot = Math.abs(S.bobot - 1) > 0.001;
     body.innerHTML = `
@@ -197,7 +204,7 @@ const Kpi = (() => {
     const auto = d.Sumber.startsWith('OTOMATIS');
     return `<div class="card kpi-card">
       <div class="kpi-hd"><span class="kpi-no">${d.No}</span><div style="flex:1;min-width:0"><b>${esc(d.KPI)}</b>
-        <div class="small muted">Bobot ${pctS(d.Bobot)} · target ${d.Polaritas === 'Negatif' ? '≤ ' : '≥ '}${fv(d.Target, d)} · ${esc(d.TipePenjumlahan)}${auto ? ' · <span class="badge">otomatis</span>' : ''}</div></div></div>
+        <div class="small muted">Bobot ${pctS(d.Bobot)} · target ${d.Polaritas === 'Negatif' ? '≤ ' : '≥ '}${fv(d.Target, d)} · ${esc(d.TipePenjumlahan)}${auto ? ' · <span class="badge">otomatis</span>' : ''}${d.Sumber === 'OTOMATIS_OPNAME' ? ' · <span class="badge warn">menunggu ACC</span>' : ''}</div></div></div>
       <div class="mgrid">${r.months.map((x, m) => `<button class="mcell ${x.src}" data-cell="${d.No}|${m}" title="${esc(x.catatan || '')}">
         <span class="mm">${BLN[m]}</span><span class="mv">${fv(x.v, d)}</span>${x.pending ? '<span class="mp">●</span>' : ''}</button>`).join('')}</div>
       <div class="kpi-ft">
@@ -238,7 +245,7 @@ const Kpi = (() => {
   function lockSheet(S, year) {
     const now = new Date();
     const defM = now.getFullYear() === year ? Math.max(0, now.getMonth() - 1) : 11;
-    openSheet(`<h3>Kunci nilai otomatis</h3><p class="muted small">Membekukan nilai KPI otomatis (losses & produktivitas) untuk satu bulan, sehingga tidak berubah walau data diedit belakangan.</p>
+    openSheet(`<h3>Kunci nilai otomatis</h3><p class="muted small">Membekukan nilai KPI otomatis (losses, produktivitas, karung, sortir, opname) untuk satu bulan, sehingga tidak berubah walau data diedit belakangan.</p>
       <div class="field"><label>Bulan</label><select class="input" id="lm">${BLN.map((b, i) => `<option value="${i}" ${i === defM ? 'selected' : ''}>${b} ${year}</option>`).join('')}</select></div>
       <div id="lprev" class="small"></div>
       <button class="btn primary block" id="lgo" style="margin-top:12px">Kunci bulan ini</button>`, (sh) => {

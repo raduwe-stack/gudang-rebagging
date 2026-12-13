@@ -1,0 +1,53 @@
+/* ============================================================
+   FILE: versi.js — Riwayat versi (satu-satunya sumber nomor versi aplikasi)
+   ------------------------------------------------------------
+   Aturan nomor versi X.Y.Z:
+     X = perubahan besar (struktur data / spreadsheet berubah, perlu langkah khusus)
+     Y = fitur baru
+     Z = perbaikan kecil (bug, tampilan, teks)
+   Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
+   ============================================================ */
+const CHANGELOG = [
+  { v: '2.2.1', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
+    'Tulisan versi disatukan: menu, halaman Akun, dan Apps Script memakai nomor yang sama.',
+    'Halaman Riwayat versi (menu Akun).'] },
+  { v: '2.2.0', tgl: '2026-12-13', jenis: 'Fitur', isi: [
+    'Ubah status QC batch (Pass / Reject / kembali Menunggu QC) dengan alasan, tercatat di Riwayat QC dan Histori.'] },
+  { v: '2.1.1', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
+    'Batas pindah data diubah ke 12 Des 2026 untuk uji paralel mulai 14 Des.'] },
+  { v: '2.1.0', tgl: '2026-12-13', jenis: 'Fitur', isi: [
+    'Halaman Laporan: cari tanggal, per bulan, detail laporan (tim, personel, batch, stiker, tier, catatan).',
+    'Dashboard: rekap bertingkat per produk / per tanggal.',
+    'Tombol Menu di HP untuk membuka semua halaman.',
+    'Input produksi langsung pindah ke baris baru, total langsung terhitung.',
+    'Kedatangan: isi Jumlah JB dulu, kode tier otomatis, Enter pindah JB.',
+    'Riwayat menjadi Antrean kirim.',
+    'Pindah data: batas tanggal (PINDAH_SAMPAI) dan tanggal data terakhir per sumber.',
+    'Apps Script terpasang otomatis lewat GitHub (repo gudang-rebagging-script).'] },
+  { v: '2.0.0', tgl: '2026-12-12', jenis: 'Besar', isi: [
+    'Satu spreadsheet baru "Gudang Rebagging - Data Aplikasi" + skrip pindah data dari aplikasi A & B.',
+    'Produksi & QC: input produksi (SB, FG sak baru, FG sak sementara), QC, tindakan reject, histori.',
+    'Kedatangan bahan: berat semua JB wajib, status Ready/Pending oleh Master, riwayat tier.',
+    'Pemilih batch di laporan memakai ID batch + stiker SBH/SBM/FGH/FGM.'] },
+  { v: '1.3.0', tgl: '2026-12-11', jenis: 'Fitur', isi: ['Laporan memilih batch produksi dan JB/tier.'] },
+  { v: '1.2.1', tgl: '2026-12-11', jenis: 'Perbaikan', isi: ['Nama produk/bahan tidak membedakan huruf besar-kecil.'] },
+  { v: '1.2.0', tgl: '2026-12-10', jenis: 'Fitur', isi: ['KPI, persetujuan laporan, target produktivitas.'] },
+  { v: '1.1.0', tgl: '2026-12-10', jenis: 'Fitur', isi: ['Dashboard, stok, mode gelap.'] },
+  { v: '1.0.0', tgl: '2026-12-10', jenis: 'Besar', isi: ['Versi pertama: login Google, laporan harian, kedatangan, catatan, offline.'] }
+];
+const APP_BUILD = CHANGELOG[0].v;
+
+const Versi = (() => {
+  function page(el, ctx) {
+    const srv = (ctx.boot && ctx.boot.versi) || '';
+    const cls = { Besar: 'bad', Fitur: 'ok', Perbaikan: '' };
+    el.innerHTML = `<div class="view form-wrap">
+      <div class="view-head"><h1>Riwayat versi</h1><p>Aplikasi v${esc(APP_BUILD)}${srv ? ` · Apps Script v${esc(srv)}` : ''}${srv && srv !== APP_BUILD ? ' <span class="badge warn">berbeda, muat ulang aplikasi</span>' : ''}</p></div>
+      <div class="card"><p class="small muted" style="margin:0">Nomor versi X.Y.Z: <b>X</b> perubahan besar (struktur data), <b>Y</b> fitur baru, <b>Z</b> perbaikan kecil.</p></div>
+      ${CHANGELOG.map((c) => `<div class="card"><div class="card-h"><h3>v${esc(c.v)}</h3><span class="badge ${cls[c.jenis] || ''}">${esc(c.jenis)}</span></div>
+        <div class="small muted" style="margin-bottom:6px">${fmt.date(c.tgl)}</div>
+        <ul class="small" style="margin:0;padding-left:18px">${c.isi.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}
+    </div>`;
+  }
+  return { page };
+})();

@@ -21,7 +21,8 @@ const App = (() => {
     { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: ['MASTER'] },
     { id: 'histori', label: 'Histori', icon: 'clock', roles: ['MASTER'] },
     { sec: 'AKUN' },
-    { id: 'akun', label: 'Akun', icon: 'user' }
+    { id: 'akun', label: 'Akun', icon: 'user' },
+    { id: 'versi', label: 'Riwayat versi', icon: 'clock' }
   ];
   const can = (item) => !item.roles || item.roles.includes(ctx.user?.peran);
   const canInput = () => ['MASTER', 'ADMIN'].includes(ctx.user?.peran);
@@ -32,6 +33,7 @@ const App = (() => {
     stok: (el) => Dash.stok(el, ctx),
     riwayat: (el) => Views.riwayat(el, ctx),
     laporan: (el) => Lap.page(el, ctx),
+    versi: (el) => Versi.page(el, ctx),
     akun: (el) => Views.akun(el, ctx),
     kpi: (el) => Kpi.page(el, ctx),
     produksi: (el) => Prod.page(el, ctx),

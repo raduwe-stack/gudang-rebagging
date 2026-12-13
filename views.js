@@ -151,7 +151,7 @@ const Views = (() => {
       ${ctx.user.peran === 'MASTER' ? `<div class="card"><h3>Pengguna</h3><p class="small muted">Atur siapa yang boleh membuka aplikasi dan perannya.</p>
         <button class="btn block" data-act="users">${icon('shield')} Kelola pengguna</button></div>` : ''}
       <div class="card"><button class="btn block danger" data-act="logout">${icon('logout')} Keluar</button>
-        <p class="small muted" style="text-align:center;margin:10px 0 0">Versi ${esc(APP_CONFIG.APP_VERSION)}</p></div>
+        <p class="small muted" style="text-align:center;margin:10px 0 0"><a href="#/versi">Versi ${esc(APP_BUILD)}${App.ctx.boot && App.ctx.boot.versi ? ' · Apps Script ' + esc(App.ctx.boot.versi) : ''} · riwayat versi</a></p></div>
     </div>`;
 
     el.onclick = async (e) => {

@@ -8,6 +8,8 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.0.1', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
+    'Pilihan yang aktif (shift 1/2, status, tab) kini berwarna gelap dengan tulisan putih supaya jelas terlihat di lapangan.'] },
   { v: '3.0.0', tgl: '2026-12-13', jenis: 'Besar', isi: [
     'Tab baru di spreadsheet (dibuat otomatis): Karung Pekerjaan, Karung Mutasi, Sortir, Sortir BAST, Opname.',
     'Pekerjaan karung per jenis karung (bisa dipakai beberapa produk): Master buka, tambah, tutup dengan BAST. Input ton atau lembar, isi sak 25/50 kg.',

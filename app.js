@@ -194,18 +194,17 @@ const App = (() => {
   // ---------------------------------------------------------------- service worker & update
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.register('sw.js').then((reg) => {
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing;
-        nw?.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            toast('Versi baru tersedia', '', { label: 'Muat ulang', fn: () => nw.postMessage('SKIP_WAITING') });
-          }
-        });
-      });
-    }).catch((e) => console.warn('SW gagal:', e));
+    const adaSebelumnya = !!navigator.serviceWorker.controller;   // kunjungan pertama: jangan muat ulang
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW gagal:', e));
     let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded || !adaSebelumnya) return;
+      if (currentRoute().startsWith('input/')) {               // jangan hilangkan isian form
+        toast('Versi baru tersedia', '', { label: 'Muat ulang', fn: () => location.reload() });
+        return;
+      }
+      reloaded = true; location.reload();
+    });
   }
 
   // ---------------------------------------------------------------- start

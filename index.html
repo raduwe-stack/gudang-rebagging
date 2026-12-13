@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2.2.2">
   <script>/* pasang tema sebelum halaman tampil (tanpa kedip) */
     (function () { var t = localStorage.getItem('rb_theme') || 'light'; document.documentElement.setAttribute('data-theme', t);
       document.querySelector('meta[name=theme-color]').setAttribute('content', t === 'dark' ? '#0b1210' : '#1e3a6e'); })();</script>
@@ -50,22 +50,40 @@
 
   <div class="toast-wrap" id="toasts"></div>
 
-  <script src="config.js"></script>
-  <script src="versi.js"></script>
-  <script src="ui.js"></script>
-  <script src="db.js"></script>
-  <script src="auth.js"></script>
-  <script src="api.js"></script>
-  <script src="sync.js"></script>
-  <script src="forms.js"></script>
-  <script src="data.js"></script>
-  <script src="charts.js"></script>
-  <script src="views.js"></script>
-  <script src="dash.js"></script>
-  <script src="kpi.js"></script>
-  <script src="produksi.js"></script>
-  <script src="laporan.js"></script>
-  <script src="app.js"></script>
+  <script>/* pengaman: jika aplikasi gagal dimuat (file lama tercampur), tampilkan tombol pulihkan, bukan layar putih */
+    window.__rbErr = 0; window.addEventListener('error', function () { window.__rbErr++; });
+    window.rbPulihkan = function () {
+      var p = [];
+      if ('serviceWorker' in navigator) p.push(navigator.serviceWorker.getRegistrations().then(function (r) { return Promise.all(r.map(function (x) { return x.unregister(); })); }));
+      if (window.caches) p.push(caches.keys().then(function (k) { return Promise.all(k.map(function (x) { return caches.delete(x); })); }));
+      Promise.all(p).catch(function () {}).then(function () { location.reload(); });
+    };
+    window.addEventListener('load', function () { setTimeout(function () {
+      var a = document.getElementById('app'), l = document.getElementById('login');
+      var tampil = (a && !a.classList.contains('hidden')) || (l && !l.classList.contains('hidden'));
+      if (tampil || document.getElementById('rbRescue')) return;
+      var d = document.createElement('div'); d.id = 'rbRescue';
+      d.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font-family:system-ui,sans-serif;background:#fff;color:#1e3a6e;z-index:9999';
+      d.innerHTML = '<b style="font-size:18px">Aplikasi belum termuat sempurna</b><span style="font-size:14px;color:#555">Biasanya karena file versi lama masih tersimpan. Data antrean tidak dihapus.</span><button onclick="rbPulihkan()" style="padding:12px 20px;border:0;border-radius:10px;background:#1e3a6e;color:#fff;font-size:15px">Muat ulang versi terbaru</button>';
+      document.body.appendChild(d);
+    }, 6000); });
+  </script>
+  <script src="config.js?v=2.2.2"></script>
+  <script src="versi.js?v=2.2.2"></script>
+  <script src="ui.js?v=2.2.2"></script>
+  <script src="db.js?v=2.2.2"></script>
+  <script src="auth.js?v=2.2.2"></script>
+  <script src="api.js?v=2.2.2"></script>
+  <script src="sync.js?v=2.2.2"></script>
+  <script src="forms.js?v=2.2.2"></script>
+  <script src="data.js?v=2.2.2"></script>
+  <script src="charts.js?v=2.2.2"></script>
+  <script src="views.js?v=2.2.2"></script>
+  <script src="dash.js?v=2.2.2"></script>
+  <script src="kpi.js?v=2.2.2"></script>
+  <script src="produksi.js?v=2.2.2"></script>
+  <script src="laporan.js?v=2.2.2"></script>
+  <script src="app.js?v=2.2.2"></script>
   <script src="https://accounts.google.com/gsi/client" async defer onload="Auth.onGsiLoaded()"></script>
 </body>
 </html>

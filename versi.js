@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '2.2.2', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
+    'Layar putih saat refresh diperbaiki: file versi lama dan baru tidak lagi tercampur.',
+    'Aplikasi selalu mengambil file terbaru saat ada sinyal; file tersimpan dipakai hanya saat offline.',
+    'Jika aplikasi gagal dimuat, muncul tombol "Muat ulang versi terbaru" (antrean data tetap aman).'] },
   { v: '2.2.1', tgl: '2026-12-13', jenis: 'Perbaikan', isi: [
     'Tulisan versi disatukan: menu, halaman Akun, dan Apps Script memakai nomor yang sama.',
     'Halaman Riwayat versi (menu Akun).'] },

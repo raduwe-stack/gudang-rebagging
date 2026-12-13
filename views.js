@@ -47,16 +47,19 @@ const Views = (() => {
         <div class="stat ${sM.pct > 0.001 ? 'warn' : 'good'}"><div class="lbl">Losses bulan ini</div><div class="val">${fmt.pct(sM.pct, 3)}</div><div class="sub">${fmt.kg(sM.loss)}</div></div>
         <div class="stat"><div class="lbl">Truk datang bulan ini</div><div class="val">${kedM.length}</div><div class="sub">${fmt.ton(beratM)}</div></div>
       </div>
-      <div class="card"><h3>Laporan terbaru</h3>
+      <div class="card"><div class="card-h"><h3>Laporan terbaru</h3><a class="btn sm" href="#/laporan">Lihat semua</a></div>
         ${recent.length ? `<div class="list">${recent.map((l) => {
           const s = sum(rows.filter((r) => r.IDLaporan === l.IDLaporan));
-          return `<div class="item"><div class="ic">${icon('clipboard')}</div>
+          return `<div class="item tap" data-lap="${esc(l.IDLaporan)}"><div class="ic">${icon('clipboard')}</div>
             <div class="body"><div class="t">${fmt.date(l.Tanggal)} · ${esc(l.Foreman)}</div><div class="s">Hasil ${fmt.kg(s.h)} · losses ${fmt.pct(s.pct, 3)}</div></div>
             <div class="r">${statusBadge(l)}</div></div>`;
         }).join('')}</div>` : emptyState('clipboard', 'Belum ada laporan', '')}
       </div>`}
     </div>`;
-    el.onclick = (e) => { if (e.target.closest('[data-act=input]')) App.openInputMenu(); };
+    el.onclick = (e) => {
+      if (e.target.closest('[data-act=input]')) return App.openInputMenu();
+      const it = e.target.closest('[data-lap]'); if (it) Lap.detail(it.dataset.lap);
+    };
   }
 
   function statusBadge(l) {
@@ -67,7 +70,7 @@ const Views = (() => {
 
   // ================================================================ RIWAYAT
   async function riwayat(el, ctx) {
-    const tab = ctx.query.tab || 'antrean';
+    const tab = 'antrean';   // v2.1.0: daftar laporan pindah ke halaman Laporan
     const user = await DB.kv('user');
     const out = (await DB.all('outbox')).filter((x) => x.email === user.email).sort((a, b) => b.createdAt - a.createdAt);
     const t = await DB.tables(['laporan', 'tim', 'blok']);
@@ -76,11 +79,7 @@ const Views = (() => {
     const ST = { menunggu: ['warn', 'Menunggu kirim', 'clock'], terkirim: ['ok', 'Terkirim', 'check'], ditolak: ['bad', 'Ditolak', 'alert'] };
 
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>Riwayat</h1><p>Antrean di HP ini dan laporan di spreadsheet</p></div>
-      <div class="seg" style="margin-bottom:14px">
-        <button class="${tab === 'antrean' ? 'on' : ''}" data-tab="antrean">Antrean HP (${out.filter((x) => x.status !== 'terkirim').length})</button>
-        <button class="${tab === 'laporan' ? 'on' : ''}" data-tab="laporan">Laporan</button>
-      </div>
+      <div class="view-head"><h1>Antrean kirim</h1><p>Data yang diinput dari HP ini: menunggu, terkirim, atau ditolak. Daftar laporan ada di menu <a href="#/laporan">Laporan</a>.</p></div>
       ${tab === 'antrean' ? `<div class="card">
         ${out.length ? `<div class="list">${out.slice(0, 100).map((x) => {
           const s = ST[x.status] || ST.menunggu;

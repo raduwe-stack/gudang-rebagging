@@ -366,41 +366,61 @@ const Forms = (() => {
           : `<p class="small muted" style="margin:0">Status awal Pending. Master yang menetapkan Ready.</p>`}
         </div>
         <div class="card">
-          <h3>Tier / JB <span class="badge">${st.tier.length} JB · ${fmt.kg(total())}</span></h3>
+          <h3>Tier / JB <span class="badge" id="kedTot">${st.tier.length} JB · ${fmt.kg(total())}</span></h3>
+          <div class="field"><label>Jumlah JB</label><input class="input" type="number" inputmode="numeric" min="1" max="300" data-jml value="${st.tier.length}" enterkeyhint="next">
+            <div class="small muted" style="margin-top:4px">Isi jumlah JB dulu. Kode tier dibuat otomatis (3 JB per tier: 1A 1B 1C 2A …), lalu isi berat dan tekan Enter untuk pindah ke JB berikutnya.</div></div>
           ${st.tier.map((t, i) => `<div class="row3" style="grid-template-columns:72px 1fr 44px;align-items:center;margin-bottom:8px">
               <input class="input" data-t="${i}" data-f="Kode tier" value="${esc(t['Kode tier'])}" style="text-align:center;font-weight:700">
               <input class="input" type="number" inputmode="decimal" data-t="${i}" data-f="Berat (kg)" value="${esc(t['Berat (kg)'])}" placeholder="Berat kg" enterkeyhint="next">
               <button class="icon-btn" data-del="${i}" aria-label="Hapus">${icon('x')}</button></div>`).join('')}
           <button class="btn block" data-act="addTier">${icon('plus')} Tambah JB (${nextTier(st.tier.length)})</button>
-          <p class="small muted">Berat semua JB wajib diisi. Tip: tekan Enter/Next setelah mengisi berat untuk langsung menambah JB berikutnya.</p>
+          <p class="small muted">Berat semua JB wajib diisi.</p>
         </div>
         <div class="form-actions">
           <button class="btn" data-act="reset">${icon('trash')}</button>
           <button class="btn primary block" data-act="save">${icon('check')} Simpan kedatangan</button>
         </div></div>`;
-      if (focusLast) $$('[data-f="Berat (kg)"]', el).pop()?.focus();
+      if (focusLast === 'first') $$('[data-f="Berat (kg)"]', el).find((x) => !x.value)?.focus();
+      else if (focusLast) $$('[data-f="Berat (kg)"]', el).pop()?.focus();
+    }
+    /** Ubah jumlah JB: berat yang sudah diisi dipertahankan, kode tier diurutkan ulang otomatis. */
+    function setJumlah(n) {
+      n = Math.max(1, Math.min(300, Math.floor(toNum(n)) || 1));
+      if (n < st.tier.length && st.tier.slice(n).some((t) => String(t['Berat (kg)']).trim())) {
+        toast(`JB ${st.tier.slice(n).filter((t) => String(t['Berat (kg)']).trim()).map((t) => t['Kode tier']).join(', ')} sudah ada beratnya. Hapus satu per satu dengan tombol ×.`, 'bad');
+        n = st.tier.length;
+      }
+      const old = st.tier;
+      st.tier = Array.from({ length: n }, (_, i) => ({ 'Kode tier': nextTier(i), 'Berat (kg)': old[i] ? old[i]['Berat (kg)'] : '' }));
+      saveDraft('draft_kedatangan', st);
+      render('first');
     }
     el.oninput = (e) => {
       const d = e.target.dataset;
       if (d.k) st[d.k] = e.target.value;
       else if (d.t !== undefined) st.tier[+d.t][d.f] = e.target.value;
       else return;
-      if (d.f === 'Berat (kg)') { const b = $('.badge', el); if (b) b.textContent = `${st.tier.length} JB · ${fmt.kg(total())}`; }
+      if (d.f === 'Berat (kg)') { const b = $('#kedTot', el); if (b) b.textContent = `${st.tier.length} JB · ${fmt.kg(total())}`; }
       saveDraft('draft_kedatangan', st);
     };
+    el.onchange = (e) => { if (e.target.dataset.jml !== undefined && toNum(e.target.value) !== st.tier.length) setJumlah(e.target.value); };
     el.onkeydown = (e) => {
+      if (e.key === 'Enter' && e.target.dataset.jml !== undefined) { e.preventDefault(); setJumlah(e.target.value); return; }
       if (e.key === 'Enter' && e.target.dataset.f === 'Berat (kg)') {
         e.preventDefault();
         const i = +e.target.dataset.t;
-        if (i === st.tier.length - 1) { st.tier.push({ 'Kode tier': nextTier(st.tier.length), 'Berat (kg)': '' }); render(true); }
-        else $$('[data-f="Berat (kg)"]', el)[i + 1]?.focus();
+        if (i < st.tier.length - 1) $$('[data-f="Berat (kg)"]', el)[i + 1]?.focus();
+        else { e.target.blur(); $('[data-act=save]', el)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }   // JB terakhir: selesai
       }
     };
     el.onclick = async (e) => {
       const sb = e.target.closest('[data-st]');
       if (sb) { st.Status = sb.dataset.st; saveDraft('draft_kedatangan', st); return render(); }
       const del = e.target.closest('[data-del]');
-      if (del) { if (st.tier.length > 1) st.tier.splice(+del.dataset.del, 1); saveDraft('draft_kedatangan', st); return render(); }
+      if (del) {
+        if (st.tier.length > 1) { st.tier.splice(+del.dataset.del, 1); st.tier.forEach((t, i) => { t['Kode tier'] = nextTier(i); }); }
+        saveDraft('draft_kedatangan', st); return render();
+      }
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'addTier') { st.tier.push({ 'Kode tier': nextTier(st.tier.length), 'Berat (kg)': '' }); saveDraft('draft_kedatangan', st); return render(true); }
       if (a.dataset.act === 'reset') {
@@ -408,10 +428,7 @@ const Forms = (() => {
         st = newKedatangan(); await DB.kv('draft_kedatangan', null); return render();
       }
       if (a.dataset.act === 'save') {
-        // baris terakhir yang kosong (sisa tombol Enter) dibuang; tier kosong lain ditolak
-        const n0 = st.tier.length;
-        while (st.tier.length > 1 && !String(st.tier[st.tier.length - 1]['Berat (kg)']).trim()) st.tier.pop();
-        if (st.tier.length !== n0) { saveDraft('draft_kedatangan', st); render(); }
+        // semua JB (sesuai Jumlah JB) wajib ada beratnya
         if (!st['Tanggal datang']) return toast('Tanggal wajib diisi', 'bad');
         if (!st.Bahan.trim()) return toast('Bahan wajib diisi', 'bad');
         if (!st.Plat.trim()) return toast('Plat nomor wajib diisi', 'bad');

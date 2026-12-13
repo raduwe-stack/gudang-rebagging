@@ -11,7 +11,7 @@
    setiap 60 detik saat online, dan langsung setelah menyimpan input.
    ============================================================ */
 /** Tabel yang disimpan di HP untuk dibaca offline (tabel khusus Master hanya dikirim server untuk Master). */
-const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'riwayatTier', 'tierDiambil', 'batchDiambil', 'catatan',
+const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'lain', 'simpananPakai', 'kedatangan', 'tier', 'riwayatTier', 'tierDiambil', 'batchDiambil', 'catatan',
   'rebaggingLog', 'produksi', 'riwayatQc', 'histori', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai'];
 
 const Sync = (() => {

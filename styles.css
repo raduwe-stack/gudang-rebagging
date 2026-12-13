@@ -401,3 +401,33 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* v2.0.0: kolom grid tidak melebar karena input tanggal/select */
 .row2 > *, .row3 > * { min-width: 0; }
 .row2 .input, .row3 .input, .row2 select, .row3 select { min-width: 0; width: 100%; box-sizing: border-box; }
+
+/* v2.1.0: laporan, rekap bertingkat */
+.item.tap { cursor: pointer; }
+.item.tap:active { background: var(--navy-50); }
+.pager { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+.pager select { flex: 1; min-width: 0; }
+.tag { display: inline-block; padding: 2px 8px; margin: 2px 2px 0 0; border-radius: 8px; background: var(--navy-50); font-size: 12px; white-space: nowrap; }
+.lap-wrap { }
+.lap-tim { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+.lap-tim-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lap-blok { border-top: 1px dashed var(--line); padding: 8px 0 4px; }
+.lap-blok-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.lap-nums, .lap-total { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; margin: 4px 0; }
+.lap-total { border-top: 2px solid var(--line); padding-top: 8px; font-size: 14px; }
+.rk-row { cursor: pointer; }
+.rk-row td:first-child::before { content: '▸ '; color: var(--muted); }
+.rk-row.open td:first-child::before { content: '▾ '; }
+.rk-sub td { background: var(--navy-50); font-size: 13px; }
+.rk-sub td:first-child { padding-left: 22px; }
+[data-theme="dark"] .tag, [data-theme="dark"] .rk-sub td, [data-theme="dark"] .item.tap:active { background: rgba(46, 229, 157, .08); }
+.menu-grid .sec { font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--muted); margin: 12px 4px 4px; }
+.menu-grid a { display: flex; align-items: center; gap: 12px; padding: 12px 10px; border-radius: 12px; font-weight: 600; color: inherit; text-decoration: none; }
+.menu-grid a.active, .menu-grid a:active { background: var(--navy-50); }
+[data-theme="dark"] .menu-grid a.active { background: rgba(46, 229, 157, .1); }
+.card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.card-h h3 { margin: 0; }
+.seg.sm button { min-height: 32px; padding: 0 10px; font-size: 12px; }
+tr[hidden] { display: none; }
+.form-wrap .card { scroll-margin-top: 84px; }
+.tbl.rk td, .tbl.rk th { padding-left: 6px; padding-right: 6px; } .tbl.rk .badge { white-space: nowrap; }

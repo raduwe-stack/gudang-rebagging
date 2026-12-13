@@ -245,8 +245,11 @@ const Prod = (() => {
     const save = () => DB.kv('draft_produksi', st);
     const rejectOf = (p) => all.filter((b) => b.qc === 'REJECT' && b.tindakan === 'REWORK' && (!p || b.produk === prodKey(p))).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
 
+    const totText = () => {
+      const isi = st.baris.filter((b) => toNum(b.Qtt) > 0);
+      return `${st.baris.length} baris · ${isi.length} terisi · total <b>${fmt.kg(isi.reduce((s, b) => s + toNum(b.Qtt), 0))}</b>`;
+    };
     function render() {
-      const tot = st.baris.reduce((s, b) => s + toNum(b.Qtt), 0);
       el.innerHTML = `<div class="view form-wrap">
         <div class="view-head"><h1>Input Produksi</h1><p>Hasil produksi per shift/line dari Resume Harian Produksi · khusus Master</p></div>
         <datalist id="dl-prod2">${prodList().map((p) => `<option value="${esc(p.Produk)}">`).join('')}</datalist>
@@ -254,7 +257,7 @@ const Prod = (() => {
           <p class="small muted" style="margin:0">Satu baris = satu hasil (produk + kemasan) per shift/line. Shift/line yang sama boleh punya sak baru dan sak bekas.</p></div>
         ${st.baris.map((b, i) => barisHtml(b, i)).join('')}
         <button class="btn block" data-act="add">${icon('plus')} Tambah baris</button>
-        <div class="calc" style="margin:12px 0"><span>${st.baris.length} baris · total <b>${fmt.kg(tot)}</b></span></div>
+        <div class="calc" style="margin:12px 0"><span id="prodTot">${totText()}</span></div>
         <div class="form-actions">
           <button class="btn" data-act="reset">${icon('trash')}</button>
           <button class="btn primary block" data-act="save">${icon('check')} Simpan produksi</button>
@@ -294,6 +297,7 @@ const Prod = (() => {
         save(); return render();
       }
       b[d.f] = e.target.value; save();
+      if (d.f === 'Qtt') { const tt = $('#prodTot', el); if (tt) tt.innerHTML = totText(); }
       if (e.type === 'change' && (d.f === 'Line' || d.f === 'Produk' && b.rework)) render();
     };
     el.onclick = async (e) => {
@@ -302,7 +306,12 @@ const Prod = (() => {
       const del = e.target.closest('[data-del]');
       if (del) { st.baris.splice(+del.dataset.del, 1); save(); return render(); }
       const a = e.target.closest('[data-act]'); if (!a) return;
-      if (a.dataset.act === 'add') { st.baris.push(newBaris(st.baris[st.baris.length - 1])); save(); return render(); }
+      if (a.dataset.act === 'add') {
+        st.baris.push(newBaris(st.baris[st.baris.length - 1])); save(); render();
+        const i = st.baris.length - 1, card = $(`[data-f="Produk"][data-b="${i}"]`, el);   // langsung ke baris baru
+        if (card) { card.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => { card.focus({ preventScroll: true }); card.select(); }, 350); }
+        return;
+      }
       if (a.dataset.act === 'reset') {
         if (!(await confirmSheet('Kosongkan form?', 'Draf input produksi akan dihapus.', 'Kosongkan', true))) return;
         st = newProduksi(); await DB.kv('draft_produksi', null); return render();

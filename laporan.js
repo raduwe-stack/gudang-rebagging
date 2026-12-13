@@ -1,0 +1,142 @@
+/* ============================================================
+   FILE: laporan.js — Halaman Laporan: cari tanggal, per bulan, detail laporan
+   ============================================================ */
+const Lap = (() => {
+  const T = ['laporan', 'tim', 'blok', 'kehadiran', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'lain', 'catatan', 'produksi'];
+  const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  const bulanLabel = (ym) => BULAN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
+  const d10 = (v) => String(v || '').slice(0, 10);
+  let cache = null;
+
+  /** Ringkasan per laporan: bahan, hasil, jumlah tim & orang. */
+  function ringkas(t) {
+    const timBy = Data.groupBy(t.tim, (x) => x.IDLaporan);
+    const blokBy = Data.groupBy(t.blok, (x) => x.IDTim);
+    const hadirBy = Data.groupBy(t.kehadiran, (x) => x.IDTim);
+    return t.laporan.filter((l) => d10(l.Tanggal)).map((l) => {
+      const tims = timBy.get(l.IDLaporan) || [];
+      let b = 0, h = 0, orang = new Set(), produk = new Set();
+      tims.forEach((tm) => {
+        (blokBy.get(tm.IDTim) || []).forEach((x) => { b += toNum(x.QttBahan); h += toNum(x.QttHasil); if (x.Produk) produk.add(prodKey(x.Produk)); });
+        (hadirBy.get(tm.IDTim) || []).forEach((x) => { if (x.Nama) orang.add(String(x.Nama).trim().toUpperCase()); });
+      });
+      return { l, tanggal: d10(l.Tanggal), tim: tims.length, orang: orang.size, produk: [...produk], b, h, loss: b - h, pct: b ? (b - h) / b : 0 };
+    }).sort((a, b) => b.tanggal.localeCompare(a.tanggal) || String(b.l.Dibuat || '').localeCompare(String(a.l.Dibuat || '')));
+  }
+
+  // ================================================================ DAFTAR
+  async function page(el, ctx) {
+    const t = await DB.tables(T);
+    cache = t;
+    const all = ringkas(t);
+    const months = [...new Set(all.map((x) => x.tanggal.slice(0, 7)))].sort().reverse();
+    const q = ctx.query;
+    const cari = q.tgl || '';
+    const ym = cari ? cari.slice(0, 7) : (q.bulan && months.includes(q.bulan) ? q.bulan : months[0] || todayISO().slice(0, 7));
+    const list = all.filter((x) => (cari ? x.tanggal === cari : x.tanggal.slice(0, 7) === ym))
+      .filter((x) => !q.p || x.produk.some((p) => p.includes(prodKey(q.p))));
+    const S = list.reduce((s, x) => ({ b: s.b + x.b, h: s.h + x.h }), { b: 0, h: 0 });
+    const pctAll = S.b ? (S.b - S.h) / S.b : 0;
+    const i = months.indexOf(ym);
+    const prev = months[i + 1], next = i > 0 ? months[i - 1] : null;
+    const go = (o) => { const p = new URLSearchParams({ ...(q.p ? { p: q.p } : {}), ...o }); location.hash = '#/laporan?' + p.toString(); };
+
+    el.innerHTML = `<div class="view">
+      <div class="view-head"><h1>Laporan</h1><p>Laporan harian rebagging · ketuk untuk melihat detail</p></div>
+      <div class="card filters">
+        <div class="row2">
+          <div class="field"><label>Cari tanggal</label><input class="input" type="date" data-f="tgl" value="${esc(cari)}"></div>
+          <div class="field"><label>Produk</label><input class="input" data-f="p" placeholder="mis. 10/15" value="${esc(q.p || '')}"></div>
+        </div>
+        ${cari ? `<button class="btn sm" data-act="clear">${icon('x')} Hapus pencarian tanggal</button>` : `
+        <div class="pager"><button class="btn sm" data-m="${prev || ''}" ${prev ? '' : 'disabled'}>‹</button>
+          <select class="input" data-f="bulan">${(months.length ? months : [ym]).map((m) => `<option value="${m}" ${m === ym ? 'selected' : ''}>${bulanLabel(m)}</option>`).join('')}</select>
+          <button class="btn sm" data-m="${next || ''}" ${next ? '' : 'disabled'}>›</button></div>`}
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="lbl">${cari ? fmt.date(cari) : bulanLabel(ym)}</div><div class="val">${list.length}</div><div class="sub">laporan</div></div>
+        <div class="stat"><div class="lbl">Hasil</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">bahan ${fmt.ton(S.b)}</div></div>
+        <div class="stat ${pctAll > 0.001 ? 'bad' : 'good'}"><div class="lbl">Losses</div><div class="val">${fmt.pct(pctAll, 3)}</div><div class="sub">${fmt.kg(S.b - S.h)}</div></div>
+      </div>
+      <div class="card">${list.length ? `<div class="list">${list.map((x) => `
+        <div class="item tap" data-id="${esc(x.l.IDLaporan)}"><div class="ic">${icon('clipboard')}</div>
+          <div class="body"><div class="t">${fmt.date(x.tanggal)} · ${esc(x.l.Foreman || '-')}${x.l.Divisi ? ` · <span class="badge">${esc(x.l.Divisi)}</span>` : ''}</div>
+            <div class="s">${x.tim} tim · ${x.orang} orang · ${esc(x.produk.slice(0, 3).join(', '))}${x.produk.length > 3 ? ' …' : ''}</div>
+            <div class="s">Bahan ${fmt.num(x.b)} · hasil <b>${fmt.num(x.h)}</b> kg · losses ${fmt.pct(x.pct, 3)}</div></div>
+          <div class="r">${Views.statusBadge(x.l)}</div></div>`).join('')}</div>`
+        : emptyState('clipboard', 'Tidak ada laporan', cari ? 'Tidak ada laporan pada tanggal ini.' : 'Belum ada laporan pada bulan ini.')}</div>
+    </div>`;
+
+    el.onclick = (e) => {
+      const it = e.target.closest('[data-id]'); if (it) return detail(it.dataset.id);
+      const m = e.target.closest('[data-m]'); if (m && m.dataset.m) return go({ bulan: m.dataset.m });
+      if (e.target.closest('[data-act=clear]')) return go({ bulan: ym });
+    };
+    el.onchange = (e) => {
+      const k = e.target.dataset.f;
+      if (k === 'tgl') return go(e.target.value ? { tgl: e.target.value } : { bulan: ym });
+      if (k === 'bulan') return go({ bulan: e.target.value });
+      if (k === 'p') { const p = new URLSearchParams({ ...(cari ? { tgl: cari } : { bulan: ym }), ...(e.target.value.trim() ? { p: e.target.value.trim() } : {}) }); location.hash = '#/laporan?' + p.toString(); }
+    };
+  }
+
+  // ================================================================ DETAIL
+  async function detail(id) {
+    const t = cache || await DB.tables(T);
+    const l = t.laporan.find((x) => x.IDLaporan === id); if (!l) return toast('Laporan tidak ditemukan', 'bad');
+    const tims = t.tim.filter((x) => x.IDLaporan === id);
+    const bat = Data.groupBy(t.batchDiambil, (x) => x.IDBlok), tie = Data.groupBy(t.tierDiambil, (x) => x.IDBlok);
+    const simp = Data.groupBy(t.simpananPakai || [], (x) => x.IDBlok);
+    const prod = {}; (t.produksi || []).forEach((p) => { prod[p.IDBatch] = p; });
+    const tgl = d10(l.Tanggal);
+    const cat = (t.catatan || []).filter((c) => d10(c.Tanggal) === tgl);
+    let B = 0, H = 0;
+
+    const timHtml = tims.map((tm) => {
+      const hadir = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
+      const bloks = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
+      const lain = (t.lain || []).filter((x) => x.IDTim === tm.IDTim);
+      const bagian = [...new Set(hadir.map((x) => String(x.Bagian || '1')))];
+      const blokRow = (b) => {
+        const bb = toNum(b.QttBahan), hh = toNum(b.QttHasil); B += bb; H += hh;
+        const bs = bat.get(b.IDBlok) || [], ts = tie.get(b.IDBlok) || [], ss = simp.get(b.IDBlok) || [];
+        return `<div class="lap-blok">
+          <div class="lap-blok-h"><b>${esc(prodKey(b.Produk))}</b>${b.ProdukHasil && prodKey(b.ProdukHasil) !== prodKey(b.Produk) ? ` → <b>${esc(prodKey(b.ProdukHasil))}</b>` : ''}
+            <span class="small muted">${esc(b.Jenis || '')}${b.KgSak ? ' · ' + esc(b.KgSak) + ' kg/sak' : ''}${b.PesananKhusus ? ' · ' + esc(b.PesananKhusus) : ''}</span></div>
+          <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span><span>Losses <b>${fmt.num(bb - hh)}</b> (${fmt.pct(bb ? (bb - hh) / bb : 0, 3)})</span>
+            ${toNum(b.SisaSimpan) ? `<span>Disimpan <b>${fmt.num(b.SisaSimpan)}</b></span>` : ''}</div>
+          ${bs.length ? `<div class="small"><b>Batch:</b> ${bs.map((x) => { const p = prod[x.IDBatch];
+            const lbl = p ? `${fmt.date(p.Tanggal)} ${esc(p['Shift/Line'] || '')}` : `${fmt.date(x.Tanggal)} ${esc(x.Line || '')}`;
+            return `<span class="tag">${lbl} · ${fmt.num(x.QttDiambil)}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}</span>`; }).join(' ')}</div>` : ''}
+          ${ts.length ? `<div class="small"><b>JB/tier:</b> ${ts.map((x) => `<span class="tag">${esc(x.KodeTier)} · ${fmt.num(x.Berat)}${x.Plat ? ' · ' + esc(x.Plat) : ''}</span>`).join(' ')}</div>` : ''}
+          ${ss.length ? `<div class="small"><b>Simpanan dipakai:</b> ${ss.map((x) => `<span class="tag">${fmt.date(x.AsalTanggal)} · ${fmt.num(x.Qtt)}</span>`).join(' ')}</div>` : ''}
+        </div>`;
+      };
+      const perBag = bagian.length > 1;
+      return `<div class="lap-tim">
+        <div class="lap-tim-h"><b>Tim ${esc(tm.NamaTim || '-')}</b><span class="small muted">${esc(tm.Skema || '')}${tm.Forklift ? ' · forklift ' + esc(tm.Forklift) : ''}${toNum(tm.InnerJumlah) ? ' · inner ' + fmt.num(tm.InnerJumlah) : ''}${toNum(tm.SakPolosJumlah) ? ' · sak polos ' + fmt.num(tm.SakPolosJumlah) : ''}</span></div>
+        ${(perBag ? bagian : ['*']).map((bg) => {
+          const hh = perBag ? hadir.filter((x) => String(x.Bagian || '1') === bg) : hadir;
+          const bk = perBag ? bloks.filter((x) => String(x.IDBagian) === String(hh[0]?.IDBagian)) : bloks;
+          return `${perBag ? `<div class="small muted" style="margin-top:6px">Bagian ${esc(bg)}${hh[0]?.JamMulai ? ` · ${esc(hh[0].JamMulai)}–${esc(hh[0].JamSelesai)}` : ''}</div>` : ''}
+            <div class="small" style="margin:4px 0">${icon('users')} ${hh.length ? hh.map((x) => `${esc(x.Nama)}${x.Tipe && x.Tipe !== 'Borongan' ? ` <span class="muted">(${esc(x.Tipe)})</span>` : ''}`).join(', ') : '<span class="muted">tidak ada data personel</span>'}
+            ${!perBag && hh[0]?.JamMulai ? `<span class="muted"> · ${esc(hh[0].JamMulai)}–${esc(hh[0].JamSelesai)}</span>` : ''}</div>
+            ${bk.map(blokRow).join('')}`;
+        }).join('')}
+        ${lain.length ? `<div class="small"><b>Pekerjaan lain:</b> ${lain.map((x) => `${esc(x.Nama)} · ${esc(x.Pekerjaan)}`).join('; ')}</div>` : ''}
+      </div>`;
+    }).join('');
+
+    openSheet(`<h3>Laporan ${fmt.date(tgl)}</h3>
+      <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
+      <div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
+      <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H)}</b> · ${fmt.pct(B ? (B - H) / B : 0, 3)}</span></div>
+      ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
+      ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
+      <button class="btn block" style="margin-top:14px" data-a="close">Tutup</button>`, (sh) => {
+      sh.querySelector('[data-a=close]').onclick = closeSheet;
+    });
+  }
+
+  return { page, detail };
+})();

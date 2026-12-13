@@ -99,20 +99,62 @@ const Dash = (() => {
           ${byTim.map((x) => `<tr><td><b>${esc(x.tim)}</b></td><td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n"><span class="badge ${x.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span></td></tr>`).join('')}
           </tbody></table></div>` : emptyState('users', 'Belum ada data per tim', 'Data per tim tersedia sejak memakai laporan harian.')}</div>
       </div>
-      <div class="card" style="margin-top:12px"><h3>Rekap per produk</h3><div class="table-wrap"><table class="tbl"><thead><tr><th>Produk</th><th class="n">Bahan (kg)</th><th class="n">Hasil (kg)</th><th class="n">Losses (kg)</th><th class="n">Losses</th></tr></thead><tbody>
-        ${byProd.map((p) => `<tr><td>${esc(p.produk)}</td><td class="n">${fmt.num(p.b)}</td><td class="n">${fmt.num(p.h)}</td><td class="n">${fmt.num(p.loss)}</td><td class="n"><span class="badge ${p.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(p.pct, 3)}</span></td></tr>`).join('')}
-        <tr class="tot"><td><b>Total</b></td><td class="n"><b>${fmt.num(S.b)}</b></td><td class="n"><b>${fmt.num(S.h)}</b></td><td class="n"><b>${fmt.num(S.loss)}</b></td><td class="n"><b>${fmt.pct(S.pct, 3)}</b></td></tr>
-      </tbody></table></div>
+      <div class="card" style="margin-top:12px">${rekap(rows, S, f)}
       <p class="small muted" style="margin:10px 0 0">Sumber: ${cutover ? `Rebagging_Log sebelum ${fmt.date(cutover)}, laporan harian sejak ${fmt.date(cutover)}` : 'Rebagging_Log'}.</p></div>`}
     </div>`;
 
     const save = async (patch) => { await DB.kv('dashFilter', { ...f, ...patch }); App.refreshView(); };
     el.onclick = (e) => {
+      const rk = e.target.closest('[data-rk]');
+      if (rk) {                                   // buka/tutup rincian (hanya satu yang terbuka)
+        const k = rk.dataset.rk, open = rk.classList.contains('open');
+        el.querySelectorAll('.rk-row.open').forEach((x) => x.classList.remove('open'));
+        el.querySelectorAll('.rk-sub').forEach((x) => { x.hidden = true; });
+        if (!open) { rk.classList.add('open'); el.querySelectorAll(`.rk-sub[data-of="${CSS.escape(k)}"]`).forEach((x) => { x.hidden = false; }); }
+        return;
+      }
+      const md = e.target.closest('[data-rkmode]'); if (md) return save({ rk: md.dataset.rkmode });
       const p = e.target.closest('[data-preset]');
       if (p) return save(p.dataset.preset === 'custom' ? { preset: 'custom', dari: f.dari, sampai: f.sampai } : { preset: p.dataset.preset });
       if (e.target.closest('[data-act=csv]')) downloadCSV(rows, f);
     };
     el.onchange = (e) => { const k = e.target.dataset.f; if (k) save({ [k]: e.target.value }); };
+    const rq = el.querySelector('[data-rkq]');
+    if (rq) rq.oninput = () => {                  // cari produk/tanggal tanpa memuat ulang halaman
+      const q = rq.value.trim().toUpperCase();
+      el.querySelectorAll('.rk-row').forEach((r) => { r.hidden = q && !r.dataset.rk.toUpperCase().includes(q) && !(r.dataset.lbl || '').toUpperCase().includes(q); });
+      el.querySelectorAll('.rk-sub').forEach((x) => { x.hidden = true; });
+      el.querySelectorAll('.rk-row.open').forEach((x) => x.classList.remove('open'));
+    };
+  }
+
+  /** Rekap bertingkat: per produk → rincian per tanggal, atau per tanggal → rincian per produk. */
+  function rekap(rows, S, f) {
+    const mode = f.rk === 'tanggal' ? 'tanggal' : 'produk';
+    const groupKey = mode === 'produk' ? (r) => r.Produk : (r) => r.Tanggal;
+    const subKey = mode === 'produk' ? (r) => r.Tanggal : (r) => r.Produk;
+    const groups = [...Data.groupBy(rows, groupKey).entries()].map(([k, rr]) => {
+      const subs = [...Data.groupBy(rr, subKey).entries()].map(([sk, sr]) => ({ k: sk, ...Data.sum(sr) }));
+      subs.sort((a, b) => (mode === 'produk' ? b.k.localeCompare(a.k) : b.h - a.h));
+      const tgl = rr.map((r) => r.Tanggal).sort();
+      return { k, ...Data.sum(rr), subs, terakhir: tgl[tgl.length - 1] };
+    });
+    groups.sort((a, b) => (mode === 'produk' ? b.h - a.h : b.k.localeCompare(a.k)));
+    const badge = (x) => `<span class="badge ${x.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span>`;
+    const lbl = (k) => (mode === 'produk' ? esc(k) : fmt.date(k));
+    const subLbl = (k) => (mode === 'produk' ? fmt.date(k) : esc(k));
+    return `<div class="card-h"><h3>Rekap ${mode === 'produk' ? 'per produk' : 'per tanggal'}</h3>
+        <div class="seg sm"><button class="${mode === 'produk' ? 'on' : ''}" data-rkmode="produk">Per produk</button><button class="${mode === 'tanggal' ? 'on' : ''}" data-rkmode="tanggal">Per tanggal</button></div></div>
+      <input class="input" data-rkq placeholder="${mode === 'produk' ? 'Cari produk, mis. 10/15' : 'Cari tanggal, mis. 2026-12-0 atau 10 Des'}" style="margin-bottom:8px">
+      <p class="small muted" style="margin:0 0 8px">Ketuk baris untuk melihat rincian ${mode === 'produk' ? 'tanggal rebagging' : 'produk'}.</p>
+      <div class="table-wrap"><table class="tbl rk"><thead><tr><th>${mode === 'produk' ? 'Produk' : 'Tanggal'}</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
+      ${groups.map((g) => `<tr class="rk-row" data-rk="${esc(g.k)}" data-lbl="${esc(mode === 'tanggal' ? fmt.date(g.k) : '')}"><td><b>${lbl(g.k)}</b>
+            <div class="small muted">${mode === 'produk' ? `${g.subs.length} hari · terakhir ${fmt.date(g.terakhir)}` : `${g.subs.length} produk`}</div></td>
+          <td class="n">${fmt.num(g.b)}</td><td class="n">${fmt.num(g.h)}</td><td class="n">${badge(g)}<div class="small muted">${fmt.num(g.loss)} kg</div></td></tr>
+        ${g.subs.map((x) => `<tr class="rk-sub" data-of="${esc(g.k)}" hidden><td>${subLbl(x.k)}</td>
+          <td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n">${badge(x)}</td></tr>`).join('')}`).join('')}
+      <tr class="tot"><td><b>Total</b></td><td class="n"><b>${fmt.num(S.b)}</b></td><td class="n"><b>${fmt.num(S.h)}</b></td><td class="n"><b>${fmt.pct(S.pct, 3)}</b><div class="small muted">${fmt.num(S.loss)} kg</div></td></tr>
+      </tbody></table></div>`;
   }
 
   function downloadCSV(rows, f) {

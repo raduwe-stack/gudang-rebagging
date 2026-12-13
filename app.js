@@ -8,19 +8,20 @@ const App = (() => {
   const NAV = [
     { sec: 'UMUM' },
     { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true },
+    { id: 'laporan', label: 'Laporan', icon: 'clipboard', mobile: true },
     { id: 'dashboard', label: 'Dashboard', icon: 'chart', mobile: true },
     { id: 'stok', label: 'Stok', icon: 'box' },
     { sec: 'OPERASIONAL' },
-    { id: 'riwayat', label: 'Riwayat', icon: 'list', mobile: true },
+    { id: 'riwayat', label: 'Antrean kirim', icon: 'list' },
     { id: 'produksi', label: 'Produksi & QC', icon: 'layers' },
     { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck' },
-    { id: 'input/laporan', label: 'Laporan harian', icon: 'clipboard', roles: ['MASTER', 'ADMIN'] },
+    { id: 'input/laporan', label: 'Buat laporan harian', icon: 'plus', roles: ['MASTER', 'ADMIN'] },
     { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER', 'ADMIN'] },
     { sec: 'MASTER', roles: ['MASTER'] },
     { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: ['MASTER'] },
     { id: 'histori', label: 'Histori', icon: 'clock', roles: ['MASTER'] },
     { sec: 'AKUN' },
-    { id: 'akun', label: 'Akun', icon: 'user', mobile: true }
+    { id: 'akun', label: 'Akun', icon: 'user' }
   ];
   const can = (item) => !item.roles || item.roles.includes(ctx.user?.peran);
   const canInput = () => ['MASTER', 'ADMIN'].includes(ctx.user?.peran);
@@ -30,6 +31,7 @@ const App = (() => {
     dashboard: (el) => Dash.dashboard(el, ctx),
     stok: (el) => Dash.stok(el, ctx),
     riwayat: (el) => Views.riwayat(el, ctx),
+    laporan: (el) => Lap.page(el, ctx),
     akun: (el) => Views.akun(el, ctx),
     kpi: (el) => Kpi.page(el, ctx),
     produksi: (el) => Prod.page(el, ctx),
@@ -52,13 +54,26 @@ const App = (() => {
     const mob = NAV.filter((n) => n.mobile);
     const left = mob.slice(0, 2), right = mob.slice(2);
     const link = (n) => `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    const inMob = mob.some((n) => n.id === route);
     $('#bottomnav').innerHTML = left.map(link).join('') +
       (canInput() ? `<button class="fab" id="fab" aria-label="Input baru">${icon('plus')}</button>` : `<span class="fab-placeholder"></span>`) +
-      right.map(link).join('');
+      right.map(link).join('') +
+      `<a href="javascript:void 0" id="mobMenu" class="${inMob ? '' : 'active'}">${icon('list')}<span>Menu</span></a>`;
+    $('#mobMenu')?.addEventListener('click', openMenu);
     $('#fab')?.addEventListener('click', openInputMenu);
     $('#sideInput')?.addEventListener('click', openInputMenu);
     const u = ctx.user;
     $('#avatar').innerHTML = u.picture ? `<img src="${esc(u.picture)}" alt="">` : esc((u.nama || '?')[0].toUpperCase());
+  }
+
+  /** Menu lengkap untuk HP (bottom nav hanya memuat 4 menu utama). */
+  function openMenu() {
+    const route = currentRoute();
+    openSheet(`<h3>Menu</h3><div class="menu-grid">${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
+      : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`).join('')}</div>
+      <p class="small muted" style="text-align:center;margin:10px 0 0">v${esc(APP_BUILD)}</p>`, (sh) => {
+      sh.onclick = (e) => { if (e.target.closest('a')) closeSheet(); };
+    });
   }
 
   function openInputMenu() {

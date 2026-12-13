@@ -1,6 +1,7 @@
 /* ============================================================
    FILE: ui.js — Utilitas tampilan: ikon, format angka, toast, sheet
    ============================================================ */
+const APP_BUILD = '2.0.0';   // versi aplikasi (tampil di menu samping)
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
@@ -47,6 +48,9 @@ const todayISO = () => {
   return d.toISOString().slice(0, 10);
 };
 /** Angka dari input type=number ("1000.5") atau teks gaya Indonesia ("1.000,5"). */
+/** Nama produk/bahan disamakan: huruf besar-kecil & spasi ganda diabaikan (INABOR10 = Inabor10). */
+const prodKey = (v) => String(v == null ? '' : v).trim().replace(/\s+/g, ' ').toUpperCase();
+
 const toNum = (v) => {
   if (typeof v === 'number') return isFinite(v) ? v : 0;
   let s = String(v ?? '').trim();

@@ -12,11 +12,13 @@ const App = (() => {
     { id: 'stok', label: 'Stok', icon: 'box' },
     { sec: 'OPERASIONAL' },
     { id: 'riwayat', label: 'Riwayat', icon: 'list', mobile: true },
+    { id: 'produksi', label: 'Produksi & QC', icon: 'layers' },
+    { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck' },
     { id: 'input/laporan', label: 'Laporan harian', icon: 'clipboard', roles: ['MASTER', 'ADMIN'] },
-    { id: 'input/kedatangan', label: 'Kedatangan bahan', icon: 'truck', roles: ['MASTER', 'ADMIN'] },
     { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER', 'ADMIN'] },
     { sec: 'MASTER', roles: ['MASTER'] },
     { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: ['MASTER'] },
+    { id: 'histori', label: 'Histori', icon: 'clock', roles: ['MASTER'] },
     { sec: 'AKUN' },
     { id: 'akun', label: 'Akun', icon: 'user', mobile: true }
   ];
@@ -30,16 +32,20 @@ const App = (() => {
     riwayat: (el) => Views.riwayat(el, ctx),
     akun: (el) => Views.akun(el, ctx),
     kpi: (el) => Kpi.page(el, ctx),
+    produksi: (el) => Prod.page(el, ctx),
+    kedatangan: (el) => Prod.kedatanganPage(el, ctx),
+    histori: (el) => Prod.histori(el, ctx),
+    'input/produksi': (el) => Prod.form(el, ctx.boot || {}),
     'input/laporan': (el) => Forms.laporan(el, ctx.boot || {}),
     'input/kedatangan': (el) => Forms.kedatangan(el, ctx.boot || {}),
     'input/catatan': (el) => Forms.catatan(el, ctx.boot || {})
   };
-  const ROUTE_ROLES = { kpi: ['MASTER'], 'input/laporan': ['MASTER', 'ADMIN'], 'input/kedatangan': ['MASTER', 'ADMIN'], 'input/catatan': ['MASTER', 'ADMIN'] };
+  const ROUTE_ROLES = { kpi: ['MASTER'], histori: ['MASTER'], 'input/produksi': ['MASTER'], 'input/laporan': ['MASTER', 'ADMIN'], 'input/kedatangan': ['MASTER', 'ADMIN'], 'input/catatan': ['MASTER', 'ADMIN'] };
 
   // ---------------------------------------------------------------- render shell
   function renderNav() {
     const route = currentRoute();
-    $('#sidebar').innerHTML = `<div class="brand"><div class="logo">RB</div><div><b>Rebagging</b><span>GUDANG · v${esc(APP_CONFIG.APP_VERSION)}</span></div></div>
+    $('#sidebar').innerHTML = `<div class="brand"><div class="logo">RB</div><div><b>Rebagging</b><span>GUDANG · v${esc(APP_BUILD)}</span></div></div>
       ${canInput() ? `<button class="btn primary btn-input" id="sideInput">${icon('plus')} Input</button>` : ''}
       ${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
         : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(n.label)}</a>`).join('')}`;
@@ -57,7 +63,9 @@ const App = (() => {
 
   function openInputMenu() {
     if (!canInput()) return;
+    const M = ctx.user?.peran === 'MASTER';
     openSheet(`<h3>Input baru</h3>
+      ${M ? `<button class="choice" data-go="produksi"><div class="ic">${icon('layers')}</div><div><b>Produksi harian</b><span>Hasil per shift/line: SB, FG sak baru, FG sak sementara</span></div></button>` : ''}
       <button class="choice" data-go="laporan"><div class="ic">${icon('clipboard')}</div><div><b>Laporan harian rebagging</b><span>Tim, personel, bahan & hasil per produk</span></div></button>
       <button class="choice" data-go="kedatangan"><div class="ic">${icon('truck')}</div><div><b>Kedatangan bahan</b><span>Truk, plat, berat per JB/tier</span></div></button>
       <button class="choice" data-go="catatan"><div class="ic">${icon('note')}</div><div><b>Catatan lapangan</b><span>Kendala, kejadian, info penting</span></div></button>

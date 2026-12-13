@@ -43,7 +43,8 @@ const Forms = (() => {
 
   async function laporan(el, boot, prefill) {
     let st = prefill || (await DB.kv('draft_laporan')) || newLaporan();
-    const produk = boot.produk || [];
+    // daftar produk dibaca saat dipakai, supaya ikut terbarui jika data selesai dimuat setelah form dibuka
+    const prodList = () => ((typeof App !== 'undefined' && App.ctx.boot) || boot).produk || [];
     const timOpts = Array.from(new Set(['A', 'B', 'C', 'D', 'E', 'F'].concat(boot.tim || [])));
 
     function render() {
@@ -51,7 +52,7 @@ const Forms = (() => {
       el.innerHTML = `
       <div class="view form-wrap">
         <div class="view-head"><h1>Laporan Harian</h1><p>Rebagging per tim · tersimpan otomatis sebagai draf</p></div>
-        ${datalist('dl-produk', produk.map((p) => p.Produk))}
+        ${datalist('dl-produk', prodList().map((p) => p.Produk))}
         <div class="card">
           <div class="row2">
             <div class="field"><label>Tanggal</label><input class="input" type="date" data-path="Tanggal" value="${esc(st.Tanggal)}" max="${todayISO()}"></div>
@@ -129,6 +130,7 @@ const Forms = (() => {
           <div class="field"><label>Hasil (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.QttHasil" value="${esc(k.QttHasil)}"></div>
         </div>
         <div class="calc" data-calc="${p}">${calcHtml(blokCalc(k))}</div>
+        ${sumberHtml(k, ti, gi, ki)}
         <details class="more"><summary>Jenis, kg/sak, pesanan khusus</summary>
           <div class="row2">
             <div class="field"><label>Jenis</label><select class="input" data-path="${p}.Jenis">
@@ -138,6 +140,100 @@ const Forms = (() => {
           <div class="field"><label>Pesanan khusus</label><input class="input" data-path="${p}.PesananKhusus" value="${esc(k.PesananKhusus)}"></div>
         </details>
       </div>`;
+    }
+
+    // ---- sumber bahan: batch produksi (Produk jadi) atau JB/tier kedatangan (Bahan baku)
+    const isBahanBaku = (k) => String(k.Jenis || '').toLowerCase() === 'bahan baku';
+    function sumberHtml(k, ti, gi, ki) {
+      const bb = isBahanBaku(k);
+      const list = bb ? (k.tierDiambil || []) : (k.batchDiambil || []);
+      const tot = bb ? list.reduce((s, x) => s + toNum(x.Berat), 0) : list.reduce((s, x) => s + toNum(x.QttDiambil), 0);
+      const label = bb ? 'JB bahan yang dipakai' : 'Batch produksi yang diambil';
+      const chips = list.map((x) => bb
+        ? `<span class="chip">${esc(x.IDKedatangan)} · ${esc(x.KodeTier)} · ${fmt.num(toNum(x.Berat))}</span>`
+        : `<span class="chip">${fmt.date(x.Tanggal)} · ${esc(x.Line)} · ${fmt.num(toNum(x.QttDiambil))}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}</span>`).join('');
+      return `<div class="field"><label style="display:flex;justify-content:space-between;align-items:center">${label}
+          <a href="#" data-act="pickSumber" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small">${list.length ? 'ubah' : 'pilih'}</a></label>
+        ${list.length ? `<div class="chips">${chips}</div><div class="small muted" style="margin-top:6px">${list.length} ${bb ? 'JB' : 'batch'} · total ${fmt.kg(tot)}</div>`
+          : `<div class="small muted">Belum dipilih. Pilih agar stok ${bb ? 'bahan' : 'produksi'} berkurang otomatis.</div>`}</div>`;
+    }
+
+    /** Jumlah yang sudah terpakai: data di sheet + antrean HP + isian lain di form ini. */
+    async function terpakai(skip) {
+      const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil']);
+      const pend = (await DB.all('outbox')).filter((x) => x.status === 'menunggu');
+      const tier = new Set();
+      t.tierDiambil.forEach((x) => tier.add(x.IDKedatangan + '|' + x.KodeTier));
+      const lain = {};   // diambil blok lain di form ini, per IDBatch
+      const addBlok = (k) => {
+        (k.batchDiambil || []).forEach((x) => { if (x.IDBatch) lain[x.IDBatch] = (lain[x.IDBatch] || 0) + toNum(x.QttDiambil); });
+        (k.tierDiambil || []).forEach((x) => tier.add(x.IDKedatangan + '|' + x.KodeTier));
+      };
+      pend.filter((x) => x.type === 'laporan_harian').forEach((x) => (x.data.tim || []).forEach((tm) => tm.bagian.forEach((g) => (g.blok || []).forEach((k) => (k.tierDiambil || []).forEach((y) => tier.add(y.IDKedatangan + '|' + y.KodeTier))))));
+      st.tim.forEach((tm) => tm.bagian.forEach((g) => g.blok.forEach((k) => { if (k !== skip) addBlok(k); })));
+      const batches = Data.batches(t, pend).map((b) => ({ ...b, sisa: Math.max(0, b.sisa - (lain[b.id] || 0)) }));
+      return { t, tier, batches };
+    }
+
+    async function pickSumber(ti, gi, ki) {
+      const k = st.tim[ti].bagian[gi].blok[ki];
+      if (!k.Produk.trim()) return toast('Isi nama produk/bahan dulu', 'bad');
+      const P = prodKey(k.Produk);
+      const { t, tier, batches } = await terpakai(k);
+      if (isBahanBaku(k)) {
+        const ked = {}; t.kedatangan.forEach((x) => { ked[x.ID] = x; });
+        const chosen = new Map((k.tierDiambil || []).map((x) => [x.IDKedatangan + '|' + x.KodeTier, x]));
+        const avail = t.tier.filter((x) => {
+          const kd = ked[x['ID Kedatangan']]; if (!kd || prodKey(kd.Bahan) !== P || Data.isDel(kd) || Data.isDel(x)) return false;
+          if (String(kd.Status).trim() !== 'Ready' || !(toNum(x['Berat (kg)']) > 0)) return false;
+          const id = x['ID Kedatangan'] + '|' + x['Kode tier'];
+          return chosen.has(id) || (!tier.has(id) && !String(x.Dikerjakan || '').trim());
+        }).sort((a, b) => String(ked[a['ID Kedatangan']]['Tanggal datang']).localeCompare(String(ked[b['ID Kedatangan']]['Tanggal datang'])) || (toNum(a.Urutan) - toNum(b.Urutan)));
+        if (!avail.length) return toast(`Tidak ada JB ${k.Produk} dari kedatangan Ready yang tersedia`, 'bad');
+        const rows = avail.map((x) => { const kd = ked[x['ID Kedatangan']]; const id = x['ID Kedatangan'] + '|' + x['Kode tier'];
+          return `<label class="pick"><input type="checkbox" value="${esc(id)}" ${chosen.has(id) ? 'checked' : ''}>
+            <span><b>${esc(x['Kode tier'])}</b> · ${fmt.date(kd['Tanggal datang'])} · ${esc(kd.Plat || '')}<br><span class="small muted">${esc(kd.ID)}</span></span>
+            <b class="num">${fmt.num(toNum(x['Berat (kg)']))} kg</b></label>`; }).join('');
+        openSheet(`<h3>Pilih JB ${esc(P)}</h3><p class="small muted">Yang tampil hanya JB dari kedatangan berstatus Ready yang belum dipakai.</p>
+          <div style="max-height:50vh;overflow:auto">${rows}</div>
+          <button class="btn primary block" id="sdone" style="margin-top:12px"><span>Pakai (<span id="scount">0</span>)</span></button>`, (sh) => {
+          const upd = () => { const c = $$('input:checked', sh); const tot = c.reduce((s, i) => s + toNum(avail.find((x) => x['ID Kedatangan'] + '|' + x['Kode tier'] === i.value)['Berat (kg)']), 0);
+            $('#scount', sh).textContent = `${c.length} JB · ${fmt.kg(tot)}`; };
+          sh.onchange = upd; upd();
+          $('#sdone', sh).onclick = () => {
+            k.tierDiambil = $$('input:checked', sh).map((i, n) => { const x = avail.find((a) => a['ID Kedatangan'] + '|' + a['Kode tier'] === i.value); const kd = ked[x['ID Kedatangan']];
+              return { IDKedatangan: kd.ID, KodeTier: x['Kode tier'], Urutan: n + 1, Bahan: kd.Bahan, Plat: kd.Plat, TglDatang: String(kd['Tanggal datang']).slice(0, 10), Berat: toNum(x['Berat (kg)']) }; });
+            if (k.tierDiambil.length) k.QttBahan = k.tierDiambil.reduce((s, x) => s + x.Berat, 0);
+            closeSheet(); saveDraft('draft_laporan', st); render();
+          };
+        });
+      } else {
+        const chosen = new Map((k.batchDiambil || []).filter((x) => x.IDBatch).map((x) => [x.IDBatch, x]));
+        const avail = batches.filter((x) => x.produk === P && (x.bisaRebag || chosen.has(x.id)))
+          .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.sl.localeCompare(b.sl));
+        if (!avail.length) return toast(`Tidak ada batch ${k.Produk} yang lolos QC dan masih bersisa`, 'bad');
+        const STIKER = ['', 'SBH', 'SBM', 'FGH', 'FGM'];
+        const rows = avail.map((x, i) => { const c = chosen.get(x.id);
+          return `<div class="pick pick-batch"><input type="checkbox" data-i="${i}" ${c ? 'checked' : ''}>
+            <span><b>${fmt.date(x.tanggal)}</b> · ${esc(x.sl)} · ${esc(x.jenisLabel)}${x.tanda ? ' · ' + esc(x.tanda) : ''}<br><span class="small muted">sisa ${fmt.num(x.sisa)} dari ${fmt.num(x.qtt)} kg</span></span>
+            <span class="pick-in"><input class="input" type="number" inputmode="decimal" data-q="${i}" value="${c ? toNum(c.QttDiambil) : x.sisa}" aria-label="Jumlah diambil">
+            <select class="input" data-s="${i}" aria-label="Stiker QC di lapangan">${STIKER.map((v) => `<option value="${v}" ${((c && c.Kategori) || '') === v ? 'selected' : ''}>${v || 'stiker…'}</option>`).join('')}</select></span></div>`; }).join('');
+        openSheet(`<h3>Pilih batch ${esc(P)}</h3><p class="small muted">Hanya batch lolos QC (pass) yang masih bersisa. Jumlah bisa diubah jika hanya sebagian. Isi stiker QC yang terlihat di lapangan.</p>
+          <div style="max-height:52vh;overflow:auto">${rows}</div>
+          <button class="btn primary block" id="sdone" style="margin-top:12px"><span>Pakai (<span id="scount">0</span>)</span></button>`, (sh) => {
+          const picked = () => $$('input[type=checkbox]:checked', sh).map((c) => { const i = +c.dataset.i; return { x: avail[i], q: toNum($(`[data-q="${i}"]`, sh).value), s: $(`[data-s="${i}"]`, sh).value }; });
+          const upd = () => { const p = picked(); $('#scount', sh).textContent = `${p.length} batch · ${fmt.kg(p.reduce((s, y) => s + y.q, 0))}`; };
+          sh.oninput = sh.onchange = upd; upd();
+          $('#sdone', sh).onclick = () => {
+            const p = picked();
+            const bad = p.find((y) => y.q <= 0 || y.q > y.x.sisa + 0.0001);
+            if (bad) return toast(`Jumlah batch ${fmt.date(bad.x.tanggal)} ${bad.x.sl} melebihi sisa ${fmt.num(bad.x.sisa)} kg`, 'bad');
+            k.batchDiambil = p.map((y) => ({ IDBatch: y.x.id, Tanggal: y.x.tanggal, Line: y.x.sl, Produk: P, QttDiambil: y.q, SisaA: y.x.sisa, Kategori: y.s }));
+            if (k.batchDiambil.length) k.QttBahan = k.batchDiambil.reduce((s, x) => s + x.QttDiambil, 0);
+            closeSheet(); saveDraft('draft_laporan', st); render();
+          };
+        });
+      }
     }
 
     function pickOrang(ti, gi) {
@@ -191,9 +287,15 @@ const Forms = (() => {
       const path = e.target.dataset.path; if (!path) return;
       setPath(st, path, e.target.value);
       if (/\.Produk$/.test(path)) {
-        const pr = produk.find((x) => x.Produk === e.target.value);
+        const pr = prodList().find((x) => prodKey(x.Produk) === prodKey(e.target.value));
         const base = path.replace(/\.Produk$/, '');
         if (pr) { if (pr.Jenis) setPath(st, base + '.Jenis', pr.Jenis); const kg = pr.KgSak || pr.KgPerSak; if (kg) setPath(st, base + '.KgSak', kg); }
+      }
+      const mm = path.match(/^(.*\.blok\.\d+)\.(Produk|Jenis)$/);
+      if (mm && e.type === 'change') {
+        const k = getPath(st, mm[1]);
+        if ((k.batchDiambil || []).length || (k.tierDiambil || []).length) { k.batchDiambil = []; k.tierDiambil = []; toast('Pilihan batch/JB dikosongkan karena produk atau jenis berubah'); }
+        saveDraft('draft_laporan', st); return render();
       }
       const m = path.match(/^(.*\.blok\.\d+)\./);
       if (m) { const c = el.querySelector(`[data-calc="${m[1]}"]`); if (c) c.innerHTML = calcHtml(blokCalc(getPath(st, m[1]))); }
@@ -217,13 +319,16 @@ const Forms = (() => {
         case 'delBlok': t.bagian[+d.g].blok.splice(+d.k, 1); break;
         case 'delOrang': t.bagian[+d.g].orang.splice(+d.o, 1); break;
         case 'pickOrang': return pickOrang(+d.t, +d.g);
+        case 'pickSumber': return pickSumber(+d.t, +d.g, +d.k);
         case 'reset':
           if (!(await confirmSheet('Kosongkan form?', 'Draf laporan ini akan dihapus dari HP.', 'Kosongkan', true))) return;
           st = newLaporan(); await DB.kv('draft_laporan', null); break;
         case 'save': {
           const err = validate(); if (err) return toast(err, 'bad');
           const T = totals(st);
-          await Sync.enqueue('laporan_harian', JSON.parse(JSON.stringify(st)),
+          const out = JSON.parse(JSON.stringify(st));
+          out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); })));
+          await Sync.enqueue('laporan_harian', out,
             `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`);
           await DB.kv('draft_laporan', null);
           toast(navigator.onLine ? 'Laporan disimpan dan sedang dikirim' : 'Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');
@@ -238,10 +343,11 @@ const Forms = (() => {
 
   // ================================================================ KEDATANGAN BAHAN
   const nextTier = (i) => Math.floor(i / 3) + 1 + 'ABC'[i % 3];   // 1A,1B,1C,2A,...
-  const newKedatangan = () => ({ 'Tanggal datang': todayISO(), Bahan: '', Plat: '', Keterangan: '', tier: [{ 'Kode tier': '1A', 'Berat (kg)': '' }] });
+  const newKedatangan = () => ({ 'Tanggal datang': todayISO(), Bahan: '', Plat: '', Keterangan: '', Status: '', tier: [{ 'Kode tier': '1A', 'Berat (kg)': '' }] });
 
   async function kedatangan(el, boot, prefill) {
     let st = prefill || (await DB.kv('draft_kedatangan')) || newKedatangan();
+    const isMaster = ((typeof App !== 'undefined' && App.ctx.user) || {}).peran === 'MASTER';
     const total = () => st.tier.reduce((s, t) => s + toNum(t['Berat (kg)']), 0);
     function render(focusLast) {
       el.innerHTML = `<div class="view form-wrap">
@@ -254,6 +360,10 @@ const Forms = (() => {
           </div>
           <div class="field"><label>Bahan</label><input class="input" list="dl-bahan" data-k="Bahan" value="${esc(st.Bahan)}" placeholder="mis. ZnCu 10/4" autocomplete="off"></div>
           <div class="field"><label>Keterangan</label><input class="input" data-k="Keterangan" value="${esc(st.Keterangan)}" placeholder="opsional"></div>
+          ${isMaster ? `<div class="field"><label>Status rebagging <span class="muted">(wajib dipilih)</span></label>
+            <div class="seg">${['Ready', 'Pending'].map((x) => `<button type="button" data-st="${x}" class="${st.Status === x ? 'on' : ''}">${x}</button>`).join('')}</div>
+            <div class="small muted" style="margin-top:6px">Hanya JB dari kedatangan Ready yang bisa dipilih foreman di laporan.</div></div>`
+          : `<p class="small muted" style="margin:0">Status awal Pending. Master yang menetapkan Ready.</p>`}
         </div>
         <div class="card">
           <h3>Tier / JB <span class="badge">${st.tier.length} JB · ${fmt.kg(total())}</span></h3>
@@ -262,7 +372,7 @@ const Forms = (() => {
               <input class="input" type="number" inputmode="decimal" data-t="${i}" data-f="Berat (kg)" value="${esc(t['Berat (kg)'])}" placeholder="Berat kg" enterkeyhint="next">
               <button class="icon-btn" data-del="${i}" aria-label="Hapus">${icon('x')}</button></div>`).join('')}
           <button class="btn block" data-act="addTier">${icon('plus')} Tambah JB (${nextTier(st.tier.length)})</button>
-          <p class="small muted">Tip: tekan Enter/Next di keyboard setelah mengisi berat untuk langsung menambah JB berikutnya.</p>
+          <p class="small muted">Berat semua JB wajib diisi. Tip: tekan Enter/Next setelah mengisi berat untuk langsung menambah JB berikutnya.</p>
         </div>
         <div class="form-actions">
           <button class="btn" data-act="reset">${icon('trash')}</button>
@@ -287,6 +397,8 @@ const Forms = (() => {
       }
     };
     el.onclick = async (e) => {
+      const sb = e.target.closest('[data-st]');
+      if (sb) { st.Status = sb.dataset.st; saveDraft('draft_kedatangan', st); return render(); }
       const del = e.target.closest('[data-del]');
       if (del) { if (st.tier.length > 1) st.tier.splice(+del.dataset.del, 1); saveDraft('draft_kedatangan', st); return render(); }
       const a = e.target.closest('[data-act]'); if (!a) return;
@@ -296,12 +408,18 @@ const Forms = (() => {
         st = newKedatangan(); await DB.kv('draft_kedatangan', null); return render();
       }
       if (a.dataset.act === 'save') {
-        st.tier = st.tier.filter((t) => toNum(t['Berat (kg)']) > 0);
+        // baris terakhir yang kosong (sisa tombol Enter) dibuang; tier kosong lain ditolak
+        const n0 = st.tier.length;
+        while (st.tier.length > 1 && !String(st.tier[st.tier.length - 1]['Berat (kg)']).trim()) st.tier.pop();
+        if (st.tier.length !== n0) { saveDraft('draft_kedatangan', st); render(); }
         if (!st['Tanggal datang']) return toast('Tanggal wajib diisi', 'bad');
         if (!st.Bahan.trim()) return toast('Bahan wajib diisi', 'bad');
         if (!st.Plat.trim()) return toast('Plat nomor wajib diisi', 'bad');
-        if (!st.tier.length) { st.tier = [{ 'Kode tier': '1A', 'Berat (kg)': '' }]; render(); return toast('Isi minimal satu berat JB', 'bad'); }
+        const kosong = st.tier.filter((t) => !(toNum(t['Berat (kg)']) > 0));
+        if (kosong.length) { render(); return toast(`Berat JB ${kosong.map((t) => t['Kode tier']).join(', ')} belum diisi. Tier kosong tidak bisa disimpan.`, 'bad'); }
+        if (isMaster && !st.Status) return toast('Pilih status Ready atau Pending', 'bad');
         const data = JSON.parse(JSON.stringify(st));
+        data.Bahan = prodKey(data.Bahan);
         data.tier = data.tier.map((t) => ({ 'Kode tier': t['Kode tier'], 'Berat (kg)': toNum(t['Berat (kg)']) }));
         await Sync.enqueue('kedatangan', data, `Kedatangan ${data.Bahan} · ${data.Plat.toUpperCase()} · ${data.tier.length} JB`);
         await DB.kv('draft_kedatangan', null);
@@ -314,8 +432,8 @@ const Forms = (() => {
 
   // ================================================================ CATATAN
   async function catatan(el, boot, prefill) {
-    const st = prefill || (await DB.kv('draft_catatan')) || { Tanggal: todayISO(), Kategori: 'Umum', Isi: '' };
-    const KAT = ['Umum', 'HC', 'Mesin', 'K3', 'Material', 'Lainnya'];
+    const st = prefill || (await DB.kv('draft_catatan')) || { Tanggal: todayISO(), Kategori: 'Gudang', Isi: '' };
+    const KAT = ['Gudang', 'HC', 'Sak', 'Transportasi'];
     function render() {
       el.innerHTML = `<div class="view form-wrap">
         <div class="view-head"><h1>Catatan Lapangan</h1><p>Kejadian, kendala, atau info penting</p></div>

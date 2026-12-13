@@ -5,6 +5,7 @@
    ============================================================ */
 const Dash = (() => {
   const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi'];
+  const isDel = (r) => Data.isDel(r);
 
   // ---------------------------------------------------------------- periode
   function iso(d) { const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 10); }
@@ -44,9 +45,9 @@ const Dash = (() => {
     const timList = [...new Set(all.map((r) => r.NamaTim))].filter((x) => x && x !== '-').sort();
 
     // Kedatangan dalam periode
-    const kedIn = t.kedatangan.filter((k) => { const d = String(k['Tanggal datang']).slice(0, 10); return d >= f.dari && d <= f.sampai; });
+    const kedIn = t.kedatangan.filter((k) => { if (isDel(k)) return false; const d = String(k['Tanggal datang']).slice(0, 10); return d >= f.dari && d <= f.sampai; });
     const kedIds = new Set(kedIn.map((k) => k.ID));
-    const masuk = t.tier.filter((x) => kedIds.has(x['ID Kedatangan'])).reduce((s, x) => s + toNum(x['Berat (kg)']), 0);
+    const masuk = t.tier.filter((x) => !isDel(x) && kedIds.has(x['ID Kedatangan'])).reduce((s, x) => s + toNum(x['Berat (kg)']), 0);
 
     // Deret waktu: ≤ 62 hari → harian, selain itu → bulanan
     const days = (new Date(f.sampai) - new Date(f.dari)) / 864e5;
@@ -152,8 +153,8 @@ const Dash = (() => {
         ${prod.length ? Charts.hbars(prod.slice(0, 12).map((p) => ({ label: p.produk, value: p.saldo, sub: `${p.sisaBatch} dari ${p.batch} batch belum habis` }))) +
           `<div class="table-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Produk</th><th class="n">Produksi (lolos QC)</th><th class="n">Sudah direbagging</th><th class="n">Sisa</th></tr></thead><tbody>
           ${prod.map((s) => `<tr><td>${esc(s.produk)}</td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td><td class="n"><b>${fmt.num(s.saldo)}</b></td></tr>`).join('')}</tbody></table></div>`
-          : emptyState('layers', 'Belum ada data produksi', 'Data diambil dari sheet produksi & QC (Sheet1).')}
-        <p class="small muted" style="margin:10px 0 0">Produksi = Qtt batch di Sheet1 yang tidak reject. Sudah direbagging = BatchDiambil yang cocok (tanggal + line + produk). Satuan kg.</p>
+          : emptyState('layers', 'Belum ada data produksi', 'Data diambil dari tab Produksi.')}
+        <p class="small muted" style="margin:10px 0 0">Produksi = Qtt batch SB dan FG sak sementara yang tidak reject (termasuk menunggu QC). Sudah direbagging = jumlah yang diambil laporan per ID batch, termasuk kolom Rebagging aplikasi A. FG sak baru tidak dihitung karena tidak perlu rebagging. Satuan kg.</p>
       </div>`}
     </div>`;
     el.onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) location.hash = '#/stok?tab=' + b.dataset.tab; };

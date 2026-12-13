@@ -385,3 +385,19 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
 }
 
 .print-only { display: none; }
+
+/* ---- v1.3: pilih batch produksi / JB bahan */
+.pick { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pick input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--navy-700); }
+.pick .num { font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .pick input[type=checkbox] { accent-color: #2ee59d; }
+
+/* ---- tahap 6: pemilih batch dengan stiker, tombol seg nonaktif ---- */
+.pick-batch { grid-template-columns: 22px 1fr 118px; }
+.pick-batch .pick-in { display: flex; flex-direction: column; gap: 6px; }
+.pick-batch .pick-in .input { padding: 8px 10px; min-height: 0; }
+.seg button[disabled] { opacity: .4; cursor: not-allowed; }
+
+/* v2.0.0: kolom grid tidak melebar karena input tanggal/select */
+.row2 > *, .row3 > * { min-width: 0; }
+.row2 .input, .row3 .input, .row2 select, .row3 select { min-width: 0; width: 100%; box-sizing: border-box; }

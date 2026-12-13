@@ -11,7 +11,7 @@ const Views = (() => {
     return t.blok.map((b) => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
       return { Tanggal: String(l.Tanggal || '').slice(0, 10), Foreman: l.Foreman, Status: l.Status, IDLaporan: tm.IDLaporan,
-        NamaTim: tm.NamaTim, Produk: b.Produk, Jenis: b.Jenis, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil) };
+        NamaTim: tm.NamaTim, Produk: prodKey(b.Produk), Jenis: b.Jenis, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil) };
     }).filter((r) => r.Tanggal);
   }
   function sum(rows) {
@@ -28,9 +28,9 @@ const Views = (() => {
     const today = todayISO(), month = today.slice(0, 7);
     const sT = sum(rows.filter((r) => r.Tanggal === today));
     const sM = sum(rows.filter((r) => r.Tanggal.slice(0, 7) === month));
-    const kedM = t.kedatangan.filter((k) => String(k['Tanggal datang']).slice(0, 7) === month);
+    const kedM = t.kedatangan.filter((k) => !Data.isDel(k) && String(k['Tanggal datang']).slice(0, 7) === month);
     const kedIds = new Set(kedM.map((k) => k.ID));
-    const beratM = t.tier.filter((x) => kedIds.has(x['ID Kedatangan'])).reduce((s, x) => s + toNum(x['Berat (kg)']), 0);
+    const beratM = t.tier.filter((x) => !Data.isDel(x) && kedIds.has(x['ID Kedatangan'])).reduce((s, x) => s + toNum(x['Berat (kg)']), 0);
     const lapToday = t.laporan.filter((l) => String(l.Tanggal).slice(0, 10) === today);
     const recent = [...t.laporan].sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal))).slice(0, 6);
     const hasData = rows.length || t.kedatangan.length;
@@ -110,7 +110,8 @@ const Views = (() => {
       const fix = e.target.closest('[data-fix]');
       if (fix) {
         const it = await DB.get('outbox', fix.dataset.fix);
-        const route = { laporan_harian: 'laporan', kedatangan: 'kedatangan', catatan: 'catatan' }[it.type];
+        const route = { laporan_harian: 'laporan', kedatangan: 'kedatangan', catatan: 'catatan', produksi: 'produksi' }[it.type];
+        if (!route) { toast('Data jenis ini tidak bisa dibuka ulang. Hapus lalu ulangi dari menunya.', 'bad'); return; }
         await DB.kv('draft_' + route, it.data);   // buka kembali sebagai draf; saat disimpan akan dapat UUID baru
         await DB.del('outbox', it.uuid);
         location.hash = '#/input/' + route;

@@ -10,6 +10,10 @@
    Pemicu sinkron: aplikasi dibuka, sinyal kembali, aplikasi kembali ke layar,
    setiap 60 detik saat online, dan langsung setelah menyimpan input.
    ============================================================ */
+/** Tabel yang disimpan di HP untuk dibaca offline (tabel khusus Master hanya dikirim server untuk Master). */
+const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'riwayatTier', 'tierDiambil', 'batchDiambil', 'catatan',
+  'rebaggingLog', 'produksi', 'riwayatQc', 'histori', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai'];
+
 const Sync = (() => {
   let running = false;
   const listeners = new Set();
@@ -71,7 +75,7 @@ const Sync = (() => {
     const boot = await Api.call('bootstrap');
     await DB.kv('boot', boot);
     await DB.kv('user', boot.user);
-    const data = await Api.call('read', { tables: APP_CONFIG.CACHE_TABLES });
+    const data = await Api.call('read', { tables: DATA_TABLES });
     for (const [name, rows] of Object.entries(data)) await DB.saveTable(name, rows);
     await DB.kv('lastRefresh', Date.now());
     emit({ type: 'data' });

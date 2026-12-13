@@ -1,7 +1,7 @@
 /* ============================================================
    FILE: karung.js — Karung per pekerjaan, sortir, BAST, opname (KPI 1, 4, 5, 6)
    ------------------------------------------------------------
-   Pekerjaan karung = satu JENIS karung (mis. "Sak ZnCu sablon 25 kg"); bisa dipakai beberapa produk.
+   Pekerjaan karung = satu JENIS karung (mis. "Sak 10/15", "Sak 10/15 ASP", "Sak Inabor10"); bisa dipakai beberapa produk.
      diambil   = AMBIL + TAMBAH (lembar)
      terpakai  = Σ hasil laporan (kg) ÷ isi sak, untuk baris produk yang memilih pekerjaan ini
      rusak     = diisi foreman di laporan harian
@@ -9,7 +9,7 @@
      Tutup (BAST ke sablon): selisih = sisa − BAST; hilang = selisih jika > 0
    KPI 1 = 100% − Σ|selisih| ÷ Σ diambil · KPI 4 = (Σ rusak + Σ hilang) ÷ Σ diambil × 100 (bulan BAST)
    KPI 5 = Σ BAST sortir sak FG → sablon (lembar), dijumlah per tahun (Akumulatif)
-   KPI 6 = 100% − Σ|fisik − sistem| ÷ Σ sistem (opname bulanan) · menunggu ACC atasan
+   KPI 6 = 100% − Σ|fisik − sistem| ÷ Σ sistem (opname bulanan) · ACC atasan 13 Des 2026
    Input pekerjaan/BAST/opname: KHUSUS MASTER. Captain hanya melihat.
    ============================================================ */
 const Karung = (() => {
@@ -118,7 +118,7 @@ const Karung = (() => {
         <div class="card"><h3>BAST sortir</h3>${c.bast.length ? [...c.bast].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}${x.NoBAST ? ' · ' + esc(x.NoBAST) : ''}</div><div class="s">${esc(x.Keterangan || '')}${x._pending ? ' · antrean' : ''}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada.</p>'}</div>
         <div class="card"><h3>Sortir dari laporan</h3>${c.sortir.length ? [...c.sortir].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).slice(0, 60).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}</div><div class="s">${esc(SORTIR[x.Jenis] || x.Jenis)}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada. Foreman mengisi sortir di laporan harian.</p>'}</div>`
       : `
-        <div class="banner">${icon('alert')}<span>KPI 6 <b>menunggu ACC atasan</b>. Usulan nama: "Akurasi stok karung dan FG menunggu rebagging di area Opersak". FG siap kirim tidak termasuk.</span></div>
+        <p class="small muted" style="margin:0 0 8px">KPI 6 · Akurasi stok karung dan FG menunggu rebagging di area Opersak. FG siap kirim tidak termasuk.</p>
         ${M ? `<button class="btn primary" data-act="opname" style="margin:12px 0">${icon('plus')} Input opname bulanan</button>` : ''}
         ${opnameList(c.opname)}`}
     </div>`;
@@ -174,7 +174,7 @@ const Karung = (() => {
     let isi = 25;
     openSheet(`<h3>Buka pekerjaan karung</h3>
       <div class="field"><label>Tanggal</label><input class="input" type="date" id="kd" value="${todayISO()}" max="${todayISO()}"></div>
-      <div class="field"><label>Nama / jenis karung</label><input class="input" id="kn" placeholder="mis. Sak ZnCu sablon 25 kg"></div>
+      <div class="field"><label>Nama / jenis karung</label><input class="input" id="kn" placeholder="mis. Sak 10/15 ASP"></div>
       <div class="field"><label>Rencana produk (opsional, pisahkan koma)</label><input class="input" id="kp" placeholder="mis. 10/15/6 ASP, ZnCuS"></div>
       <div class="field"><label>Isi per sak</label><div class="seg" id="kisi"><button type="button" data-i="25" class="on">25 kg (1 ton = 40 lembar)</button><button type="button" data-i="50">50 kg (1 ton = 20 lembar)</button></div></div>
       <p class="small" style="margin:0 0 6px"><b>Karung diambil</b></p>${qtyField()}

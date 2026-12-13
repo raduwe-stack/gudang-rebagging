@@ -13,7 +13,7 @@ const CHANGELOG = [
     'Pekerjaan karung per jenis karung (bisa dipakai beberapa produk): Master buka, tambah, tutup dengan BAST. Input ton atau lembar, isi sak 25/50 kg.',
     'Laporan harian: pilih pekerjaan karung per produk (otomatis jika hanya satu), karung rusak, sortir sak FG → sablon dan sak bekas → produksi.',
     'Halaman Karung & sortir: sisa per pekerjaan, BAST sortir, opname bulanan.',
-    'KPI 1 (akurasi karung), 4 (rusak + hilang), 5 (sortir layak, akumulatif) dan 6 (opname, menunggu ACC) dihitung otomatis.'] },
+    'KPI 1 (akurasi karung), 4 (rusak + hilang), 5 (sortir layak, akumulatif) dan 6 (opname) dihitung otomatis. KPI 6 sudah ACC: "Akurasi stok karung dan FG menunggu rebagging di area Opersak".'] },
   { v: '2.3.0', tgl: '2026-12-13', jenis: 'Fitur', isi: [
     'Peran baru: Viewer tanpa login (daftar siap rebagging), Captain (lihat semua termasuk KPI, tanpa input).',
     'Admin: daftar siap rebagging + laporan harian + catatan.',

@@ -38,7 +38,8 @@ const Kpi = (() => {
     t.pwaKpi.forEach((r) => defMap.set(toNum(r.No), r));
     (await pendingOf('kpi_definisi')).forEach((x) => defMap.set(toNum(x.data.kpi.No), x.data.kpi));
     const defs = [...defMap.values()].filter((d) => String(d.Aktif ?? 'YA').toUpperCase() !== 'TIDAK').sort((a, b) => toNum(a.No) - toNum(b.No))
-      .map((d) => ({ ...d, No: toNum(d.No), Bobot: toNum(d.Bobot), Target: toNum(d.Target), Sumber: sumberEff(d) }));
+      .map((d) => ({ ...d, No: toNum(d.No), Bobot: toNum(d.Bobot), Target: toNum(d.Target), Sumber: sumberEff(d),
+        KPI: toNum(d.No) === 6 && d.KPI === 'Akurasi stok karung dan FG di area Opersak' ? 'Akurasi stok karung dan FG menunggu rebagging di area Opersak' : d.KPI }));   // KPI 6 di-ACC 13 Des 2026
     // nilai: baris terakhir per Tahun|Bulan|No
     const nilai = {};
     const putN = (n, pending) => { nilai[`${toNum(n.Tahun)}|${toNum(n.Bulan)}|${toNum(n.No)}`] = { v: n.Nilai === '' || n.Nilai === null || n.Nilai === undefined ? null : toNum(n.Nilai), jenis: n.Jenis || 'MANUAL', catatan: n.Catatan, oleh: n.Oleh, pending }; };
@@ -204,7 +205,7 @@ const Kpi = (() => {
     const auto = d.Sumber.startsWith('OTOMATIS');
     return `<div class="card kpi-card">
       <div class="kpi-hd"><span class="kpi-no">${d.No}</span><div style="flex:1;min-width:0"><b>${esc(d.KPI)}</b>
-        <div class="small muted">Bobot ${pctS(d.Bobot)} · target ${d.Polaritas === 'Negatif' ? '≤ ' : '≥ '}${fv(d.Target, d)} · ${esc(d.TipePenjumlahan)}${auto ? ' · <span class="badge">otomatis</span>' : ''}${d.Sumber === 'OTOMATIS_OPNAME' ? ' · <span class="badge warn">menunggu ACC</span>' : ''}</div></div></div>
+        <div class="small muted">Bobot ${pctS(d.Bobot)} · target ${d.Polaritas === 'Negatif' ? '≤ ' : '≥ '}${fv(d.Target, d)} · ${esc(d.TipePenjumlahan)}${auto ? ' · <span class="badge">otomatis</span>' : ''}</div></div></div>
       <div class="mgrid">${r.months.map((x, m) => `<button class="mcell ${x.src}" data-cell="${d.No}|${m}" title="${esc(x.catatan || '')}">
         <span class="mm">${BLN[m]}</span><span class="mv">${fv(x.v, d)}</span>${x.pending ? '<span class="mp">●</span>' : ''}</button>`).join('')}</div>
       <div class="kpi-ft">

@@ -38,7 +38,7 @@ const Data = (() => {
     const tim = index(t.tim, 'IDTim');
     const blok = t.blok.map((b) => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
-      return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.Produk), NamaTim: tm.NamaTim || '-', Jenis: b.Jenis || '',
+      return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Jenis: b.Jenis || '',
         IDLaporan: tm.IDLaporan, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil), src: 'laporan' };
     }).filter((r) => r.Tanggal);
     const log = (t.rebaggingLog || []).map((r) => ({

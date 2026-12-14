@@ -167,6 +167,8 @@ const Forms = (() => {
         <div class="field"><label style="display:flex;justify-content:space-between">Produk ${ki + 1}
           ${n > 1 ? `<a href="#" data-act="delBlok" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small" style="color:var(--bad)">hapus</a>` : ''}</label>
           <input class="input" list="dl-produk" data-path="${p}.Produk" value="${esc(k.Produk)}" placeholder="mis. 10/15 ASP" autocomplete="off"></div>
+        ${isProdukJadi(k) ? `<div class="field"><label>Jadi produk <span class="small muted">(isi hanya jika nama hasil beda, mis. INABOR10 BGA)</span></label>
+          <input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="sama dengan produk di atas" autocomplete="off"></div>` : ''}
         <div class="row2">
           <div class="field"><label>Bahan (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.QttBahan" value="${esc(k.QttBahan)}"></div>
           <div class="field"><label>Hasil (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.QttHasil" value="${esc(k.QttHasil)}"></div>
@@ -397,6 +399,16 @@ const Forms = (() => {
         case 'save': {
           if (st._editId && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi alasan edit di bagian atas', 'bad'); }
           const err = validate();
+          if (!err) {   // 3.4.0: ingatkan jika batch produksi belum dipilih padahal ada stok → stok tidak akan berkurang
+            const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
+            const kosong = [];
+            st.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => {
+              if (!isProdukJadi(k) || (k.batchDiambil || []).length || !k.Produk.trim()) return;
+              const ada = bt.filter((b) => b.produk === prodKey(k.Produk) && b.status === 'Siap rebagging').reduce((s, b) => s + b.sisa, 0);
+              if (ada > 0) kosong.push(`Tim ${t.NamaTim} · ${prodKey(k.Produk)} (stok ${fmt.kg(ada)})`);
+            })));
+            if (kosong.length && !(await confirmSheet('Batch produksi belum dipilih', `${kosong.join('; ')}. Tanpa memilih batch, stok produksi tidak berkurang. Tekan "pilih" di bagian Batch produksi yang diambil. Tetap simpan tanpa batch?`, 'Tetap simpan'))) return;
+          }
           if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); } return toast(err, 'bad'); }
           const T = totals(st);
           const out = JSON.parse(JSON.stringify(st));

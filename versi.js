@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.4.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
+    'Laporan: kolom "Jadi produk" untuk hasil yang namanya beda dari bahan (mis. INABOR10 direbagging jadi INABOR10 BGA). Batch tetap dipilih dari produk bahan, dashboard memakai nama hasil.',
+    'Saat simpan laporan, aplikasi mengingatkan jika batch produksi belum dipilih padahal stoknya ada (tanpa batch, stok tidak berkurang).'] },
   { v: '3.3.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Input laporan harian: satu tim per halaman (tab Tim A | Tim B | …) dengan tombol tim sebelumnya/berikutnya. Ringkasan dan karung tetap untuk seluruh laporan.',
     'Rincian laporan juga satu tim per halaman.',

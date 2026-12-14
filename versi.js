@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.3.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
+    'Input laporan harian: satu tim per halaman (tab Tim A | Tim B | …) dengan tombol tim sebelumnya/berikutnya. Ringkasan dan karung tetap untuk seluruh laporan.',
+    'Rincian laporan juga satu tim per halaman.',
+    'Skema tim jadi 3 pilihan: Borongan, Harian, Training.',
+    'Master bisa menyetujui laporan langsung dari rinciannya (tombol "Setujui laporan ini").'] },
   { v: '3.2.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Karung: Master bisa Ubah atau Hapus jumlah karung diambil/tambahan yang salah (Riwayat → Ubah/Hapus). Wajib isi alasan.',
     'Koreksi tidak menghapus catatan lama: tercatat sebagai baris baru (Jenis KOREKSI) beserta alasan dan nama Master, juga di Histori.',

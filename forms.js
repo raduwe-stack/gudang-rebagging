@@ -60,8 +60,13 @@ const Forms = (() => {
       else if (kerjaBuka.length === 1) k.IDKerja = kerjaBuka[0].id;
     }
 
+    // 3.3.0: satu tim per halaman (tab Tim A | Tim B | …)
+    let aktif = Math.min(st._aktif || 0, st.tim.length - 1);
+    const SKEMA = ['Borongan', 'Harian', 'Training'];
+    const timTot = (t) => totals({ tim: [t] });
     function render() {
       st.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach(autoKerja)));
+      aktif = Math.max(0, Math.min(aktif, st.tim.length - 1)); st._aktif = aktif;
       const T = totals(st);
       el.innerHTML = `
       <div class="view form-wrap">
@@ -75,8 +80,14 @@ const Forms = (() => {
             </div>
           </div>
         </div>
-        ${st.tim.map((t, ti) => timHtml(t, ti, timOpts)).join('')}
-        <button class="btn block" data-act="addTim" style="margin:4px 0 14px">${icon('plus')} Tambah tim</button>
+        <div class="tim-tabs">${st.tim.map((t, ti) => { const c = timTot(t);
+          return `<button type="button" class="${ti === aktif ? 'on' : ''}" data-ttab="${ti}"><b>Tim ${esc(t.NamaTim || ti + 1)}</b><span>${c.h ? fmt.ton(c.h) : 'kosong'}</span></button>`; }).join('')}
+          <button type="button" class="add" data-act="addTim">${icon('plus')} Tim</button></div>
+        ${timHtml(st.tim[aktif], aktif, timOpts)}
+        ${st.tim.length > 1 ? `<div class="tim-nav">
+          <button class="btn sm" data-ttab="${aktif - 1}" ${aktif === 0 ? 'disabled' : ''}>← Tim ${esc(st.tim[aktif - 1]?.NamaTim || '')}</button>
+          <span class="small muted">Tim ${aktif + 1} dari ${st.tim.length}</span>
+          <button class="btn sm" data-ttab="${aktif + 1}" ${aktif === st.tim.length - 1 ? 'disabled' : ''}>Tim ${esc(st.tim[aktif + 1]?.NamaTim || '')} →</button></div>` : ''}
         ${karungHtml()}
         <div class="card" id="lapTotals">${totalsHtml(T)}</div>
         <div class="form-actions">
@@ -112,16 +123,17 @@ const Forms = (() => {
         <div class="field"><label>Nama tim</label>
           <div class="chips">${opts.map((o) => `<button type="button" class="chip ${t.NamaTim === o ? 'on' : ''}" data-tim="${ti}" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div>
         </div>
+        <div class="field"><label>Skema</label>
+          <div class="seg">${SKEMA.map((s) => `<button type="button" data-skema="${s}" data-t="${ti}" class="${String(t.Skema || '').toLowerCase() === s.toLowerCase() ? 'on' : ''}">${s}</button>`).join('')}</div></div>
         ${t.bagian.map((g, gi) => bagianHtml(g, `${p}.bagian.${gi}`, ti, gi, t.bagian.length)).join('')}
         <button class="btn sm ghost" data-act="addBagian" data-t="${ti}">${icon('plus')} Tambah bagian (ganti jam/shift)</button>
-        <details class="more"><summary>Detail lainnya (inner, sak polos, forklift, skema)</summary>
+        <details class="more"><summary>Detail lainnya (inner, sak polos, forklift, alasan skema)</summary>
           <div class="row2">
             <div class="field"><label>Inner (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.Inner" value="${esc(t.Inner)}"></div>
             <div class="field"><label>Jumlah inner</label><input class="input" type="number" inputmode="numeric" data-path="${p}.InnerJumlah" value="${esc(t.InnerJumlah)}"></div>
             <div class="field"><label>Sak polos</label><input class="input" data-path="${p}.SakPolos" value="${esc(t.SakPolos)}"></div>
             <div class="field"><label>Jumlah sak polos</label><input class="input" type="number" inputmode="numeric" data-path="${p}.SakPolosJumlah" value="${esc(t.SakPolosJumlah)}"></div>
             <div class="field"><label>Forklift</label><input class="input" data-path="${p}.Forklift" value="${esc(t.Forklift)}" placeholder="mis. D2"></div>
-            <div class="field"><label>Skema</label><input class="input" data-path="${p}.Skema" value="${esc(t.Skema)}" placeholder="Borongan / Harian"></div>
           </div>
           <div class="field"><label>Alasan skema</label><input class="input" data-path="${p}.AlasanSkema" value="${esc(t.AlasanSkema)}"></div>
         </details>
@@ -350,14 +362,18 @@ const Forms = (() => {
     el.onclick = async (e) => {
       const s = e.target.closest('[data-status]');
       if (s) { st.Status = s.dataset.status; saveDraft('draft_laporan', st); return render(); }
+      const tt = e.target.closest('[data-ttab]');
+      if (tt) { if (tt.disabled) return; aktif = +tt.dataset.ttab; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+      const sk = e.target.closest('[data-skema]');
+      if (sk) { const t0 = st.tim[+sk.dataset.t]; t0.Skema = t0.Skema === sk.dataset.skema ? '' : sk.dataset.skema; saveDraft('draft_laporan', st); return render(); }
       const tc = e.target.closest('[data-tim]');
       if (tc) { st.tim[+tc.dataset.tim].NamaTim = tc.dataset.val; saveDraft('draft_laporan', st); return render(); }
       const a = e.target.closest('[data-act]'); if (!a) return;
       e.preventDefault();
       const d = a.dataset, t = st.tim[+d.t];
       switch (d.act) {
-        case 'addTim': { const used = st.tim.map((x) => x.NamaTim); st.tim.push(newTim(timOpts.find((o) => !used.includes(o)) || '')); break; }
-        case 'delTim': if (!(await confirmSheet('Hapus tim?', 'Semua isian tim ini akan dihapus.', 'Hapus', true))) return; st.tim.splice(+d.i, 1); break;
+        case 'addTim': { const used = st.tim.map((x) => x.NamaTim); st.tim.push(newTim(timOpts.find((o) => !used.includes(o)) || '')); aktif = st.tim.length - 1; break; }
+        case 'delTim': if (!(await confirmSheet('Hapus tim?', 'Semua isian tim ini akan dihapus.', 'Hapus', true))) return; st.tim.splice(+d.i, 1); aktif = Math.max(0, +d.i - 1); break;
         case 'addBagian': t.bagian.push(newBagian(t.bagian.length + 1)); t.bagian[t.bagian.length - 1].orang = t.bagian[0].orang.map((o) => ({ ...o })); break;
         case 'delBagian': t.bagian.splice(+d.g, 1); break;
         case 'addBlok': t.bagian[+d.g].blok.push(newBlok()); break;
@@ -369,13 +385,14 @@ const Forms = (() => {
           if (!(await confirmSheet('Kosongkan form?', 'Draf laporan ini akan dihapus dari HP.', 'Kosongkan', true))) return;
           st = newLaporan(); await DB.kv('draft_laporan', null); break;
         case 'save': {
-          const err = validate(); if (err) return toast(err, 'bad');
+          const err = validate();
+          if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); } return toast(err, 'bad'); }
           const T = totals(st);
           const out = JSON.parse(JSON.stringify(st));
           out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; if (!k.IDKerja) delete k.IDKerja; })));
           out.karungRusak = Object.entries(st.rusak || {}).filter(([id, v]) => toNum(v) > 0 && kerjaBuka.some((x) => x.id === id)).map(([IDKerja, v]) => ({ IDKerja, Lembar: Math.round(toNum(v)) }));
           out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));
-          delete out.rusak; delete out.sortirIn;
+          delete out.rusak; delete out.sortirIn; delete out._aktif;
           await Sync.enqueue('laporan_harian', out,
             `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`);
           await DB.kv('draft_laporan', null);

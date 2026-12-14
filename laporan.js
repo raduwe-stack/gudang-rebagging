@@ -92,7 +92,7 @@ const Lap = (() => {
     const cat = (t.catatan || []).filter((c) => d10(c.Tanggal) === tgl);
     let B = 0, H = 0;
 
-    const timHtml = tims.map((tm) => {
+    const timArr = tims.map((tm) => {
       const hadir = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
       const bloks = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
       const lain = (t.lain || []).filter((x) => x.IDTim === tm.IDTim);
@@ -125,16 +125,36 @@ const Lap = (() => {
         }).join('')}
         ${lain.length ? `<div class="small"><b>Pekerjaan lain:</b> ${lain.map((x) => `${esc(x.Nama)} · ${esc(x.Pekerjaan)}`).join('; ')}</div>` : ''}
       </div>`;
-    }).join('');
+    });
+    // 3.3.0: satu tim per halaman
+    const timHtml = timArr.map((h, i) => `<div class="lap-page" data-pg="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('');
+    const tabs = tims.length > 1 ? `<div class="tim-tabs">${tims.map((tm, i) => `<button type="button" class="${i ? '' : 'on'}" data-pgb="${i}"><b>Tim ${esc(tm.NamaTim || i + 1)}</b></button>`).join('')}</div>` : '';
+    const me = (typeof App !== 'undefined' && App.ctx.user) || {};
+    const bisaSetuju = me.peran === 'MASTER' && l.Status !== 'Draft' && String(l.Rekap).toLowerCase() !== 'direkap';
 
     openSheet(`<h3>Laporan ${fmt.date(tgl)}</h3>
       <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
-      <div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
+      ${tabs}<div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
+      ${tims.length > 1 ? `<div class="tim-nav"><button class="btn sm" data-pgn="-1">← Sebelumnya</button><span class="small muted" id="pgInfo">Tim 1 dari ${tims.length}</span><button class="btn sm" data-pgn="1">Berikutnya →</button></div>` : ''}
       <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H)}</b> · ${fmt.pct(B ? (B - H) / B : 0, 3)}</span></div>
       ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
       ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
-      <button class="btn block" style="margin-top:14px" data-a="close">Tutup</button>`, (sh) => {
+      ${bisaSetuju ? `<button class="btn primary block" style="margin-top:14px" data-a="setuju">${icon('check')} Setujui laporan ini</button>` : ''}
+      <button class="btn block" style="margin-top:10px" data-a="close">Tutup</button>`, (sh) => {
       sh.querySelector('[data-a=close]').onclick = closeSheet;
+      let pg = 0;
+      const show = (i) => { pg = Math.max(0, Math.min(tims.length - 1, i));
+        sh.querySelectorAll('[data-pg]').forEach((x) => { x.hidden = +x.dataset.pg !== pg; });
+        sh.querySelectorAll('[data-pgb]').forEach((x) => x.classList.toggle('on', +x.dataset.pgb === pg));
+        const inf = sh.querySelector('#pgInfo'); if (inf) inf.textContent = `Tim ${pg + 1} dari ${tims.length}`; };
+      sh.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-pgb]'); if (b) return show(+b.dataset.pgb);
+        const n = e.target.closest('[data-pgn]'); if (n) return show(pg + +n.dataset.pgn);
+        if (e.target.closest('[data-a=setuju]')) {
+          await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Setujui laporan ${fmt.date(tgl)}`);
+          closeSheet(); toast('Laporan disetujui', 'ok'); App.refreshView();
+        }
+      });
     });
   }
 

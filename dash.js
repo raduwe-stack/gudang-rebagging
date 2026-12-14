@@ -26,6 +26,7 @@ const Dash = (() => {
 
   async function getFilter() {
     const f = (await DB.kv('dashFilter')) || { preset: 'bulan', produk: '', tim: '', divisi: '' };
+    if (f.divisi && Data.isUtama(f.divisi)) f.divisi = Data.UTAMA;   // 3.7.1: Opersak → Rebagging
     if (f.preset !== 'custom') { const p = preset(f.preset); f.dari = p[0]; f.sampai = p[1]; }
     return f;
   }
@@ -46,7 +47,7 @@ const Dash = (() => {
     const T = isMaster ? Data.target(all, rows, hd, f) : null;
     const produkList = [...new Set(all.map((r) => r.Produk))].filter(Boolean).sort();
     const timList = [...new Set(all.map((r) => r.NamaTim))].filter((x) => x && x !== '-').sort();
-    const divList = [...new Set(all.map((r) => r.Divisi || 'Opersak'))].sort((a, b) => (a === 'Opersak' ? -1 : b === 'Opersak' ? 1 : a.localeCompare(b)));
+    const divList = [...new Set(all.map((r) => (Data.isUtama(r.Divisi) ? Data.UTAMA : r.Divisi)))].sort((a, b) => (a === Data.UTAMA ? -1 : b === Data.UTAMA ? 1 : a.localeCompare(b)));
 
     // Kedatangan dalam periode
     const kedIn = t.kedatangan.filter((k) => { if (isDel(k)) return false; const d = String(k['Tanggal datang']).slice(0, 10); return d >= f.dari && d <= f.sampai; });
@@ -95,7 +96,7 @@ const Dash = (() => {
       <div class="grid two">
         <div class="card"><h3>Hasil rebagging ${daily ? 'per hari' : 'per bulan'}${isMaster ? ' vs target' : ''}</h3>
           ${series.length ? Charts.bars(series, { showTarget: isMaster }) : emptyState('chart', 'Belum ada hasil', '')}
-          ${isMaster ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (tim Opersak 4 ton: orang × target + lembur)</span></div>' : ''}</div>
+          ${isMaster ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (tim Rebagging 4 ton: orang × target + lembur)</span></div>' : ''}</div>
         <div class="card"><h3>Tren losses</h3>${series.length ? Charts.line(series.map((s) => ({ label: s.label, value: s.pct })), { limit: 0.001, limitLabel: 'batas 0,1%' }) : emptyState('chart', 'Belum ada data', '')}</div>
       </div>
       <div class="grid two" style="margin-top:12px">

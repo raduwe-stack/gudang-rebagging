@@ -119,7 +119,7 @@ const Lap = (() => {
       const kgOrang = ton >= 4 ? Data.targetFor(tgl) : ton * 1000;
       const tx = Data.timTarget(kgOrang, ton < 4 ? bagObj.map((g) => ({ ...g, orang: g.orang.map((o) => ({ ...o, Tipe: '' })) })) : bagObj);
       const lemburJam = (h) => { const j = toNum(h.JamLembur) || Data.jamLembur(h); return j ? ` · lembur ${fmt.num(j)} jam` : ''; };
-      const tgtLine = dv !== 'Opersak' ? `<div class="small"><span class="badge">${esc(dv)}</span> divisi lain · tidak masuk KPI &amp; target</div>`
+      const tgtLine = dv !== Data.UTAMA ? `<div class="small"><span class="badge">${esc(dv)}</span> divisi lain · tidak masuk KPI &amp; target</div>`
         : `<div class="small">Target ${fmt.num(ton)} t/orang${tx.orang ? ` · ${fmt.kg(tx.kg)}${tx.lembur ? ` (lembur ${fmt.num(tx.lembur)} orang·jam)` : ''}` : ''}${ton < 4 || String(tm.Skema || '').toLowerCase() === 'training' ? ' · <span class="muted">tidak masuk KPI produktivitas</span>' : ''}${tm.AlasanSkema ? ` · <span class="muted">${esc(tm.AlasanSkema)}</span>` : ''}</div>`;
       return `<div class="lap-tim">
         <div class="lap-tim-h"><b>Tim ${esc(tm.NamaTim || '-')}</b><span class="small muted">${esc(tm.Skema || '')}${tm.Forklift ? ' · forklift ' + esc(tm.Forklift) : ''}${toNum(tm.InnerJumlah) ? ' · inner ' + fmt.num(tm.InnerJumlah) : ''}${toNum(tm.SakPolosJumlah) ? ' · sak polos ' + fmt.num(tm.SakPolosJumlah) : ''}</span></div>

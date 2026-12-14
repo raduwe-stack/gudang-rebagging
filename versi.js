@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.7.1', tgl: '2026-12-14', jenis: 'Perbaikan', isi: [
+    'Divisi utama "Opersak" sekarang bernama "Rebagging" (data lama otomatis ikut).',
+    'Tim divisi lain (Granul, Supply, CRF, dll.) tidak wajib mengisi nama personel.'] },
   { v: '3.7.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Divisi per tim (diisi Master): Opersak (bawaan), Granul, Supply, CRF, atau divisi lain baru. Tim divisi lain mengurangi stok tetapi tidak masuk KPI dan target. Dashboard punya filter divisi.',
     'Target per tim: 4 ton/orang/hari (bawaan), 2 atau 1 ton. Bahan baku wajib memilih 2 atau 1 ton; produk boleh diturunkan dengan keterangan. Tim 2/1 ton: tercapai → Harian, tidak tercapai → Training (otomatis saat kirim). Tim ini tidak masuk KPI produktivitas, losses tetap dihitung.',

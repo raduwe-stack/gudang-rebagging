@@ -185,8 +185,8 @@ const Forms = (() => {
     /** 3.7.0: Divisi per tim. Hanya Master yang memilih; tim divisi lain tidak masuk KPI & target, stok tetap berkurang. */
     function divisiHtml(t, ti) {
       const cur = Data.divisiOf(t);
-      const note = cur !== 'Opersak' ? `<div class="small muted" style="margin-top:6px">Divisi ${esc(cur)}: tidak masuk KPI &amp; target, stok tetap berkurang.</div>` : '';
-      if (!isMaster) return cur !== 'Opersak' ? `<div class="field"><label>Divisi</label><div><span class="badge">${esc(cur)}</span></div>${note}</div>` : '';
+      const note = cur !== Data.UTAMA ? `<div class="small muted" style="margin-top:6px">Divisi ${esc(cur)}: tidak masuk KPI &amp; target, stok tetap berkurang.</div>` : '';
+      if (!isMaster) return cur !== Data.UTAMA ? `<div class="field"><label>Divisi</label><div><span class="badge">${esc(cur)}</span></div>${note}</div>` : '';
       return `<div class="field"><label>Divisi <span class="small muted">(diisi Master)</span></label>
         <div class="chips">${divisiList.map((d) => `<button type="button" class="chip ${cur.toLowerCase() === d.toLowerCase() ? 'on' : ''}" data-divisi="${esc(d)}" data-t="${ti}">${esc(d)}</button>`).join('')}
           <button type="button" class="chip" data-act="addDivisi" data-t="${ti}">${icon('plus')} Divisi lain</button></div>${note}</div>`;
@@ -221,7 +221,7 @@ const Forms = (() => {
           <div class="field"><label>Istirahat lembur (jam)</label><input class="input" type="number" inputmode="decimal" step="0.25" min="0" data-path="${p}.IstirahatLembur" value="${esc(g.IstirahatLembur ?? '')}" placeholder="1"></div>
           <div class="field"><label>Lembur efektif</label><div style="padding-top:10px"><b data-lembur="${p}">${fmt.num(Data.jamLembur(g))} jam</b> <span class="small muted">/ orang</span></div></div>
         </div>` : ''}
-        <div class="field"><label>Personel hadir (${g.orang.length}) <span class="small muted">· ketuk nama untuk Training / pekerjaan lain</span></label>
+        <div class="field"><label>Personel hadir (${g.orang.length})${Data.divisiOf(st.tim[ti]) === Data.UTAMA ? '' : ' <span class="small muted">(opsional untuk divisi lain)</span>'} <span class="small muted">· ketuk nama untuk Training / pekerjaan lain</span></label>
           <div class="chips">
             ${g.orang.map((o, oi) => `<button type="button" class="chip on" data-act="orang" data-t="${ti}" data-g="${gi}" data-o="${oi}">${esc(o.Nama)}${String(o.Pekerjaan || '').trim() ? ` <small>(${esc(o.Pekerjaan)})</small>` : String(o.Tipe || '').toLowerCase() === 'training' ? ' <small>(Training)</small>' : ''} <span class="x" data-act="delOrang" data-t="${ti}" data-g="${gi}" data-o="${oi}">✕</span></button>`).join('')}
             <button type="button" class="chip" data-act="pickOrang" data-t="${ti}" data-g="${gi}">${icon('plus')} Pilih</button>
@@ -329,7 +329,7 @@ const Forms = (() => {
         <button class="btn primary block" id="dvok">Pakai</button>`, (sh) => {
         $('#dvok', sh).onclick = () => { const v = $('#dv', sh).value.trim(); if (!v) return;
           if (!divisiList.some((d) => d.toLowerCase() === v.toLowerCase())) divisiList.push(v);
-          st.tim[ti].Divisi = v.toLowerCase() === 'opersak' ? '' : v; closeSheet(); saveDraft(DK, st); render(); };
+          st.tim[ti].Divisi = Data.isUtama(v) ? '' : v; closeSheet(); saveDraft(DK, st); render(); };
       });
     }
 
@@ -514,7 +514,7 @@ const Forms = (() => {
         })).join('');
         const x = timTargetInfo(t, st.Tanggal), dv = Data.divisiOf(t);
         const lemburTxt = t.bagian.map((g) => Data.jamLembur(g)).filter((v) => v > 0).map((v) => fmt.num(v) + ' jam').join(' + ');
-        const tgtTxt = dv !== 'Opersak' ? `<span class="badge">${esc(dv)}</span> tidak masuk KPI`
+        const tgtTxt = dv !== Data.UTAMA ? `<span class="badge">${esc(dv)}</span> tidak masuk KPI`
           : `Target ${x.ton} t/orang · ${fmt.kg(x.kg)}${lemburTxt ? ` · lembur ${lemburTxt}` : ''}${x.ton < 4 ? ` · ${x.capai ? 'tercapai → <b>Harian</b>' : 'belum tercapai → <b>Training</b>'}` : ''}`;
         return `<div class="sub-card"><div class="hd"><span>Tim ${esc(t.NamaTim)}${t.Skema && x.ton >= 4 ? ' · ' + esc(t.Skema) : ''}</span><span class="small muted">${orang.length} orang</span></div>
           <div class="small" style="margin-bottom:4px">${tgtTxt}</div>
@@ -541,7 +541,7 @@ const Forms = (() => {
       for (const t of st.tim) {
         if (!t.NamaTim) return 'Nama tim belum dipilih.';
         for (const g of t.bagian) {
-          if (!g.orang.length) return `Tim ${t.NamaTim}: personel hadir belum dipilih.`;
+          if (!g.orang.length && Data.divisiOf(t) === Data.UTAMA) return `Tim ${t.NamaTim}: personel hadir belum dipilih.`;
           for (const k of g.blok) {
             if (!k.Produk.trim()) return `Tim ${t.NamaTim}: produk belum diisi.`;
             if (toNum(k.QttBahan) <= 0) return `Tim ${t.NamaTim}: bahan ${k.Produk} harus > 0.`;
@@ -594,7 +594,7 @@ const Forms = (() => {
       const sk = e.target.closest('[data-skema]');
       if (sk) { const t0 = st.tim[+sk.dataset.t]; t0.Skema = t0.Skema === sk.dataset.skema ? '' : sk.dataset.skema; saveDraft(DK, st); return render(); }
       const dv = e.target.closest('[data-divisi]');
-      if (dv) { const v = dv.dataset.divisi; st.tim[+dv.dataset.t].Divisi = v.toLowerCase() === 'opersak' ? '' : v; saveDraft(DK, st); return render(); }
+      if (dv) { const v = dv.dataset.divisi; st.tim[+dv.dataset.t].Divisi = Data.isUtama(v) ? '' : v; saveDraft(DK, st); return render(); }
       const tg = e.target.closest('[data-target]');
       if (tg) { st.tim[+tg.dataset.t].Target = tg.dataset.target; saveDraft(DK, st); return render(); }
       const tc = e.target.closest('[data-tim]');

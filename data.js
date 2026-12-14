@@ -33,14 +33,16 @@ const Data = (() => {
   function index(rows, key) { const m = {}; rows.forEach((r) => { m[r[key]] = r; }); return m; }
 
   // ---------------------------------------------------------------- 3.7.0 aturan target
-  //   Divisi per tim (kosong = Opersak). Divisi lain: stok berkurang, tapi tidak masuk KPI & target.
+  //   Divisi per tim (kosong = Rebagging, dulu bernama Opersak). Divisi lain: stok berkurang, tapi tidak masuk KPI & target.
   //   Target tim (ton/orang/hari): 4 (bawaan produk) · 2 / 1 (bahan baku atau penanganan khusus).
   //     Tim 2/1 ton dan personel Training / "pekerjaan lain" tidak masuk KPI produktivitas. Losses tetap dihitung.
   //   Jam normal 07:00–16:00 (istirahat 1 jam → 8 jam efektif). Di luar itu = lembur − istirahat lembur;
   //     target bertambah jam lembur × (target/orang/hari ÷ 8) per orang.
-  const DIVISI = ['Opersak', 'Granul', 'Supply', 'CRF'];
+  const UTAMA = 'Rebagging';   // 3.7.1: divisi utama (dulu "Opersak")
+  const isUtama = (v) => !String(v || '').trim() || /^(opersak|rebagging)$/i.test(String(v).trim());
+  const DIVISI = [UTAMA, 'Granul', 'Supply', 'CRF'];
   const JAM_EFEKTIF = 8;
-  function divisiOf(tm, l) { const v = String((tm && tm.Divisi) || (l && l.Divisi) || '').trim(); return !v || v.toLowerCase() === 'opersak' ? 'Opersak' : v; }
+  function divisiOf(tm, l) { const v = String((tm && tm.Divisi) || (l && l.Divisi) || '').trim(); return isUtama(v) ? UTAMA : v; }
   /** Target tim dalam ton/orang/hari. Data lama yang tertulis dalam kg (mis. 4000) ikut dibaca. */
   function targetTon(tm) {
     const v = toNum(tm && tm.Target);
@@ -82,8 +84,8 @@ const Data = (() => {
     const lembur = Object.values(per).reduce((s, x) => s + x, 0);
     return { kg: nama.size * kgOrang + lembur * kgOrang / JAM_EFEKTIF, orang: nama.size, nama, lembur, lain, training };
   }
-  /** Tim masuk KPI produktivitas: Opersak, target 4 ton, skema bukan Training. */
-  const timKpi = (tm, l) => divisiOf(tm, l) === 'Opersak' && targetTon(tm) >= 4 && String(tm.Skema || '').toLowerCase() !== 'training';
+  /** Tim masuk KPI produktivitas: divisi Rebagging, target 4 ton, skema bukan Training. */
+  const timKpi = (tm, l) => divisiOf(tm, l) === UTAMA && targetTon(tm) >= 4 && String(tm.Skema || '').toLowerCase() !== 'training';
 
   /** Baris rebagging terpadu: {Tanggal, Produk, NamaTim, Divisi, Jenis, bahan, hasil, simpan, kpi, src}
       bahan = bahan dikerjakan − disimpan (simpanan belum dihitung losses). Simpanan yang dihapus Master = baris losses. */
@@ -105,7 +107,7 @@ const Data = (() => {
         IDLaporan: tm.IDLaporan, bahan: toNum(x.Qtt), hasil: 0, simpan: 0, kpi: false, src: 'simpanan' });
     });
     const log = (t.rebaggingLog || []).map((r) => ({
-      Tanggal: d10(r['Tanggal Rebagging']), Produk: prodKey(r.Produk), NamaTim: '-', Divisi: 'Opersak', Jenis: '',
+      Tanggal: d10(r['Tanggal Rebagging']), Produk: prodKey(r.Produk), NamaTim: '-', Divisi: UTAMA, Jenis: '',
       bahan: toNum(r['Bahan (Kg)']), hasil: toNum(r['Hasil (Kg)']), simpan: 0, kpi: true, src: 'log'
     })).filter((r) => r.Tanggal);
 
@@ -148,7 +150,7 @@ const Data = (() => {
   function target(allRows, fRows, hd, f) {
     const days = new Set(fRows.map((r) => r.Tanggal));
     let tgt = 0, orangHari = 0, hasil = 0;
-    if (f.divisi && f.divisi !== 'Opersak') return { target: 0, orangHari: 0, hasil: 0, pct: null };
+    if (f.divisi && !isUtama(f.divisi)) return { target: 0, orangHari: 0, hasil: 0, pct: null };
     days.forEach((d) => {
       const h = hd[d]; if (!h) return;
       hasil += fRows.filter((r) => r.Tanggal === d && r.kpi).reduce((s, r) => s + r.hasil, 0);
@@ -200,7 +202,7 @@ const Data = (() => {
 
   function filterRows(rows, f) {
     return rows.filter((r) => r.Tanggal >= f.dari && r.Tanggal <= f.sampai &&
-      (!f.produk || r.Produk === prodKey(f.produk)) && (!f.tim || r.NamaTim === f.tim) && (!f.divisi || (r.Divisi || 'Opersak') === f.divisi));
+      (!f.produk || r.Produk === prodKey(f.produk)) && (!f.tim || r.NamaTim === f.tim) && (!f.divisi || (isUtama(f.divisi) ? isUtama(r.Divisi) : r.Divisi === f.divisi)));
   }
 
   function groupBy(rows, keyFn) {
@@ -318,5 +320,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    DIVISI, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
+    DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

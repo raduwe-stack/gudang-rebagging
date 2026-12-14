@@ -62,8 +62,8 @@ const Kpi = (() => {
   function autoValues(ctx, year, onlyApproved) {
     const { t, pendApprove } = ctx;
     const lapOk = new Set(t.laporan.filter((l) => isApproved(l, pendApprove)).map((l) => l.IDLaporan));
-    // 3.7.0: hanya divisi Opersak; hapus simpanan (keputusan Master) selalu dihitung
-    const rows = Data.rebagRows(t).rows.filter((r) => r.Tanggal.slice(0, 4) === String(year) && r.Divisi === 'Opersak' &&
+    // 3.7.0: hanya divisi Rebagging (dulu Opersak); hapus simpanan (keputusan Master) selalu dihitung
+    const rows = Data.rebagRows(t).rows.filter((r) => r.Tanggal.slice(0, 4) === String(year) && r.Divisi === Data.UTAMA &&
       (!onlyApproved || r.src === 'log' || r.src === 'simpanan' || lapOk.has(r.IDLaporan)));
     const hd = Data.hadir(t);
     const out = { losses: Array(12).fill(null), prod: Array(12).fill(null), prodTarget: Array(12).fill(null), detail: Array(12).fill(null) };

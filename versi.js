@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.2.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
+    'Karung: Master bisa Ubah atau Hapus jumlah karung diambil/tambahan yang salah (Riwayat → Ubah/Hapus). Wajib isi alasan.',
+    'Koreksi tidak menghapus catatan lama: tercatat sebagai baris baru (Jenis KOREKSI) beserta alasan dan nama Master, juga di Histori.',
+    'Pekerjaan karung yang salah input dan belum dipakai di laporan bisa dibatalkan (Status BATAL, tidak masuk KPI).'] },
   { v: '3.1.0', tgl: '2026-12-13', jenis: 'Fitur', isi: [
     'Tampilan baru "Panen Emas" sesuai logo URP Agro Industry: hijau tua + oranye, mode cerah dan mode gelap.',
     'Logo URP tampil di menu samping, bilah atas, dan layar login.',

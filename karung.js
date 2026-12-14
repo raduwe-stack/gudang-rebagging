@@ -2,7 +2,9 @@
    FILE: karung.js — Karung per pekerjaan, sortir, BAST, opname (KPI 1, 4, 5, 6)
    ------------------------------------------------------------
    Pekerjaan karung = satu JENIS karung (mis. "Sak 10/15", "Sak 10/15 ASP", "Sak Inabor10"); bisa dipakai beberapa produk.
-     diambil   = AMBIL + TAMBAH (lembar)
+     diambil   = AMBIL + TAMBAH + KOREKSI (lembar). Koreksi tidak mengubah baris lama:
+                 baris KOREKSI berisi selisih, IDBlok = IDMutasi baris yang dikoreksi (hapus = koreksi ke 0).
+     Pekerjaan BATAL (salah input, belum dipakai) tidak dihitung di mana pun.
      terpakai  = Σ hasil laporan (kg) ÷ isi sak, untuk baris produk yang memilih pekerjaan ini
      rusak     = diisi foreman di laporan harian
      sisa      = diambil − terpakai − rusak   (terbawa ke hari berikutnya)
@@ -30,6 +32,8 @@ const Karung = (() => {
       if (it.type === 'karung_buka') { kerja.push({ IDKerja: id, Dibuka: d.Dibuka, NamaKarung: d.NamaKarung, Produk: (d.Produk || []).join(', '), IsiSak: d.IsiSak, Status: 'BUKA', _pending: true });
         mut.push({ IDKerja: id, Tanggal: d.Dibuka, Jenis: 'AMBIL', Lembar: d.Lembar }); }
       if (it.type === 'karung_tambah') mut.push({ IDKerja: d.IDKerja, Tanggal: d.Tanggal, Jenis: 'TAMBAH', Lembar: d.Lembar, _pending: true });
+      if (it.type === 'karung_koreksi') mut.push({ IDKerja: d.IDKerja, Tanggal: '', Jenis: 'KOREKSI', Lembar: d.Delta, IDBlok: d.IDMutasi, Keterangan: (toNum(d.Lembar) ? 'Ubah jadi ' + d.Lembar + ' lembar' : 'Hapus') + ' · ' + d.Alasan, _pending: true });
+      if (it.type === 'karung_batal') { const k = kerja.find((x) => x.IDKerja === d.IDKerja); if (k) Object.assign(k, { Status: 'BATAL', _pending: true }); }
       if (it.type === 'karung_tutup') { const k = kerja.find((x) => x.IDKerja === d.IDKerja); if (k) Object.assign(k, { Status: 'TUTUP', Ditutup: d.Ditutup, BASTLembar: d.BASTLembar, NoBAST: d.NoBAST, _pending: true }); }
       if (it.type === 'sortir_bast') bast.push({ ...d, _pending: true });
       if (it.type === 'opname') d.items.forEach((x) => opname.push({ ...x, Periode: d.Bulan, Tanggal: d.Tanggal, _pending: true }));
@@ -42,21 +46,21 @@ const Karung = (() => {
         (d.sortir || []).forEach((x) => { if (toNum(x.Lembar)) sortir.push({ ...x, Tanggal: d.Tanggal, _pending: true }); });
       }
     });
-    return { kerja: hitung(kerja, mut), mut, sortir, bast, opname };
+    return { kerja: hitung(kerja, mut).filter((k) => !k.batal), mut, sortir, bast, opname };
   }
 
   function hitung(kerja, mut) {
     return kerja.map((k) => {
       const m = mut.filter((x) => x.IDKerja === k.IDKerja);
       const s = (j) => m.filter((x) => j.includes(x.Jenis)).reduce((a, x) => a + toNum(x.Lembar), 0);
-      const diambil = s(['AMBIL', 'TAMBAH']), pakai = r2(s(['PAKAI'])), rusak = s(['RUSAK']);
+      const diambil = s(['AMBIL', 'TAMBAH', 'KOREKSI']), pakai = r2(s(['PAKAI'])), rusak = s(['RUSAK']);
       const sisa = r2(diambil - pakai - rusak);
-      const tutup = String(k.Status).toUpperCase() === 'TUTUP';
+      const tutup = String(k.Status).toUpperCase() === 'TUTUP', batal = String(k.Status).toUpperCase() === 'BATAL';
       const bast = tutup ? toNum(k.BASTLembar) : null;
       const selisih = tutup ? r2(sisa - bast) : null;
       const produk = [...new Set(m.filter((x) => x.Jenis === 'PAKAI' && x.Keterangan).map((x) => prodKey(x.Keterangan)))];
       return { id: k.IDKerja, nama: k.NamaKarung, produkRencana: String(k.Produk || ''), produk, isi: toNum(k.IsiSak) || 25, dibuka: d10(k.Dibuka), ditutup: d10(k.Ditutup),
-        tutup, diambil, pakai, rusak, sisa, bast, selisih, hilang: tutup ? Math.max(0, selisih) : 0, noBast: k.NoBAST || '', ket: k.Keterangan || '', pending: !!k._pending, mut: m };
+        tutup, batal, diambil, pakai, rusak, sisa, bast, selisih, hilang: tutup ? Math.max(0, selisih) : 0, noBast: k.NoBAST || '', ket: k.Keterangan || '', pending: !!k._pending, mut: m };
     }).sort((a, b) => (a.tutup - b.tutup) || b.dibuka.localeCompare(a.dibuka));
   }
 
@@ -130,7 +134,8 @@ const Karung = (() => {
       if (a.dataset.act === 'buka') return formBuka();
       if (a.dataset.act === 'tambah') return formTambah(k);
       if (a.dataset.act === 'tutup') return formTutup(k);
-      if (a.dataset.act === 'detail') return detail(k);
+      if (a.dataset.act === 'detail') return detail(k, M);
+      if (a.dataset.act === 'batal') return formBatal(k);
       if (a.dataset.act === 'bast') return formBast();
       if (a.dataset.act === 'opname') return formOpname(c);
     };
@@ -145,14 +150,64 @@ const Karung = (() => {
         ${k.tutup ? `<div><div class="muted">BAST</div><b>${n(k.bast)}</b></div><div><div class="muted">Selisih</div><b class="${Math.abs(k.selisih) > 0.5 ? 'bad' : ''}">${n(k.selisih)}</b>${k.hilang > 0 ? ' <span class="badge bad">hilang</span>' : ''}</div>` : ''}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
         <button class="btn sm" data-act="detail" data-id="${esc(k.id)}">Riwayat</button>
-        ${M && !k.tutup && !k.pending ? `<button class="btn sm" data-act="tambah" data-id="${esc(k.id)}">${icon('plus')} Tambah karung</button><button class="btn sm primary" data-act="tutup" data-id="${esc(k.id)}">Tutup (BAST)</button>` : ''}</div></div>`;
+        ${M && !k.tutup && !k.pending ? `<button class="btn sm" data-act="tambah" data-id="${esc(k.id)}">${icon('plus')} Tambah karung</button><button class="btn sm primary" data-act="tutup" data-id="${esc(k.id)}">Tutup (BAST)</button>` : ''}
+        ${M && !k.tutup && !k.pending && !k.pakai && !k.rusak ? `<button class="btn sm ghost" data-act="batal" data-id="${esc(k.id)}">Batalkan pekerjaan</button>` : ''}</div>
+      ${M && !k.tutup && !k.pending ? '<p class="small muted" style="margin:8px 0 0">Salah isi jumlah diambil/tambahan? Buka Riwayat → Ubah atau Hapus.</p>' : ''}</div>`;
   }
 
-  function detail(k) {
+  function detail(k, M) {
     const L = { AMBIL: 'Diambil', TAMBAH: 'Tambahan', PAKAI: 'Terpakai', RUSAK: 'Rusak' };
-    openSheet(`<h3>${esc(k.nama)}</h3><p class="small muted">${esc(k.id)}${k.noBast ? ' · BAST ' + esc(k.noBast) : ''}</p>
-      <div style="max-height:55vh;overflow:auto">${[...k.mut].sort((a, b) => d10(a.Tanggal).localeCompare(d10(b.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))} · ${L[x.Jenis] || x.Jenis}</div>
-        <div class="s">${esc([x.Keterangan, x.Input].filter(Boolean).join(' · '))}${x._pending ? ' · antrean' : ''}</div></div><div class="r"><b>${x.Jenis === 'AMBIL' || x.Jenis === 'TAMBAH' ? '+' : '−'}${fmt.num(r2(toNum(x.Lembar)))}</b></div></div>`).join('')}</div>`);
+    const bisaUbah = M && !k.tutup && !k.pending;
+    const kor = (x) => k.mut.filter((m) => m.Jenis === 'KOREKSI' && x.IDMutasi && m.IDBlok === x.IDMutasi);
+    const efektif = (x) => toNum(x.Lembar) + kor(x).reduce((a, m) => a + toNum(m.Lembar), 0);
+    const rows = k.mut.filter((x) => x.Jenis !== 'KOREKSI').sort((a, b) => d10(a.Tanggal).localeCompare(d10(b.Tanggal)));
+    const baris = (x, i) => {
+      const masuk = x.Jenis === 'AMBIL' || x.Jenis === 'TAMBAH', ks = masuk ? kor(x) : [], ef = masuk ? efektif(x) : toNum(x.Lembar);
+      const ubahOk = bisaUbah && masuk && x.IDMutasi && !x._pending && !ks.some((m) => m._pending);
+      return `<div class="item" style="${masuk && ef === 0 && ks.length ? 'opacity:.55' : ''}"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))} · ${L[x.Jenis] || x.Jenis}${masuk && ef === 0 && ks.length ? ' <span class="badge bad">dihapus</span>' : ''}</div>
+        <div class="s">${esc([x.Keterangan, x.Input].filter(Boolean).join(' · '))}${x._pending ? ' · antrean' : ''}</div>
+        ${ks.map((m) => `<div class="s" style="color:var(--warn)">↳ ${esc(m.Keterangan || 'Koreksi')}${m.Oleh ? ' · ' + esc(m.Oleh) : ''}${m._pending ? ' · antrean' : ''}</div>`).join('')}
+        ${ubahOk ? `<div style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" data-kor="${i}">Ubah</button>${ef > 0 ? `<button class="btn sm ghost" data-hapus="${i}">Hapus</button>` : ''}</div>` : ''}</div>
+        <div class="r"><b>${masuk ? '+' : '−'}${fmt.num(r2(ef))}</b>${ks.length ? `<div class="small muted"><s>${fmt.num(r2(toNum(x.Lembar)))}</s></div>` : ''}</div></div>`;
+    };
+    openSheet(`<h3>${esc(k.nama)}</h3><p class="small muted">${esc(k.id)}${k.noBast ? ' · BAST ' + esc(k.noBast) : ''} · diambil total ${fmt.num(r2(k.diambil))} lembar</p>
+      <div style="max-height:55vh;overflow:auto">${rows.map(baris).join('')}</div>
+      ${bisaUbah ? '<p class="small muted">Ubah/Hapus tidak menghapus catatan lama: koreksi dicatat sebagai baris baru beserta alasan dan nama Master.</p>' : ''}`, (sh) => {
+      sh.onclick = (e) => {
+        const b = e.target.closest('[data-kor],[data-hapus]'); if (!b) return;
+        const x = rows[+(b.dataset.kor || b.dataset.hapus)];
+        formKoreksi(k, x, efektif(x), b.dataset.hapus !== undefined);
+      };
+    });
+  }
+
+  function formKoreksi(k, x, sekarang, hapus) {
+    const jenis = x.Jenis === 'AMBIL' ? 'karung diambil' : 'tambahan karung';
+    openSheet(`<h3>${hapus ? 'Hapus' : 'Ubah'} ${jenis}</h3>
+      <p class="small muted">${esc(k.nama)} · ${fmt.date(d10(x.Tanggal))} · sekarang <b>${fmt.num(sekarang)}</b> lembar (${fmt.num(r2(sekarang * k.isi / 1000))} ton)</p>
+      ${hapus ? `<p class="small">Jumlah ini akan menjadi <b>0</b>. Catatan lama tetap tersimpan sebagai riwayat.</p>` : `<p class="small" style="margin:0 0 6px"><b>Jumlah yang benar</b></p>${qtyField()}`}
+      <div class="field"><label>Alasan (wajib)</label><input class="input" id="ka" placeholder="mis. salah ketik, seharusnya 80 ton"></div>
+      <button class="btn ${hapus ? 'danger' : 'primary'} block" id="ksave">${hapus ? 'Hapus' : 'Simpan koreksi'}</button>`, (sh) => {
+      const q = hapus ? null : qtyWire(sh, () => k.isi);
+      $('#ksave', sh).onclick = () => {
+        const L = hapus ? 0 : q.lembar(), alasan = $('#ka', sh).value.trim();
+        if (!hapus && ($('#kq', sh).value === '' || L < 0)) return toast('Isi jumlah yang benar', 'bad');
+        if (L === sekarang) return toast('Jumlahnya sama dengan sekarang', 'bad');
+        if (!alasan) return toast('Isi alasan koreksi', 'bad');
+        kirim('karung_koreksi', { IDKerja: k.id, IDMutasi: x.IDMutasi, Lembar: L, Delta: L - sekarang, Input: hapus ? '' : q.input(), Alasan: alasan },
+          `${hapus ? 'Hapus' : 'Koreksi'} ${jenis} ${k.nama} · ${sekarang} → ${L} lembar`);
+      };
+    });
+  }
+
+  function formBatal(k) {
+    openSheet(`<h3>Batalkan pekerjaan · ${esc(k.nama)}</h3>
+      <p class="small muted">${esc(k.id)} · diambil ${fmt.num(r2(k.diambil))} lembar. Pekerjaan belum dipakai di laporan, jadi bisa dibatalkan. Pekerjaan hilang dari daftar dan tidak masuk KPI; catatannya tetap ada di spreadsheet (Status BATAL).</p>
+      <div class="field"><label>Alasan (wajib)</label><input class="input" id="ka" placeholder="mis. salah jenis karung"></div>
+      <button class="btn danger block" id="ksave">Batalkan pekerjaan</button>`, (sh) => {
+      $('#ksave', sh).onclick = () => { const alasan = $('#ka', sh).value.trim(); if (!alasan) return toast('Isi alasan pembatalan', 'bad');
+        kirim('karung_batal', { IDKerja: k.id, Alasan: alasan }, `Batalkan pekerjaan karung ${k.nama}`); };
+    });
   }
 
   // ---- input lembar atau ton

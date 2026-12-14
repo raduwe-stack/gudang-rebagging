@@ -40,6 +40,9 @@ const Dash = (() => {
     const hd = Data.hadir(t);
     const rows = Data.filterRows(all, f);
     const S = Data.sum(rows);
+    // 3.5.0: hasil dari laporan yang belum Final (Terkirim/Dikembalikan) ditandai
+    const finalLap = new Set((t.laporan || []).filter((l) => String(l.Rekap).toLowerCase() === 'direkap').map((l) => l.IDLaporan));
+    const belumFinal = rows.filter((r) => r.src === 'laporan' && !finalLap.has(r.IDLaporan)).reduce((s, r) => s + r.hasil, 0);
     const T = isMaster ? Data.target(all, rows, hd, f) : null;
     const produkList = [...new Set(all.map((r) => r.Produk))].filter(Boolean).sort();
     const timList = [...new Set(all.map((r) => r.NamaTim))].filter((x) => x && x !== '-').sort();
@@ -81,7 +84,7 @@ const Dash = (() => {
       </div>
       ${!rows.length && !kedIn.length ? `<div class="card">${emptyState('chart', 'Tidak ada data pada filter ini', 'Coba ubah periode atau pilih "Semua produk".')}</div>` : `
       <div class="stats">
-        <div class="stat"><div class="lbl">Hasil rebagging</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">${fmt.kg(S.h)}</div></div>
+        <div class="stat"><div class="lbl">Hasil rebagging</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">${fmt.kg(S.h)}${belumFinal ? ` · <span class="badge warn">${fmt.kg(belumFinal)} belum Final</span>` : ''}</div></div>
         <div class="stat"><div class="lbl">Total bahan</div><div class="val">${fmt.ton(S.b)}</div><div class="sub">${S.n} catatan</div></div>
         <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · batas 0,1%</div></div>
         ${isMaster ? `<div class="stat ${pctAch === null ? '' : pctAch >= 1 ? 'good' : 'warn'}"><div class="lbl">Pencapaian target</div><div class="val">${pctAch === null ? '–' : fmt.pct(pctAch, 1)}</div><div class="sub">${T.target ? fmt.ton(T.hasil) + ' dari target ' + fmt.ton(T.target) : 'belum ada data kehadiran'}</div></div>` : ''}

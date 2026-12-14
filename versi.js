@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.5.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
+    'Alur laporan baru: Draft (di HP, belum dikirim) → Terkirim (menunggu keputusan Master) → Final (diputuskan Master).',
+    'Sebelum kirim ada layar Review: ringkasan per tim, produk, batch/JB, losses, dan peringatan jika batch belum dipilih.',
+    'Master: tombol Final atau Kembalikan (dengan catatan) di rincian laporan. Penulis memperbaiki laporan yang dikembalikan lalu kirim ulang.',
+    'Laporan Final hanya bisa diedit Master dengan keterangan. KPI memakai laporan Final; dashboard menandai hasil yang belum Final.',
+    'Kolom baru CatatanMaster di sheet Laporan (ditambahkan otomatis).'] },
   { v: '3.4.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Laporan: kolom "Jadi produk" untuk hasil yang namanya beda dari bahan (mis. INABOR10 direbagging jadi INABOR10 BGA). Batch tetap dipilih dari produk bahan, dashboard memakai nama hasil.',
     'Saat simpan laporan, aplikasi mengingatkan jika batch produksi belum dipilih padahal stoknya ada (tanpa batch, stok tidak berkurang).'] },

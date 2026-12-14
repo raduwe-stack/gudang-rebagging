@@ -74,14 +74,13 @@ const Forms = (() => {
       el.innerHTML = `
       <div class="view form-wrap">
         <div class="view-head"><h1>${st._editId ? 'Edit Laporan' : 'Laporan Harian'}</h1><p>${st._editId ? `Mengganti ${esc(st._editId)} · foreman ${esc(st._foreman || '-')} · versi lama tetap tersimpan` : 'Rebagging per tim · tersimpan otomatis sebagai draf'}</p></div>
-        ${st._editId ? `<div class="card" style="border:1px solid var(--warn)"><div class="field" style="margin:0"><label>Alasan edit (wajib)</label><input class="input" data-path="_alasan" value="${esc(st._alasan || '')}" placeholder="mis. hasil tim B salah ketik"></div></div>` : ''}
+        ${st._catatan ? `<div class="card" style="border:1px solid var(--bad)"><b>Catatan Master:</b> ${esc(st._catatan)}</div>` : ''}
+        ${st._editId ? `<div class="card" style="border:1px solid var(--warn)"><div class="field" style="margin:0"><label>${st._final ? 'Keterangan edit (wajib, laporan Final)' : 'Keterangan perbaikan (opsional)'}</label><input class="input" data-path="_alasan" value="${esc(st._alasan || '')}" placeholder="mis. hasil tim B salah ketik"></div></div>` : ''}
         ${datalist('dl-produk', prodList().map((p) => p.Produk))}
         <div class="card">
           <div class="row2">
             <div class="field"><label>Tanggal</label><input class="input" type="date" data-path="Tanggal" value="${esc(st.Tanggal)}" max="${todayISO()}"></div>
-            <div class="field"><label>Status</label>
-              <div class="seg">${['Final', 'Draft'].map((s) => `<button type="button" data-status="${s}" class="${st.Status === s ? 'on' : ''}">${s}</button>`).join('')}</div>
-            </div>
+            <div class="field"><label>Status</label><div class="small muted" style="padding-top:10px">${st._editId ? (st._final ? 'Final · edit Master' : 'Perbaikan → kirim ulang') : 'Draft · tersimpan di HP sampai dikirim'}</div></div>
           </div>
         </div>
         <div class="tim-tabs">${st.tim.map((t, ti) => { const c = timTot(t);
@@ -96,7 +95,7 @@ const Forms = (() => {
         <div class="card" id="lapTotals">${totalsHtml(T)}</div>
         <div class="form-actions">
           <button class="btn" data-act="reset">${icon('trash')}</button>
-          <button class="btn primary block" data-act="save">${icon('check')} ${st._editId ? 'Simpan perubahan' : 'Simpan laporan'}</button>
+          <button class="btn primary block" data-act="save">${icon('check')} ${st._final ? 'Review & simpan' : 'Review & kirim'}</button>
         </div>
       </div>`;
     }
@@ -333,6 +332,42 @@ const Forms = (() => {
       });
     }
 
+    /** 3.5.0: layar review sebelum kirim. Hasil: true = kirim, false = kembali mengedit. */
+    async function review() {
+      const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
+      const warn = [];
+      const timRows = st.tim.map((t) => {
+        const c = timTot(t);
+        const orang = [...new Set(t.bagian.flatMap((g) => g.orang.map((o) => o.Nama)))];
+        const prod = t.bagian.flatMap((g) => g.blok.map((k) => {
+          const P = prodKey(k.Produk), H = k.ProdukHasil && prodKey(k.ProdukHasil) !== P ? ' → ' + prodKey(k.ProdukHasil) : '';
+          const nb = (isBahanBaku(k) ? k.tierDiambil : k.batchDiambil) || [];
+          if (isProdukJadi(k) && !nb.length) {
+            const ada = bt.filter((b) => b.produk === P && b.status === 'Siap rebagging').reduce((s, b) => s + b.sisa, 0);
+            if (ada > 0) warn.push(`Tim ${t.NamaTim} · ${P}: batch produksi belum dipilih (stok ${fmt.kg(ada)}). Stok tidak akan berkurang.`);
+          }
+          if (isBahanBaku(k) && !nb.length) warn.push(`Tim ${t.NamaTim} · ${P}: JB bahan belum dipilih.`);
+          return `<tr><td>${esc(P + H)}</td><td class="n">${fmt.num(toNum(k.QttBahan))}</td><td class="n">${fmt.num(toNum(k.QttHasil))}</td><td class="n">${nb.length ? nb.length + (isBahanBaku(k) ? ' JB' : ' batch') : '<span class="badge bad">0</span>'}</td></tr>`;
+        })).join('');
+        return `<div class="sub-card"><div class="hd"><span>Tim ${esc(t.NamaTim)}${t.Skema ? ' · ' + esc(t.Skema) : ''}</span><span class="small muted">${orang.length} orang</span></div>
+          <div class="small muted" style="margin-bottom:6px">${esc(orang.join(', '))}</div>
+          <div class="table-wrap"><table class="tbl small"><thead><tr><th>Produk</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Sumber</th></tr></thead><tbody>${prod}</tbody></table></div>
+          <div class="small" style="margin-top:6px">Losses <b>${fmt.kg(c.loss)}</b> · ${fmt.pct(c.pct, 3)}</div></div>`;
+      }).join('');
+      const T = totals(st);
+      return new Promise((resolve) => {
+        openSheet(`<h3>Review laporan ${fmt.date(st.Tanggal)}</h3>
+          <p class="small muted">Periksa sekali lagi. Setelah dikirim, laporan menunggu keputusan Master; jika ada yang salah Master akan mengembalikannya ke Anda.</p>
+          ${warn.length ? `<div class="card" style="border:1px solid var(--bad);padding:10px 12px">${warn.map((w) => `<div class="small">⚠️ ${esc(w)}</div>`).join('')}</div>` : ''}
+          <div style="max-height:50vh;overflow:auto">${timRows}</div>
+          <div class="small" style="margin:8px 0">Total bahan <b>${fmt.kg(T.b)}</b> · hasil <b>${fmt.kg(T.h)}</b> · losses <b>${fmt.pct(T.pct, 3)}</b> · ${T.orang} orang</div>
+          <div class="row2"><button class="btn" data-a="no">Kembali edit</button><button class="btn primary" data-a="ok">${st._final ? 'Simpan' : 'Kirim laporan'}</button></div>`, (sh) => {
+          sh.querySelector('[data-a=no]').onclick = () => { closeSheet(); resolve(false); };
+          sh.querySelector('[data-a=ok]').onclick = () => { closeSheet(); resolve(true); };
+        });
+      });
+    }
+
     function validate() {
       if (!st.Tanggal) return 'Tanggal wajib diisi.';
       for (const t of st.tim) {
@@ -397,19 +432,10 @@ const Forms = (() => {
           if (!(await confirmSheet('Kosongkan form?', 'Draf laporan ini akan dihapus dari HP.', 'Kosongkan', true))) return;
           st = newLaporan(); await DB.kv(DK, null); break;
         case 'save': {
-          if (st._editId && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi alasan edit di bagian atas', 'bad'); }
+          if (st._final && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi keterangan edit di bagian atas', 'bad'); }
           const err = validate();
-          if (!err) {   // 3.4.0: ingatkan jika batch produksi belum dipilih padahal ada stok → stok tidak akan berkurang
-            const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
-            const kosong = [];
-            st.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => {
-              if (!isProdukJadi(k) || (k.batchDiambil || []).length || !k.Produk.trim()) return;
-              const ada = bt.filter((b) => b.produk === prodKey(k.Produk) && b.status === 'Siap rebagging').reduce((s, b) => s + b.sisa, 0);
-              if (ada > 0) kosong.push(`Tim ${t.NamaTim} · ${prodKey(k.Produk)} (stok ${fmt.kg(ada)})`);
-            })));
-            if (kosong.length && !(await confirmSheet('Batch produksi belum dipilih', `${kosong.join('; ')}. Tanpa memilih batch, stok produksi tidak berkurang. Tekan "pilih" di bagian Batch produksi yang diambil. Tetap simpan tanpa batch?`, 'Tetap simpan'))) return;
-          }
           if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); } return toast(err, 'bad'); }
+          if (!(await review())) return;   // 3.5.0: penulis memeriksa ringkasan dulu, baru kirim
           const T = totals(st);
           const out = JSON.parse(JSON.stringify(st));
           out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; if (!k.IDKerja) delete k.IDKerja; })));
@@ -417,13 +443,13 @@ const Forms = (() => {
           out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));
           delete out.rusak; delete out.sortirIn; delete out._aktif;
           if (st._editId) {
-            out.IDLaporan = st._editId; out.Alasan = String(st._alasan).trim();
-            delete out._editId; delete out._alasan; delete out._foreman;
+            out.IDLaporan = st._editId; out.Alasan = String(st._alasan || '').trim();
+            delete out._editId; delete out._alasan; delete out._foreman; delete out._final; delete out._catatan;
             await Sync.enqueue('laporan_edit', out, `Edit laporan ${fmt.date(st.Tanggal)} · ${st._foreman || ''} · hasil ${fmt.kg(T.h)}`);
           } else await Sync.enqueue('laporan_harian', out,
             `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`);
           await DB.kv(DK, null);
-          toast(navigator.onLine ? 'Laporan disimpan dan sedang dikirim' : 'Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');
+          toast(navigator.onLine ? 'Laporan dikirim · menunggu keputusan Master' : 'Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');
           location.hash = '#/riwayat';
           return;
         }

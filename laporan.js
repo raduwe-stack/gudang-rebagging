@@ -130,8 +130,10 @@ const Lap = (() => {
     const timHtml = timArr.map((h, i) => `<div class="lap-page" data-pg="${i}" ${i ? 'hidden' : ''}>${h}</div>`).join('');
     const tabs = tims.length > 1 ? `<div class="tim-tabs">${tims.map((tm, i) => `<button type="button" class="${i ? '' : 'on'}" data-pgb="${i}"><b>Tim ${esc(tm.NamaTim || i + 1)}</b></button>`).join('')}</div>` : '';
     const me = (typeof App !== 'undefined' && App.ctx.user) || {};
-    const bisaSetuju = me.peran === 'MASTER' && l.Status !== 'Draft' && String(l.Rekap).toLowerCase() !== 'direkap';
-    const bisaEdit = me.peran === 'MASTER' && !String(l.SumberLama || '').trim();   // laporan hasil pindahan data lama tidak diedit di sini
+    const final = String(l.Rekap).toLowerCase() === 'direkap', balik = l.Status === 'Dikembalikan';
+    const lama = !!String(l.SumberLama || '').trim();   // laporan hasil pindahan data lama tidak diedit di sini
+    const bisaSetuju = me.peran === 'MASTER' && l.Status !== 'Draft' && !final && !balik;
+    const bisaEdit = !lama && (me.peran === 'MASTER' || (!final && me.nama && me.nama === l.Foreman));
 
     openSheet(`<h3>Laporan ${fmt.date(tgl)}</h3>
       <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
@@ -140,8 +142,9 @@ const Lap = (() => {
       <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H)}</b> · ${fmt.pct(B ? (B - H) / B : 0, 3)}</span></div>
       ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
       ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
-      ${bisaSetuju ? `<button class="btn primary block" style="margin-top:14px" data-a="setuju">${icon('check')} Setujui laporan ini</button>` : ''}
-      ${bisaEdit ? `<button class="btn block" style="margin-top:10px" data-a="edit">${icon('note')} Edit laporan</button>` : ''}
+      ${balik && l.CatatanMaster ? `<div class="card" style="border:1px solid var(--bad);margin-top:12px"><b>Dikembalikan Master:</b> ${esc(l.CatatanMaster)}</div>` : ''}
+      ${bisaSetuju ? `<div class="row2" style="margin-top:14px"><button class="btn" data-a="kembali">${icon('refresh')} Kembalikan</button><button class="btn primary" data-a="setuju">${icon('check')} Final</button></div>` : ''}
+      ${bisaEdit ? `<button class="btn block" style="margin-top:10px" data-a="edit">${icon('note')} ${me.peran === 'MASTER' ? (final ? 'Edit laporan Final (dengan keterangan)' : 'Edit laporan') : 'Perbaiki laporan'}</button>` : ''}
       <button class="btn block" style="margin-top:10px" data-a="close">Tutup</button>`, (sh) => {
       sh.querySelector('[data-a=close]').onclick = closeSheet;
       let pg = 0;
@@ -153,9 +156,10 @@ const Lap = (() => {
         const b = e.target.closest('[data-pgb]'); if (b) return show(+b.dataset.pgb);
         const n = e.target.closest('[data-pgn]'); if (n) return show(pg + +n.dataset.pgn);
         if (e.target.closest('[data-a=edit]')) return bukaEdit(l);
+        if (e.target.closest('[data-a=kembali]')) return kembalikan(l);
         if (e.target.closest('[data-a=setuju]')) {
-          await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Setujui laporan ${fmt.date(tgl)}`);
-          closeSheet(); toast('Laporan disetujui', 'ok'); App.refreshView();
+          await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Final laporan ${fmt.date(tgl)}`);
+          closeSheet(); toast('Laporan Final', 'ok'); App.refreshView();
         }
       });
     });
@@ -175,6 +179,7 @@ const Lap = (() => {
     if (!tims.length) return toast('Rincian laporan belum termuat. Muat ulang data lalu coba lagi.', 'bad');
     const st = { Tanggal: d10(l.Tanggal), Status: l.Status === 'Draft' ? 'Draft' : 'Final', Divisi: l.Divisi || '',
       _editId: id, _foreman: l.Foreman || '', _alasan: '', rusak, sortirIn,
+      _final: String(l.Rekap).toLowerCase() === 'direkap', _catatan: l.Status === 'Dikembalikan' ? (l.CatatanMaster || '') : '',
       tim: tims.map((tm) => {
         const had = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
         const bl = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
@@ -198,6 +203,17 @@ const Lap = (() => {
     st.tim.forEach((tm) => tm.bagian.forEach((g) => { if (!g.blok.length) g.blok.push({ Produk: '', QttBahan: '', QttHasil: '', Jenis: 'Produk jadi', KgSak: '', PesananKhusus: '' }); }));
     await DB.kv('draft_edit_laporan', st);
     closeSheet(); location.hash = '#/input/laporan?edit=1';
+  }
+
+  /** 3.5.0: Master mengembalikan laporan ke penulis dengan catatan. */
+  function kembalikan(l) {
+    openSheet(`<h3>Kembalikan ke penulis</h3><p class="small muted">${esc(l.Foreman || '-')} · ${fmt.date(d10(l.Tanggal))} · ${esc(l.IDLaporan)}. Penulis memperbaiki lalu mengirim ulang.</p>
+      <div class="field"><label>Apa yang harus diperbaiki? (wajib)</label><textarea class="input" id="kc" rows="3" placeholder="mis. Tim B batch belum dipilih, hasil INABOR10 BGA salah"></textarea></div>
+      <button class="btn primary block" id="ks">Kembalikan</button>`, (sh) => {
+      $('#ks', sh).onclick = async () => { const c = $('#kc', sh).value.trim(); if (!c) return toast('Tulis catatan perbaikan', 'bad');
+        await Sync.enqueue('laporan_kembalikan', { IDLaporan: l.IDLaporan, Catatan: c }, `Kembalikan laporan ${fmt.date(d10(l.Tanggal))} · ${l.Foreman || ''}`);
+        closeSheet(); toast('Laporan dikembalikan ke penulis', 'ok'); App.refreshView(); };
+    });
   }
 
   return { page, detail };

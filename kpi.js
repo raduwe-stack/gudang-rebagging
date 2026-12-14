@@ -145,7 +145,7 @@ const Kpi = (() => {
     const ro = appCtx.user.peran !== 'MASTER';          // Captain: hanya melihat
     const tab = ro ? 'skor' : (appCtx.query.tab || 'skor');
     const c = await load();
-    const pendingLap = c.t.laporan.filter((l) => l.Status !== 'Draft' && !isApproved(l, c.pendApprove));
+    const pendingLap = c.t.laporan.filter((l) => l.Status !== 'Draft' && l.Status !== 'Dikembalikan' && !isApproved(l, c.pendApprove));
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>KPI &amp; Persetujuan</h1><p>${ro ? 'Hanya lihat (Captain)' : 'Khusus Master'} · KPI Foreman Oper Sak</p></div>
       <div class="seg" style="margin-bottom:14px${ro ? ';display:none' : ''}">
@@ -171,7 +171,7 @@ const Kpi = (() => {
     body.innerHTML = `
       <div class="card"><div class="filter-row" style="grid-template-columns:1fr auto">
         <div class="chips">${years.map((y) => `<button class="chip ${y === st.year ? 'on' : ''}" data-year="${y}">${y}</button>`).join('')}</div>
-        <label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="onlyAp" ${st.onlyApproved ? 'checked' : ''} style="width:20px;height:20px"> Hanya laporan disetujui</label>
+        <label class="small" style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="onlyAp" ${st.onlyApproved ? 'checked' : ''} style="width:20px;height:20px"> Hanya laporan Final</label>
       </div></div>
       ${badBobot ? `<div class="banner" style="margin-top:12px">${icon('alert')} Total bobot KPI ${pctS(S.bobot)} (seharusnya 100%). Atur di tab Target &amp; KPI.</div>` : ''}
       <div class="grid two" style="margin:12px 0">
@@ -184,7 +184,7 @@ const Kpi = (() => {
       <div class="card desk-only print-area" style="margin-top:12px">
         <div class="print-only"><h2 style="margin:0 0 6px;text-align:center">KEY PERFORMANCE INDICATOR ${st.year}</h2>
           <div class="small">PT (Entitas): ANR · Divisi/Departemen: Gudang &amp; Logistik · Jabatan: Foreman Oper Sak · Nama: ____________________</div>
-          <div class="small" style="margin:4px 0 8px">BAGIAN I – ASPEK HASIL KINERJA (INDIVIDUAL SCORECARD) · data ${st.onlyApproved ? 'laporan disetujui' : 'semua laporan'} · dicetak ${fmt.date(todayISO())}</div></div>
+          <div class="small" style="margin:4px 0 8px">BAGIAN I – ASPEK HASIL KINERJA (INDIVIDUAL SCORECARD) · data ${st.onlyApproved ? 'laporan Final' : 'semua laporan (termasuk Terkirim)'} · dicetak ${fmt.date(todayISO())}</div></div>
         <h3 class="screen-only">Scorecard ${st.year} · format file KPI</h3>${kpiTable(S, st.year)}
         <div class="print-only sig" style="margin-top:14px;grid-template-columns:1fr 1fr;gap:40px;font-size:11px"><div>Ponorogo, ______________<br>Menyetujui,<br><br><br><br>(____________________)</div><div><br>Menetapkan,<br><br><br><br>(____________________)</div></div>
       </div>
@@ -284,8 +284,8 @@ const Kpi = (() => {
     body.innerHTML = list.length ? `
       <div class="card"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll" style="width:20px;height:20px"> Pilih semua</label>
-        <span class="small muted" style="flex:1">${list.length} laporan Final menunggu persetujuan</span>
-        <button class="btn primary sm" id="apv" disabled>${icon('check')} <span>Setujui (<b id="nsel">0</b>)</span></button></div></div>
+        <span class="small muted" style="flex:1">${list.length} laporan terkirim menunggu keputusan (Final)</span>
+        <button class="btn primary sm" id="apv" disabled>${icon('check')} <span>Final (<b id="nsel">0</b>)</span></button></div></div>
       <div class="card" style="margin-top:12px"><div class="list">${list.map((l) => { const x = det(l); return `
         <div class="item apv-item"><input type="checkbox" class="apv-ck" data-id="${esc(l.IDLaporan)}" style="width:22px;height:22px;flex:none">
           <div class="body"><div class="t">${fmt.date(l.Tanggal)} · ${esc(l.Foreman)}</div>
@@ -294,7 +294,7 @@ const Kpi = (() => {
               ${x.rr.map((r) => `<tr><td>${esc(r.NamaTim)}</td><td>${esc(r.Produk)}</td><td class="n">${fmt.num(r.bahan)}</td><td class="n">${fmt.num(r.hasil)}</td><td class="n">${fmt.pct(r.bahan ? (r.bahan - r.hasil) / r.bahan : 0, 3)}</td></tr>`).join('')}</tbody></table></div></details></div>
           <div class="r"><span class="badge ${x.s.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(x.s.pct, 3)}</span></div></div>`; }).join('')}</div></div>
       <p class="small muted">Menyetujui mengisi kolom Rekap = "Direkap", DirekapOleh, DirekapWaktu di sheet Laporan (sama seperti aplikasi lama). Laporan Draft tidak muncul di sini.</p>`
-      : `<div class="card">${emptyState('check', 'Semua laporan sudah disetujui', 'Laporan Final baru dari Admin akan muncul di sini.')}</div>`;
+      : `<div class="card">${emptyState('check', 'Tidak ada laporan menunggu', 'Laporan yang dikirim penulis akan muncul di sini. Untuk mengembalikan laporan, buka rinciannya di halaman Laporan.')}</div>`;
     if (!list.length) return;
     const upd = () => { $('#nsel', body).textContent = sel.size; $('#apv', body).disabled = !sel.size; };
     body.onchange = (e) => {
@@ -303,9 +303,9 @@ const Kpi = (() => {
     };
     body.onclick = async (e) => {
       if (!e.target.closest('#apv')) return;
-      if (!(await confirmSheet(`Setujui ${sel.size} laporan?`, 'Laporan yang disetujui akan masuk perhitungan KPI.', 'Setujui'))) return;
-      await Sync.enqueue('setujui_laporan', { ids: [...sel] }, `Setujui ${sel.size} laporan`);
-      toast(`${sel.size} laporan disetujui`, 'ok'); App.refreshView();
+      if (!(await confirmSheet(`Jadikan ${sel.size} laporan Final?`, 'Laporan Final masuk perhitungan KPI dan hanya bisa diedit Master dengan keterangan.', 'Final'))) return;
+      await Sync.enqueue('setujui_laporan', { ids: [...sel] }, `Final ${sel.size} laporan`);
+      toast(`${sel.size} laporan Final`, 'ok'); App.refreshView();
     };
   }
 

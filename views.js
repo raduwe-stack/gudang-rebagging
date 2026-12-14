@@ -62,10 +62,12 @@ const Views = (() => {
     };
   }
 
+  /** 3.5.0: Terkirim (menunggu keputusan Master) · Dikembalikan (diperbaiki penulis) · Final (disetujui Master) */
   function statusBadge(l) {
-    if (String(l.Rekap).toLowerCase() === 'direkap') return '<span class="badge ok">Disetujui</span>';
+    if (String(l.Rekap).toLowerCase() === 'direkap') return '<span class="badge ok">Final</span>';
     if (l.Status === 'Draft') return '<span class="badge">Draft</span>';
-    return '<span class="badge warn">Menunggu</span>';
+    if (l.Status === 'Dikembalikan') return '<span class="badge bad">Dikembalikan</span>';
+    return '<span class="badge warn">Terkirim</span>';
   }
 
   // ================================================================ RIWAYAT

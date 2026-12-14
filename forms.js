@@ -41,8 +41,11 @@ const Forms = (() => {
   }
   const calcHtml = (c) => `<span>Losses <b>${fmt.kg(c.loss)}</b></span><span class="${c.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(c.pct, 3)}</span>${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}`;
 
-  async function laporan(el, boot, prefill) {
-    let st = prefill || (await DB.kv('draft_laporan')) || newLaporan();
+  async function laporan(el, boot, prefill, modeEdit) {
+    // 3.3.0: mode edit (Master) memakai draf terpisah agar draf laporan baru tidak tertimpa
+    const DK = modeEdit ? 'draft_edit_laporan' : 'draft_laporan';
+    let st = prefill || (await DB.kv(DK)) || (modeEdit ? null : newLaporan());
+    if (!st) { location.hash = '#/laporan'; return; }
     // daftar produk dibaca saat dipakai, supaya ikut terbarui jika data selesai dimuat setelah form dibuka
     const prodList = () => ((typeof App !== 'undefined' && App.ctx.boot) || boot).produk || [];
     const timOpts = Array.from(new Set(['A', 'B', 'C', 'D', 'E', 'F'].concat(boot.tim || [])));
@@ -70,7 +73,8 @@ const Forms = (() => {
       const T = totals(st);
       el.innerHTML = `
       <div class="view form-wrap">
-        <div class="view-head"><h1>Laporan Harian</h1><p>Rebagging per tim · tersimpan otomatis sebagai draf</p></div>
+        <div class="view-head"><h1>${st._editId ? 'Edit Laporan' : 'Laporan Harian'}</h1><p>${st._editId ? `Mengganti ${esc(st._editId)} · foreman ${esc(st._foreman || '-')} · versi lama tetap tersimpan` : 'Rebagging per tim · tersimpan otomatis sebagai draf'}</p></div>
+        ${st._editId ? `<div class="card" style="border:1px solid var(--warn)"><div class="field" style="margin:0"><label>Alasan edit (wajib)</label><input class="input" data-path="_alasan" value="${esc(st._alasan || '')}" placeholder="mis. hasil tim B salah ketik"></div></div>` : ''}
         ${datalist('dl-produk', prodList().map((p) => p.Produk))}
         <div class="card">
           <div class="row2">
@@ -92,7 +96,7 @@ const Forms = (() => {
         <div class="card" id="lapTotals">${totalsHtml(T)}</div>
         <div class="form-actions">
           <button class="btn" data-act="reset">${icon('trash')}</button>
-          <button class="btn primary block" data-act="save">${icon('check')} Simpan laporan</button>
+          <button class="btn primary block" data-act="save">${icon('check')} ${st._editId ? 'Simpan perubahan' : 'Simpan laporan'}</button>
         </div>
       </div>`;
     }
@@ -203,6 +207,12 @@ const Forms = (() => {
     /** Jumlah yang sudah terpakai: data di sheet + antrean HP + isian lain di form ini. */
     async function terpakai(skip) {
       const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil']);
+      if (st._editId) {   // mode edit: ambilan versi lama dianggap sudah dilepas
+        const tb = await DB.tables(['tim', 'blok']);
+        const timL = new Set(tb.tim.filter((x) => x.IDLaporan === st._editId).map((x) => x.IDTim));
+        const blokL = new Set(tb.blok.filter((x) => timL.has(x.IDTim)).map((x) => x.IDBlok));
+        t.batchDiambil = t.batchDiambil.filter((x) => !blokL.has(x.IDBlok)); t.tierDiambil = t.tierDiambil.filter((x) => !blokL.has(x.IDBlok));
+      }
       const pend = (await DB.all('outbox')).filter((x) => x.status === 'menunggu');
       const tier = new Set();
       t.tierDiambil.forEach((x) => tier.add(x.IDKedatangan + '|' + x.KodeTier));
@@ -211,7 +221,7 @@ const Forms = (() => {
         (k.batchDiambil || []).forEach((x) => { if (x.IDBatch) lain[x.IDBatch] = (lain[x.IDBatch] || 0) + toNum(x.QttDiambil); });
         (k.tierDiambil || []).forEach((x) => tier.add(x.IDKedatangan + '|' + x.KodeTier));
       };
-      pend.filter((x) => x.type === 'laporan_harian').forEach((x) => (x.data.tim || []).forEach((tm) => tm.bagian.forEach((g) => (g.blok || []).forEach((k) => (k.tierDiambil || []).forEach((y) => tier.add(y.IDKedatangan + '|' + y.KodeTier))))));
+      pend.filter((x) => x.type === 'laporan_harian' || x.type === 'laporan_edit').forEach((x) => (x.data.tim || []).forEach((tm) => tm.bagian.forEach((g) => (g.blok || []).forEach((k) => (k.tierDiambil || []).forEach((y) => tier.add(y.IDKedatangan + '|' + y.KodeTier))))));
       st.tim.forEach((tm) => tm.bagian.forEach((g) => g.blok.forEach((k) => { if (k !== skip) addBlok(k); })));
       const batches = Data.batches(t, pend).map((b) => ({ ...b, sisa: Math.max(0, b.sisa - (lain[b.id] || 0)) }));
       return { t, tier, batches };
@@ -254,7 +264,7 @@ const Forms = (() => {
             k.tierDiambil = $$('input:checked', sh).map((i, n) => { const x = avail.find((a) => a['ID Kedatangan'] + '|' + a['Kode tier'] === i.value); const kd = ked[x['ID Kedatangan']];
               return { IDKedatangan: kd.ID, KodeTier: x['Kode tier'], Urutan: n + 1, Bahan: kd.Bahan, Plat: kd.Plat, TglDatang: String(kd['Tanggal datang']).slice(0, 10), Berat: toNum(x['Berat (kg)']) }; });
             if (k.tierDiambil.length) k.QttBahan = k.tierDiambil.reduce((s, x) => s + x.Berat, 0);
-            closeSheet(); saveDraft('draft_laporan', st); render();
+            closeSheet(); saveDraft(DK, st); render();
           };
         });
       } else {
@@ -285,7 +295,7 @@ const Forms = (() => {
             if (bad) return toast(`Jumlah batch ${fmt.date(bad.x.tanggal)} ${bad.x.sl} melebihi sisa ${fmt.num(bad.x.sisa)} kg`, 'bad');
             k.batchDiambil = p.map((y) => ({ IDBatch: y.x.id, Tanggal: y.x.tanggal, Line: y.x.sl, Produk: P, QttDiambil: y.q, SisaA: y.x.sisa, Kategori: y.s }));
             if (k.batchDiambil.length) k.QttBahan = k.batchDiambil.reduce((s, x) => s + x.QttDiambil, 0);
-            closeSheet(); saveDraft('draft_laporan', st); render();
+            closeSheet(); saveDraft(DK, st); render();
           };
         });
       }
@@ -317,7 +327,7 @@ const Forms = (() => {
           chosen.add(n); g.orang.push({ Nama: n, Tipe: 'Harian', Skema: '' }); $('#pmanual', sh).value = ''; sync();
           toast(n + ' ditambahkan');
         };
-        $('#pdone', sh).onclick = () => { closeSheet(); saveDraft('draft_laporan', st); render(); };
+        $('#pdone', sh).onclick = () => { closeSheet(); saveDraft(DK, st); render(); };
       });
     }
 
@@ -341,7 +351,7 @@ const Forms = (() => {
     el.oninput = el.onchange = (e) => {
       const path = e.target.dataset.path; if (!path) return;
       setPath(st, path, e.target.value);
-      if (e.target.dataset.kerja) { getPath(st, path.replace(/\.IDKerja$/, ''))._kerjaManual = true; saveDraft('draft_laporan', st); return; }
+      if (e.target.dataset.kerja) { getPath(st, path.replace(/\.IDKerja$/, ''))._kerjaManual = true; saveDraft(DK, st); return; }
       if (/\.Produk$/.test(path)) {
         const pr = prodList().find((x) => prodKey(x.Produk) === prodKey(e.target.value));
         const base = path.replace(/\.Produk$/, '');
@@ -352,22 +362,22 @@ const Forms = (() => {
         const k = getPath(st, mm[1]);
         if (!k._kerjaManual) k.IDKerja = '';   // pilih ulang pekerjaan karung otomatis
         if ((k.batchDiambil || []).length || (k.tierDiambil || []).length) { k.batchDiambil = []; k.tierDiambil = []; toast('Pilihan batch/JB dikosongkan karena produk atau jenis berubah'); }
-        saveDraft('draft_laporan', st); return render();
+        saveDraft(DK, st); return render();
       }
       const m = path.match(/^(.*\.blok\.\d+)\./);
       if (m) { const c = el.querySelector(`[data-calc="${m[1]}"]`); if (c) c.innerHTML = calcHtml(blokCalc(getPath(st, m[1]))); }
       $('#lapTotals', el).innerHTML = totalsHtml(totals(st));
-      saveDraft('draft_laporan', st);
+      saveDraft(DK, st);
     };
     el.onclick = async (e) => {
       const s = e.target.closest('[data-status]');
-      if (s) { st.Status = s.dataset.status; saveDraft('draft_laporan', st); return render(); }
+      if (s) { st.Status = s.dataset.status; saveDraft(DK, st); return render(); }
       const tt = e.target.closest('[data-ttab]');
       if (tt) { if (tt.disabled) return; aktif = +tt.dataset.ttab; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
       const sk = e.target.closest('[data-skema]');
-      if (sk) { const t0 = st.tim[+sk.dataset.t]; t0.Skema = t0.Skema === sk.dataset.skema ? '' : sk.dataset.skema; saveDraft('draft_laporan', st); return render(); }
+      if (sk) { const t0 = st.tim[+sk.dataset.t]; t0.Skema = t0.Skema === sk.dataset.skema ? '' : sk.dataset.skema; saveDraft(DK, st); return render(); }
       const tc = e.target.closest('[data-tim]');
-      if (tc) { st.tim[+tc.dataset.tim].NamaTim = tc.dataset.val; saveDraft('draft_laporan', st); return render(); }
+      if (tc) { st.tim[+tc.dataset.tim].NamaTim = tc.dataset.val; saveDraft(DK, st); return render(); }
       const a = e.target.closest('[data-act]'); if (!a) return;
       e.preventDefault();
       const d = a.dataset, t = st.tim[+d.t];
@@ -383,8 +393,9 @@ const Forms = (() => {
         case 'pickSumber': return pickSumber(+d.t, +d.g, +d.k);
         case 'reset':
           if (!(await confirmSheet('Kosongkan form?', 'Draf laporan ini akan dihapus dari HP.', 'Kosongkan', true))) return;
-          st = newLaporan(); await DB.kv('draft_laporan', null); break;
+          st = newLaporan(); await DB.kv(DK, null); break;
         case 'save': {
+          if (st._editId && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi alasan edit di bagian atas', 'bad'); }
           const err = validate();
           if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); } return toast(err, 'bad'); }
           const T = totals(st);
@@ -393,15 +404,19 @@ const Forms = (() => {
           out.karungRusak = Object.entries(st.rusak || {}).filter(([id, v]) => toNum(v) > 0 && kerjaBuka.some((x) => x.id === id)).map(([IDKerja, v]) => ({ IDKerja, Lembar: Math.round(toNum(v)) }));
           out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));
           delete out.rusak; delete out.sortirIn; delete out._aktif;
-          await Sync.enqueue('laporan_harian', out,
+          if (st._editId) {
+            out.IDLaporan = st._editId; out.Alasan = String(st._alasan).trim();
+            delete out._editId; delete out._alasan; delete out._foreman;
+            await Sync.enqueue('laporan_edit', out, `Edit laporan ${fmt.date(st.Tanggal)} · ${st._foreman || ''} · hasil ${fmt.kg(T.h)}`);
+          } else await Sync.enqueue('laporan_harian', out,
             `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`);
-          await DB.kv('draft_laporan', null);
+          await DB.kv(DK, null);
           toast(navigator.onLine ? 'Laporan disimpan dan sedang dikirim' : 'Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');
           location.hash = '#/riwayat';
           return;
         }
       }
-      saveDraft('draft_laporan', st); render();
+      saveDraft(DK, st); render();
     };
     render();
   }

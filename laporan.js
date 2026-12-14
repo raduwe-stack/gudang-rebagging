@@ -131,6 +131,7 @@ const Lap = (() => {
     const tabs = tims.length > 1 ? `<div class="tim-tabs">${tims.map((tm, i) => `<button type="button" class="${i ? '' : 'on'}" data-pgb="${i}"><b>Tim ${esc(tm.NamaTim || i + 1)}</b></button>`).join('')}</div>` : '';
     const me = (typeof App !== 'undefined' && App.ctx.user) || {};
     const bisaSetuju = me.peran === 'MASTER' && l.Status !== 'Draft' && String(l.Rekap).toLowerCase() !== 'direkap';
+    const bisaEdit = me.peran === 'MASTER' && !String(l.SumberLama || '').trim();   // laporan hasil pindahan data lama tidak diedit di sini
 
     openSheet(`<h3>Laporan ${fmt.date(tgl)}</h3>
       <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
@@ -140,6 +141,7 @@ const Lap = (() => {
       ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
       ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
       ${bisaSetuju ? `<button class="btn primary block" style="margin-top:14px" data-a="setuju">${icon('check')} Setujui laporan ini</button>` : ''}
+      ${bisaEdit ? `<button class="btn block" style="margin-top:10px" data-a="edit">${icon('note')} Edit laporan</button>` : ''}
       <button class="btn block" style="margin-top:10px" data-a="close">Tutup</button>`, (sh) => {
       sh.querySelector('[data-a=close]').onclick = closeSheet;
       let pg = 0;
@@ -150,12 +152,52 @@ const Lap = (() => {
       sh.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-pgb]'); if (b) return show(+b.dataset.pgb);
         const n = e.target.closest('[data-pgn]'); if (n) return show(pg + +n.dataset.pgn);
+        if (e.target.closest('[data-a=edit]')) return bukaEdit(l);
         if (e.target.closest('[data-a=setuju]')) {
           await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Setujui laporan ${fmt.date(tgl)}`);
           closeSheet(); toast('Laporan disetujui', 'ok'); App.refreshView();
         }
       });
     });
+  }
+
+  // ================================================================ EDIT (3.3.0, khusus Master)
+  /** Susun ulang isi laporan terkirim ke bentuk form, lalu buka form dalam mode edit. */
+  async function bukaEdit(l) {
+    const t = await DB.tables(['tim', 'kehadiran', 'blok', 'batchDiambil', 'tierDiambil', 'karungMutasi', 'sortir']);
+    const id = l.IDLaporan;
+    const jam = (v) => { const m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+    const str = (v) => (v === null || v === undefined ? '' : String(v));
+    const pakai = {}; t.karungMutasi.forEach((m) => { if (m.IDLaporan === id && m.Jenis === 'PAKAI' && m.IDBlok) pakai[m.IDBlok] = m.IDKerja; });
+    const rusak = {}; t.karungMutasi.forEach((m) => { if (m.IDLaporan === id && m.Jenis === 'RUSAK') rusak[m.IDKerja] = (toNum(rusak[m.IDKerja]) + toNum(m.Lembar)) || ''; });
+    const sortirIn = {}; t.sortir.forEach((x) => { if (x.IDLaporan === id) sortirIn[x.Jenis] = toNum(sortirIn[x.Jenis]) + toNum(x.Lembar); });
+    const tims = t.tim.filter((x) => x.IDLaporan === id);
+    if (!tims.length) return toast('Rincian laporan belum termuat. Muat ulang data lalu coba lagi.', 'bad');
+    const st = { Tanggal: d10(l.Tanggal), Status: l.Status === 'Draft' ? 'Draft' : 'Final', Divisi: l.Divisi || '',
+      _editId: id, _foreman: l.Foreman || '', _alasan: '', rusak, sortirIn,
+      tim: tims.map((tm) => {
+        const had = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
+        const bl = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
+        const bag = [...new Set(had.map((x) => x.IDBagian).concat(bl.map((x) => x.IDBagian)))]
+          .sort((a, b) => toNum((had.find((x) => x.IDBagian === a) || {}).Bagian) - toNum((had.find((x) => x.IDBagian === b) || {}).Bagian));
+        return { NamaTim: str(tm.NamaTim), Skema: str(tm.Skema), Target: str(tm.Target), Inner: str(tm.Inner), InnerJumlah: str(tm.InnerJumlah), Forklift: str(tm.Forklift),
+          AlasanSkema: str(tm.AlasanSkema), SakPolos: str(tm.SakPolos), SakPolosJumlah: str(tm.SakPolosJumlah),
+          bagian: bag.map((bid, j) => { const h = had.filter((x) => x.IDBagian === bid);
+            return { Bagian: toNum(h[0]?.Bagian) || j + 1, JamMulai: jam(h[0]?.JamMulai), JamSelesai: jam(h[0]?.JamSelesai),
+              orang: h.map((o) => ({ Nama: str(o.Nama), Tipe: str(o.Tipe) || 'Borongan', Skema: str(o.Skema), Pekerjaan: str(o.Pekerjaan), Alasan: str(o.Alasan) })),
+              blok: bl.filter((b) => b.IDBagian === bid).map((b) => ({ Produk: str(b.Produk), QttBahan: str(b.QttBahan), QttHasil: str(b.QttHasil), Jenis: str(b.Jenis) || 'Produk jadi',
+                KgSak: str(b.KgSak), PesananKhusus: str(b.PesananKhusus), HasilKotor: str(b.HasilKotor), SisaSimpan: str(b.SisaSimpan), ProdukHasil: str(b.ProdukHasil),
+                IDKerja: pakai[b.IDBlok] || '', _kerjaManual: true,
+                batchDiambil: t.batchDiambil.filter((x) => x.IDBlok === b.IDBlok && String(x.Hitung).toUpperCase() !== 'TIDAK').map((x) => ({ IDBatch: x.IDBatch, Tanggal: d10(x.Tanggal), Line: str(x.Line),
+                  Produk: str(x.Produk), QttDiambil: toNum(x.QttDiambil), SisaA: x.SisaA, Status: str(x.Status), Kategori: str(x.Kategori) })),
+                tierDiambil: t.tierDiambil.filter((x) => x.IDBlok === b.IDBlok).map((x) => ({ IDKedatangan: x.IDKedatangan, KodeTier: str(x.KodeTier), Urutan: x.Urutan, Bahan: str(x.Bahan),
+                  Plat: str(x.Plat), TglDatang: d10(x.TglDatang), Berat: toNum(x.Berat) })) })) };
+          }) };
+      }) };
+    st.tim.forEach((tm) => { if (!tm.bagian.length) tm.bagian.push({ Bagian: 1, JamMulai: '', JamSelesai: '', orang: [], blok: [] }); });
+    st.tim.forEach((tm) => tm.bagian.forEach((g) => { if (!g.blok.length) g.blok.push({ Produk: '', QttBahan: '', QttHasil: '', Jenis: 'Produk jadi', KgSak: '', PesananKhusus: '' }); }));
+    await DB.kv('draft_edit_laporan', st);
+    closeSheet(); location.hash = '#/input/laporan?edit=1';
   }
 
   return { page, detail };

@@ -135,7 +135,7 @@ const Data = (() => {
     (t.batchDiambil || []).forEach((x) => { if (String(x.Hitung).toUpperCase() !== 'TIDAK') addAmbil(x.IDBatch, x.QttDiambil); });
     pend.forEach((it) => {
       const d = it.data || {};
-      if (it.type === 'laporan_harian') (d.tim || []).forEach((tm) => (tm.bagian || []).forEach((g) => (g.blok || []).forEach((k) => (k.batchDiambil || []).forEach((x) => addAmbil(x.IDBatch, x.QttDiambil)))));
+      if (it.type === 'laporan_harian' || it.type === 'laporan_edit') (d.tim || []).forEach((tm) => (tm.bagian || []).forEach((g) => (g.blok || []).forEach((k) => (k.batchDiambil || []).forEach((x) => addAmbil(x.IDBatch, x.QttDiambil)))));
       if (it.type === 'produksi') (d.baris || []).forEach((b, i) => {
         const crh = String(b.Line).toUpperCase() === 'CRH';
         const j = b.JenisHasil === 'SB' ? { Jenis: 'SB', Kemasan: 'SAK BEKAS' } : b.JenisHasil === 'FG_BARU' ? { Jenis: 'FG', Kemasan: 'SAK BARU' } : { Jenis: 'FG', Kemasan: 'SAK BEKAS', Tanda: 'SAK SEMENTARA' };

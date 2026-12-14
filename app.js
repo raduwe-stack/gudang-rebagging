@@ -50,7 +50,7 @@ const App = (() => {
     kedatangan: (el) => Prod.kedatanganPage(el, ctx),
     histori: (el) => Prod.histori(el, ctx),
     'input/produksi': (el) => Prod.form(el, ctx.boot || {}),
-    'input/laporan': (el) => Forms.laporan(el, ctx.boot || {}),
+    'input/laporan': (el) => Forms.laporan(el, ctx.boot || {}, null, !!ctx.query.edit),
     'input/kedatangan': (el) => Forms.kedatangan(el, ctx.boot || {}),
     'input/catatan': (el) => Forms.catatan(el, ctx.boot || {})
   };

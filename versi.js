@@ -12,7 +12,8 @@ const CHANGELOG = [
     'Input laporan harian: satu tim per halaman (tab Tim A | Tim B | …) dengan tombol tim sebelumnya/berikutnya. Ringkasan dan karung tetap untuk seluruh laporan.',
     'Rincian laporan juga satu tim per halaman.',
     'Skema tim jadi 3 pilihan: Borongan, Harian, Training.',
-    'Master bisa menyetujui laporan langsung dari rinciannya (tombol "Setujui laporan ini").'] },
+    'Master bisa menyetujui laporan langsung dari rinciannya (tombol "Setujui laporan ini").',
+    'Edit laporan terkirim (khusus Master): tombol "Edit laporan" di rincian, wajib isi alasan. Versi lama tidak dihapus (Status Diganti di sheet Laporan), versi baru menggantikannya di semua hitungan: stok batch/JB, karung, KPI. Foreman dan persetujuan ikut versi lama.'] },
   { v: '3.2.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Karung: Master bisa Ubah atau Hapus jumlah karung diambil/tambahan yang salah (Riwayat → Ubah/Hapus). Wajib isi alasan.',
     'Koreksi tidak menghapus catatan lama: tercatat sebagai baris baru (Jenis KOREKSI) beserta alasan dan nama Master, juga di Histori.',

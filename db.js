@@ -52,7 +52,28 @@ const DB = (() => {
       return this.put('kv', { key, val });
     },
     async table(name) { const r = await this.get('cache', name); return r ? r.rows : []; },
-    async tables(names) { const o = {}; for (const n of names) o[n] = await this.table(n); return o; },
+    async tables(names) {
+      const o = {}; for (const n of names) o[n] = await this.table(n);
+      return this.tanpaDiganti(o, names);
+    },
+    /** 3.3.0: laporan versi lama (Status "Diganti", atau sedang diedit di antrean) beserta tim/blok/karung/sortir-nya
+        disembunyikan dari semua halaman dan hitungan. Catatannya tetap ada di spreadsheet. */
+    async tanpaDiganti(o, names) {
+      const ANAK = ['laporan', 'tim', 'kehadiran', 'lain', 'blok', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'karungMutasi', 'sortir', 'riwayatTier'];
+      if (!names.some((n) => ANAK.includes(n))) return o;
+      const lap = o.laporan || await this.table('laporan');
+      const batal = new Set(lap.filter((l) => String(l.Status).toLowerCase() === 'diganti').map((l) => l.IDLaporan));
+      (await this.all('outbox')).forEach((x) => { if (x.status === 'menunggu' && x.type === 'laporan_edit' && x.data) batal.add(x.data.IDLaporan); });
+      if (!batal.size) return o;
+      const tim = o.tim || await this.table('tim');
+      const timB = new Set(tim.filter((x) => batal.has(x.IDLaporan)).map((x) => x.IDTim));
+      const blok = o.blok || await this.table('blok');
+      const blokB = new Set(blok.filter((x) => timB.has(x.IDTim)).map((x) => x.IDBlok));
+      const by = { laporan: ['IDLaporan', batal], tim: ['IDLaporan', batal], kehadiran: ['IDTim', timB], lain: ['IDTim', timB], blok: ['IDTim', timB],
+        batchDiambil: ['IDBlok', blokB], tierDiambil: ['IDBlok', blokB], simpananPakai: ['IDBlok', blokB], karungMutasi: ['IDLaporan', batal], sortir: ['IDLaporan', batal], riwayatTier: ['IDLaporan', batal] };
+      Object.keys(o).forEach((n) => { const f = by[n]; if (f && Array.isArray(o[n])) o[n] = o[n].filter((r) => !(r[f[0]] && f[1].has(r[f[0]]))); });
+      return o;
+    },
     saveTable(name, rows) { return this.put('cache', { key: name, rows, savedAt: Date.now() }); },
 
     /** Minta browser tidak menghapus data offline saat memori HP penuh. */

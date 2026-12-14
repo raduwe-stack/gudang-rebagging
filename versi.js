@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.6.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
+    'Laporan: setiap baris produk menampilkan stok akhir produk itu (semua batch dijumlahkan, dikurangi yang sudah direbagging).',
+    'Curah (CRH): tidak perlu memilih batch. Saat kirim, bahan diambil otomatis dari batch curah tertua (FIFO); rinciannya tampil di layar Review.',
+    'Batch selain curah tetap bisa dipilih manual seperti biasa (untuk stiker QC per batch).'] },
   { v: '3.5.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Alur laporan baru: Draft (di HP, belum dikirim) → Terkirim (menunggu keputusan Master) → Final (diputuskan Master).',
     'Sebelum kirim ada layar Review: ringkasan per tim, produk, batch/JB, losses, dan peringatan jika batch belum dipilih.',

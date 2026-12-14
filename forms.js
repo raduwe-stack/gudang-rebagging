@@ -51,6 +51,12 @@ const Forms = (() => {
     const timOpts = Array.from(new Set(['A', 'B', 'C', 'D', 'E', 'F'].concat(boot.tim || [])));
     // 3.0.0: pekerjaan karung yang masih buka (dipilih per baris produk), karung rusak, sortir
     const kerjaBuka = await Karung.terbuka().catch(() => []);
+    // 3.6.0: stok akhir per produk (semua batch dijumlahkan); curah CRH diambil otomatis FIFO
+    let stokB = [];
+    const isCrh = (b) => String(b.line).toUpperCase() === 'CRH' || String(b.sl).toUpperCase().startsWith('CRH');
+    const stokProduk = (P) => { const bs = stokB.filter((b) => b.produk === P && b.status === 'Siap rebagging');
+      return { total: bs.reduce((s, b) => s + b.sisa, 0), n: bs.length, crh: bs.filter(isCrh).reduce((s, b) => s + b.sisa, 0) }; };
+    const muatStok = async () => { try { stokB = (await terpakai(null)).batches; } catch (e) { stokB = []; } };
     st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {};
     const isProdukJadi = (k) => String(k.Jenis || 'Produk jadi').toLowerCase() !== 'bahan baku';
     function autoKerja(k) {
@@ -173,6 +179,8 @@ const Forms = (() => {
           <div class="field"><label>Hasil (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.QttHasil" value="${esc(k.QttHasil)}"></div>
         </div>
         <div class="calc" data-calc="${p}">${calcHtml(blokCalc(k))}</div>
+        ${isProdukJadi(k) && k.Produk.trim() ? (() => { const s = stokProduk(prodKey(k.Produk)); const auto = (k.batchDiambil || []).length && k.batchDiambil.every((x) => x._auto);
+          return `<div class="small" style="margin:-2px 0 8px;color:var(--muted)">Stok akhir ${esc(prodKey(k.Produk))}: <b style="color:var(--text)">${fmt.kg(s.total)}</b> · ${s.n} batch${s.crh ? ` · curah ${fmt.kg(s.crh)} <span class="badge ok">otomatis FIFO</span>` : ''}${auto ? ' · diambil otomatis saat kirim' : ''}</div>`; })() : ''}
         ${sumberHtml(k, ti, gi, ki)}
         ${isProdukJadi(k) && kerjaBuka.length ? `<div class="field"><label>Karung dari pekerjaan</label><select class="input" data-path="${p}.IDKerja" data-kerja="1">
           <option value="">— tidak pakai karung baru —</option>
@@ -296,7 +304,7 @@ const Forms = (() => {
             if (bad) return toast(`Jumlah batch ${fmt.date(bad.x.tanggal)} ${bad.x.sl} melebihi sisa ${fmt.num(bad.x.sisa)} kg`, 'bad');
             k.batchDiambil = p.map((y) => ({ IDBatch: y.x.id, Tanggal: y.x.tanggal, Line: y.x.sl, Produk: P, QttDiambil: y.q, SisaA: y.x.sisa, Kategori: y.s }));
             if (k.batchDiambil.length) k.QttBahan = k.batchDiambil.reduce((s, x) => s + x.QttDiambil, 0);
-            closeSheet(); saveDraft(DK, st); render();
+            closeSheet(); saveDraft(DK, st); muatStok().then(render);
           };
         });
       }
@@ -332,6 +340,23 @@ const Forms = (() => {
       });
     }
 
+    /** 3.6.0: baris produk jadi yang belum memilih batch → ambil otomatis dari batch curah (CRH) produk itu, urut tanggal tertua.
+        Baris yang batch-nya dipilih manual tidak disentuh. Pilihan otomatis dihitung ulang setiap kali simpan. */
+    async function autoCurah() {
+      st.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { if ((k.batchDiambil || []).length && k.batchDiambil.every((x) => x._auto)) k.batchDiambil = []; })));
+      for (const t of st.tim) for (const g of t.bagian) for (const k of g.blok) {
+        if (!isProdukJadi(k) || (k.batchDiambil || []).length || !k.Produk.trim()) continue;
+        const P = prodKey(k.Produk);
+        const { batches } = await terpakai(k);   // sudah dikurangi ambilan baris lain di form ini
+        const crh = batches.filter((b) => b.produk === P && b.status === 'Siap rebagging' && isCrh(b) && b.sisa > 0).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+        let perlu = toNum(k.QttBahan); const ambil = [];
+        for (const b of crh) { if (perlu <= 0) break; const q = Math.min(perlu, b.sisa); ambil.push({ IDBatch: b.id, Tanggal: b.tanggal, Line: b.sl, Produk: P, QttDiambil: Math.round(q * 1000) / 1000, SisaA: b.sisa, Kategori: '', _auto: true }); perlu -= q; }
+        k.batchDiambil = ambil;
+        k._kurang = perlu > 0.001 && ambil.length ? perlu : 0;
+      }
+      saveDraft(DK, st);
+    }
+
     /** 3.5.0: layar review sebelum kirim. Hasil: true = kirim, false = kembali mengedit. */
     async function review() {
       const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
@@ -347,7 +372,9 @@ const Forms = (() => {
             if (ada > 0) warn.push(`Tim ${t.NamaTim} · ${P}: batch produksi belum dipilih (stok ${fmt.kg(ada)}). Stok tidak akan berkurang.`);
           }
           if (isBahanBaku(k) && !nb.length) warn.push(`Tim ${t.NamaTim} · ${P}: JB bahan belum dipilih.`);
-          return `<tr><td>${esc(P + H)}</td><td class="n">${fmt.num(toNum(k.QttBahan))}</td><td class="n">${fmt.num(toNum(k.QttHasil))}</td><td class="n">${nb.length ? nb.length + (isBahanBaku(k) ? ' JB' : ' batch') : '<span class="badge bad">0</span>'}</td></tr>`;
+          if (k._kurang) warn.push(`Tim ${t.NamaTim} · ${P}: stok curah kurang ${fmt.kg(k._kurang)} dari bahan yang ditulis.`);
+          const autoTxt = nb.length && nb.every((x) => x._auto) ? `<div class="small muted">otomatis FIFO: ${nb.map((x) => `${fmt.date(x.Tanggal)} ${esc(x.Line)} ${fmt.num(x.QttDiambil)}`).join(' + ')}</div>` : '';
+          return `<tr><td>${esc(P + H)}${autoTxt}</td><td class="n">${fmt.num(toNum(k.QttBahan))}</td><td class="n">${fmt.num(toNum(k.QttHasil))}</td><td class="n">${nb.length ? nb.length + (isBahanBaku(k) ? ' JB' : ' batch') : '<span class="badge bad">0</span>'}</td></tr>`;
         })).join('');
         return `<div class="sub-card"><div class="hd"><span>Tim ${esc(t.NamaTim)}${t.Skema ? ' · ' + esc(t.Skema) : ''}</span><span class="small muted">${orang.length} orang</span></div>
           <div class="small muted" style="margin-bottom:6px">${esc(orang.join(', '))}</div>
@@ -435,10 +462,11 @@ const Forms = (() => {
           if (st._final && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi keterangan edit di bagian atas', 'bad'); }
           const err = validate();
           if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); } return toast(err, 'bad'); }
+          await autoCurah();               // 3.6.0: curah CRH tanpa pilih manual
           if (!(await review())) return;   // 3.5.0: penulis memeriksa ringkasan dulu, baru kirim
           const T = totals(st);
           const out = JSON.parse(JSON.stringify(st));
-          out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; if (!k.IDKerja) delete k.IDKerja; })));
+          out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; delete k._kurang; if (!k.IDKerja) delete k.IDKerja; })));
           out.karungRusak = Object.entries(st.rusak || {}).filter(([id, v]) => toNum(v) > 0 && kerjaBuka.some((x) => x.id === id)).map(([IDKerja, v]) => ({ IDKerja, Lembar: Math.round(toNum(v)) }));
           out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));
           delete out.rusak; delete out.sortirIn; delete out._aktif;
@@ -456,6 +484,7 @@ const Forms = (() => {
       }
       saveDraft(DK, st); render();
     };
+    await muatStok();
     render();
   }
 

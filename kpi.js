@@ -17,7 +17,7 @@
    ============================================================ */
 const Kpi = (() => {
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'rebaggingLog', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai'];
+  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'rebaggingLog', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai'];
 
   // ---------------------------------------------------------------- data + antrean lokal
   async function pendingOf(type) {
@@ -62,7 +62,9 @@ const Kpi = (() => {
   function autoValues(ctx, year, onlyApproved) {
     const { t, pendApprove } = ctx;
     const lapOk = new Set(t.laporan.filter((l) => isApproved(l, pendApprove)).map((l) => l.IDLaporan));
-    const rows = Data.rebagRows(t).rows.filter((r) => r.Tanggal.slice(0, 4) === String(year) && (!onlyApproved || r.src === 'log' || lapOk.has(r.IDLaporan)));
+    // 3.7.0: hanya divisi Opersak; hapus simpanan (keputusan Master) selalu dihitung
+    const rows = Data.rebagRows(t).rows.filter((r) => r.Tanggal.slice(0, 4) === String(year) && r.Divisi === 'Opersak' &&
+      (!onlyApproved || r.src === 'log' || r.src === 'simpanan' || lapOk.has(r.IDLaporan)));
     const hd = Data.hadir(t);
     const out = { losses: Array(12).fill(null), prod: Array(12).fill(null), prodTarget: Array(12).fill(null), detail: Array(12).fill(null) };
     for (let m = 0; m < 12; m++) {
@@ -71,12 +73,13 @@ const Kpi = (() => {
       if (!rr.length) continue;
       const s = Data.sum(rr);
       if (s.b) out.losses[m] = s.pct * 100;
-      // produktivitas: hanya hari yang punya data kehadiran
+      // produktivitas: hanya hari yang punya data kehadiran; hanya tim 4 ton (bukan Training), tanpa personel Training / pekerjaan lain.
+      // Target harian ikut lembur, jadi nilai dibandingkan per bulan dengan target bulan itu.
       let hasil = 0, oh = 0, tgtSum = 0;
       [...new Set(rr.map((r) => r.Tanggal))].forEach((d) => {
         const h = hd[d]; if (!h || !h.all.size) return;
-        hasil += rr.filter((r) => r.Tanggal === d).reduce((a, r) => a + r.hasil, 0);
-        oh += h.all.size; tgtSum += h.all.size * Data.targetFor(d);
+        hasil += rr.filter((r) => r.Tanggal === d && r.kpi).reduce((a, r) => a + r.hasil, 0);
+        oh += h.all.size; tgtSum += h.tgt;
       });
       if (oh) { out.prod[m] = hasil / 1000 / oh; out.prodTarget[m] = tgtSum / 1000 / oh; }
       out.detail[m] = { bahan: s.b, hasil: s.h, orangHari: oh };
@@ -123,8 +126,8 @@ const Kpi = (() => {
           for (let m = from; m < to; m++) if (vals[m] !== null) r.push(vals[m] / ((auto.prodTarget[m] ?? (Data.targetFor(`${year}-${String(m + 1).padStart(2, '0')}-15`) / 1000)) || d.Target));
           return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0;
         };
-        const changed = Data.getTargets().some((x) => x.dari.slice(0, 4) === String(year) && x.dari.slice(5) !== '01-01');
-        if (changed) { dMid = ratio(0, 6); gEnd = ratio(0, 12); }
+        // 3.7.0: target bulanan bisa berbeda (lembur, perubahan target) → selalu rata-rata (realisasi ÷ target bulan)
+        dMid = ratio(0, 6); gEnd = ratio(0, 12);
       }
       return { def: d, months, c, f, dMid, gEnd, eMid: dMid * d.Bobot, hEnd: gEnd * d.Bobot };
     });
@@ -278,7 +281,8 @@ const Kpi = (() => {
     const det = (l) => {
       const rr = rows.filter((r) => r.IDLaporan === l.IDLaporan), s = Data.sum(rr);
       const tims = timBy.get(l.IDLaporan) || [];
-      const orang = hd[String(l.Tanggal).slice(0, 10)]?.all.size || 0;
+      const timIds = new Set(tims.map((x) => x.IDTim));
+      const orang = new Set(t.kehadiran.filter((k) => timIds.has(k.IDTim)).map((k) => k.Nama)).size;
       return { rr, s, tims, orang };
     };
     body.innerHTML = list.length ? `

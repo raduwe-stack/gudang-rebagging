@@ -8,6 +8,13 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.7.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
+    'Divisi per tim (diisi Master): Opersak (bawaan), Granul, Supply, CRF, atau divisi lain baru. Tim divisi lain mengurangi stok tetapi tidak masuk KPI dan target. Dashboard punya filter divisi.',
+    'Target per tim: 4 ton/orang/hari (bawaan), 2 atau 1 ton. Bahan baku wajib memilih 2 atau 1 ton; produk boleh diturunkan dengan keterangan. Tim 2/1 ton: tercapai → Harian, tidak tercapai → Training (otomatis saat kirim). Tim ini tidak masuk KPI produktivitas, losses tetap dihitung.',
+    'Personel: ketuk nama untuk menandai Training atau Pekerjaan lain (dengan keterangan). Keduanya hadir tetapi tidak dihitung target.',
+    'Lembur: jam di luar 07:00–16:00 dikurangi istirahat lembur (bawaan 1 jam, bisa diubah). Target tim bertambah jam lembur × 500 kg/orang (4 ton ÷ 8 jam efektif).',
+    'Simpanan bahan: kolom "Disimpan (kg)" untuk sisa di bawah 1 sak. Besoknya bisa dipakai lewat "Simpanan dipakai". Simpanan tidak dihitung losses sampai dihapus Master (menu Stok → Simpanan).',
+    'Termasuk versi 3.6.0 (stok akhir per produk dan curah CRH otomatis FIFO).'] },
   { v: '3.6.0', tgl: '2026-12-14', jenis: 'Fitur', isi: [
     'Laporan: setiap baris produk menampilkan stok akhir produk itu (semua batch dijumlahkan, dikurangi yang sudah direbagging).',
     'Curah (CRH): tidak perlu memilih batch. Saat kirim, bahan diambil otomatis dari batch curah tertua (FIFO); rinciannya tampil di layar Review.',

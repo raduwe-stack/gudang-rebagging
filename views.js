@@ -21,7 +21,7 @@ const Views = (() => {
 
   // ================================================================ BERANDA
   async function beranda(el, ctx) {
-    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog']);
+    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus']);
     const pend = (await Sync.pending()).length;
     const lastRefresh = await DB.kv('lastRefresh');
     const rows = Data.rebagRows(t).rows;

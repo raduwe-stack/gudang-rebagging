@@ -4,7 +4,7 @@
    Pencapaian vs target hanya tampil untuk MASTER (bagian dari KPI).
    ============================================================ */
 const Dash = (() => {
-  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi'];
+  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus'];
   const isDel = (r) => Data.isDel(r);
 
   // ---------------------------------------------------------------- periode
@@ -25,7 +25,7 @@ const Dash = (() => {
   const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
   async function getFilter() {
-    const f = (await DB.kv('dashFilter')) || { preset: 'bulan', produk: '', tim: '' };
+    const f = (await DB.kv('dashFilter')) || { preset: 'bulan', produk: '', tim: '', divisi: '' };
     if (f.preset !== 'custom') { const p = preset(f.preset); f.dari = p[0]; f.sampai = p[1]; }
     return f;
   }
@@ -46,6 +46,7 @@ const Dash = (() => {
     const T = isMaster ? Data.target(all, rows, hd, f) : null;
     const produkList = [...new Set(all.map((r) => r.Produk))].filter(Boolean).sort();
     const timList = [...new Set(all.map((r) => r.NamaTim))].filter((x) => x && x !== '-').sort();
+    const divList = [...new Set(all.map((r) => r.Divisi || 'Opersak'))].sort((a, b) => (a === 'Opersak' ? -1 : b === 'Opersak' ? 1 : a.localeCompare(b)));
 
     // Kedatangan dalam periode
     const kedIn = t.kedatangan.filter((k) => { if (isDel(k)) return false; const d = String(k['Tanggal datang']).slice(0, 10); return d >= f.dari && d <= f.sampai; });
@@ -79,6 +80,7 @@ const Dash = (() => {
           ${f.preset === 'custom' ? `<input class="input" type="date" data-f="dari" value="${f.dari}"><input class="input" type="date" data-f="sampai" value="${f.sampai}">` : ''}
           <select class="input" data-f="produk"><option value="">Semua produk</option>${produkList.map((p) => `<option ${f.produk === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
           <select class="input" data-f="tim"><option value="">Semua tim</option>${timList.map((p) => `<option ${f.tim === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+          ${divList.length > 1 || f.divisi ? `<select class="input" data-f="divisi"><option value="">Semua divisi</option>${divList.map((p) => `<option ${f.divisi === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
           <button class="btn sm" data-act="csv" title="Unduh data terfilter (CSV)">${icon('list')} CSV</button>
         </div>
       </div>
@@ -93,7 +95,7 @@ const Dash = (() => {
       <div class="grid two">
         <div class="card"><h3>Hasil rebagging ${daily ? 'per hari' : 'per bulan'}${isMaster ? ' vs target' : ''}</h3>
           ${series.length ? Charts.bars(series, { showTarget: isMaster }) : emptyState('chart', 'Belum ada hasil', '')}
-          ${isMaster ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (orang hadir × target/orang/hari)</span></div>' : ''}</div>
+          ${isMaster ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (tim Opersak 4 ton: orang × target + lembur)</span></div>' : ''}</div>
         <div class="card"><h3>Tren losses</h3>${series.length ? Charts.line(series.map((s) => ({ label: s.label, value: s.pct })), { limit: 0.001, limitLabel: 'batas 0,1%' }) : emptyState('chart', 'Belum ada data', '')}</div>
       </div>
       <div class="grid two" style="margin-top:12px">
@@ -177,6 +179,10 @@ const Dash = (() => {
     const bahan = Data.stokBahan(t);
     const prod = Data.stokProduksi(t);
     const totB = bahan.reduce((s, x) => s + x.saldo, 0), totP = prod.reduce((s, x) => s + x.saldo, 0);
+    // 3.7.0: simpanan bahan (sisa < 1 sak) yang belum dipakai; Master bisa menghapus → jadi losses
+    const pend = (await DB.all('outbox')).filter((x) => x.status === 'menunggu');
+    const simp = Data.simpanan(t, pend);
+    const isMaster = ctx.user.peran === 'MASTER';
 
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Stok</h1><p>Dihitung otomatis dari transaksi · tidak bisa diedit manual</p></div>
@@ -187,8 +193,15 @@ const Dash = (() => {
       <div class="seg" style="margin-bottom:12px">
         <button class="${tab === 'bahan' ? 'on' : ''}" data-tab="bahan">Bahan baku</button>
         <button class="${tab === 'produksi' ? 'on' : ''}" data-tab="produksi">Produksi</button>
+        <button class="${tab === 'simpanan' ? 'on' : ''}" data-tab="simpanan">Simpanan${simp.length ? ` (${simp.length})` : ''}</button>
       </div>
-      ${tab === 'bahan' ? `<div class="card">
+      ${tab === 'simpanan' ? `<div class="card">
+        ${simp.length ? `<div class="list">${simp.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
+          <div class="body"><div class="t">${esc(x.produk)} · <b>${fmt.kg(x.sisa)}</b></div><div class="s">disimpan ${fmt.date(x.tanggal)} · Tim ${esc(x.tim)}${x.sisa < x.simpan ? ` · awal ${fmt.kg(x.simpan)}` : ''}</div></div>
+          ${isMaster ? `<div class="r"><button class="btn sm" data-hapus="${esc(x.id)}" data-lbl="${esc(x.produk + ' ' + fmt.kg(x.sisa))}">${icon('trash')} Hapus</button></div>` : ''}</div>`).join('')}</div>`
+          : emptyState('box', 'Tidak ada simpanan', 'Sisa bahan di bawah 1 sak yang ditulis "Disimpan" di laporan akan muncul di sini.')}
+        <p class="small muted" style="margin:10px 0 0">Simpanan dipakai di laporan berikutnya lewat "Simpanan dipakai". Simpanan belum dihitung losses. ${isMaster ? 'Jika dihapus, seluruh sisanya dihitung sebagai losses pada tanggal penghapusan.' : 'Hanya Master yang bisa menghapus simpanan.'}</p>
+      </div>` : tab === 'bahan' ? `<div class="card">
         ${bahan.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Bahan</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th><th class="n">JB sisa</th><th>Datang terakhir</th></tr></thead><tbody>
           ${bahan.map((s) => `<tr><td><b>${esc(s.bahan)}</b><div class="small muted">${s.truk} truk</div></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td>
             <td class="n"><b>${fmt.num(s.saldo)}</b></td><td class="n">${s.jbMasuk - s.jbKeluar}</td><td>${fmt.date(s.terakhir)}</td></tr>`).join('')}
@@ -202,7 +215,15 @@ const Dash = (() => {
         <p class="small muted" style="margin:10px 0 0">Produksi = Qtt batch SB dan FG sak sementara yang tidak reject (termasuk menunggu QC). Sudah direbagging = jumlah yang diambil laporan per ID batch, termasuk kolom Rebagging aplikasi A. FG sak baru tidak dihitung karena tidak perlu rebagging. Satuan kg.</p>
       </div>`}
     </div>`;
-    el.onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) location.hash = '#/stok?tab=' + b.dataset.tab; };
+    el.onclick = async (e) => {
+      const b = e.target.closest('[data-tab]'); if (b) { location.hash = '#/stok?tab=' + b.dataset.tab; return; }
+      const h = e.target.closest('[data-hapus]');
+      if (h && isMaster) {
+        if (!(await confirmSheet('Hapus simpanan?', `${h.dataset.lbl} akan dihitung sebagai losses hari ini. Tidak bisa dibatalkan.`, 'Hapus jadi losses', true))) return;
+        await Sync.enqueue('simpanan_hapus', { IDBlokAsal: h.dataset.hapus, Alasan: 'dijadikan losses' }, `Hapus simpanan ${h.dataset.lbl}`);
+        toast('Simpanan dihapus · dihitung losses', 'ok'); App.refreshView();
+      }
+    };
   }
 
   return { dashboard, stok };

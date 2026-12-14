@@ -32,18 +32,81 @@ const Data = (() => {
 
   function index(rows, key) { const m = {}; rows.forEach((r) => { m[r[key]] = r; }); return m; }
 
-  /** Baris rebagging terpadu: {Tanggal, Produk, NamaTim, Jenis, bahan, hasil, src} */
+  // ---------------------------------------------------------------- 3.7.0 aturan target
+  //   Divisi per tim (kosong = Opersak). Divisi lain: stok berkurang, tapi tidak masuk KPI & target.
+  //   Target tim (ton/orang/hari): 4 (bawaan produk) · 2 / 1 (bahan baku atau penanganan khusus).
+  //     Tim 2/1 ton dan personel Training / "pekerjaan lain" tidak masuk KPI produktivitas. Losses tetap dihitung.
+  //   Jam normal 07:00–16:00 (istirahat 1 jam → 8 jam efektif). Di luar itu = lembur − istirahat lembur;
+  //     target bertambah jam lembur × (target/orang/hari ÷ 8) per orang.
+  const DIVISI = ['Opersak', 'Granul', 'Supply', 'CRF'];
+  const JAM_EFEKTIF = 8;
+  function divisiOf(tm, l) { const v = String((tm && tm.Divisi) || (l && l.Divisi) || '').trim(); return !v || v.toLowerCase() === 'opersak' ? 'Opersak' : v; }
+  /** Target tim dalam ton/orang/hari. Data lama yang tertulis dalam kg (mis. 4000) ikut dibaca. */
+  function targetTon(tm) {
+    const v = toNum(tm && tm.Target);
+    if (v >= 100) return v / 1000;
+    return v > 0 && v < 4 ? v : 4;
+  }
+  const menit = (v) => { const m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+  /** Jam di luar 07:00–16:00 (belum dikurangi istirahat). */
+  function jamLuar(mulai, selesai) {
+    const a = menit(mulai); let b = menit(selesai);
+    if (a === null || b === null) return 0;
+    if (b < a) b += 24 * 60;
+    return (Math.max(0, b - Math.max(a, 16 * 60)) + Math.max(0, Math.min(b, 7 * 60) - a)) / 60;
+  }
+  /** Jam lembur efektif satu bagian (istirahat lembur kosong = 1 jam). */
+  function jamLembur(g) {
+    const luar = jamLuar(g.JamMulai, g.JamSelesai); if (!luar) return 0;
+    const ist = g.IstirahatLembur === '' || g.IstirahatLembur === undefined || g.IstirahatLembur === null ? 1 : toNum(g.IstirahatLembur);
+    return Math.max(0, Math.round((luar - ist) * 100) / 100);
+  }
+  const isTraining = (o) => String(o.Tipe || '').toLowerCase() === 'training';
+  const isLain = (o) => !!String(o.Pekerjaan || '').trim();
+  /**
+   * Target satu tim. bagian = [{ JamMulai, JamSelesai, IstirahatLembur, orang:[{Nama,Tipe,Pekerjaan}] }].
+   * kgOrang = target kg/orang/hari untuk tim ini. Hasil: { kg, orang (dihitung), nama:Set, lembur (orang·jam), lain, training }
+   */
+  function timTarget(kgOrang, bagian) {
+    const per = {}; let lain = 0, training = 0;
+    (bagian || []).forEach((g) => {
+      const lb = jamLembur(g);
+      (g.orang || []).forEach((o) => {
+        const n = String(o.Nama || '').trim(); if (!n) return;
+        if (isLain(o)) { lain++; return; }
+        if (isTraining(o)) { training++; return; }
+        per[n] = (per[n] || 0) + lb;
+      });
+    });
+    const nama = new Set(Object.keys(per));
+    const lembur = Object.values(per).reduce((s, x) => s + x, 0);
+    return { kg: nama.size * kgOrang + lembur * kgOrang / JAM_EFEKTIF, orang: nama.size, nama, lembur, lain, training };
+  }
+  /** Tim masuk KPI produktivitas: Opersak, target 4 ton, skema bukan Training. */
+  const timKpi = (tm, l) => divisiOf(tm, l) === 'Opersak' && targetTon(tm) >= 4 && String(tm.Skema || '').toLowerCase() !== 'training';
+
+  /** Baris rebagging terpadu: {Tanggal, Produk, NamaTim, Divisi, Jenis, bahan, hasil, simpan, kpi, src}
+      bahan = bahan dikerjakan − disimpan (simpanan belum dihitung losses). Simpanan yang dihapus Master = baris losses. */
   function rebagRows(t) {
     const lap = index(t.laporan, 'IDLaporan');
     const tim = index(t.tim, 'IDTim');
+    const blokById = index(t.blok, 'IDBlok');
     const blok = t.blok.map((b) => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
-      return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Jenis: b.Jenis || '',
-        IDLaporan: tm.IDLaporan, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil), src: 'laporan' };
+      const simpan = toNum(b.SisaSimpan);
+      return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Divisi: divisiOf(tm, l), Jenis: b.Jenis || '',
+        IDLaporan: tm.IDLaporan, bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan' };
     }).filter((r) => r.Tanggal);
+    (t.simpananHapus || []).forEach((x) => {
+      const b = blokById[x.IDBlokAsal]; if (!b) return;
+      const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
+      const tg = d10(x.Waktu) || d10(l.Tanggal); if (!tg) return;
+      blok.push({ Tanggal: tg, Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Divisi: divisiOf(tm, l), Jenis: 'Simpanan dihapus',
+        IDLaporan: tm.IDLaporan, bahan: toNum(x.Qtt), hasil: 0, simpan: 0, kpi: false, src: 'simpanan' });
+    });
     const log = (t.rebaggingLog || []).map((r) => ({
-      Tanggal: d10(r['Tanggal Rebagging']), Produk: prodKey(r.Produk), NamaTim: '-', Jenis: '',
-      bahan: toNum(r['Bahan (Kg)']), hasil: toNum(r['Hasil (Kg)']), src: 'log'
+      Tanggal: d10(r['Tanggal Rebagging']), Produk: prodKey(r.Produk), NamaTim: '-', Divisi: 'Opersak', Jenis: '',
+      bahan: toNum(r['Bahan (Kg)']), hasil: toNum(r['Hasil (Kg)']), simpan: 0, kpi: true, src: 'log'
     })).filter((r) => r.Tanggal);
 
     if (CUTOVER_MODE === 'blok-saja') return { rows: blok, cutover: null };
@@ -53,18 +116,25 @@ const Data = (() => {
     return { rows, cutover };
   }
 
-  /** Personel hadir per tanggal (dan per tim): { '2026-12-01': { all:Set, tim:{A:Set} } } */
+  /** Personel yang DIHITUNG untuk target per tanggal (dan per tim), beserta target kg-nya:
+      { '2026-12-01': { all:Set, tim:{A:Set}, tgt:kg, timTgt:{A:kg}, lembur:orang·jam } }
+      Hanya tim yang masuk KPI (lihat timKpi); Training & pekerjaan lain tidak dihitung. */
   function hadir(t) {
     const lap = index(t.laporan, 'IDLaporan');
-    const tim = index(t.tim, 'IDTim');
+    const bag = groupBy(t.kehadiran, (k) => k.IDTim);
     const out = {};
-    t.kehadiran.forEach((k) => {
-      const tm = tim[k.IDTim]; if (!tm) return;
+    t.tim.forEach((tm) => {
       const l = lap[tm.IDLaporan]; if (!l) return;
-      const d = d10(l.Tanggal);
-      out[d] = out[d] || { all: new Set(), tim: {} };
-      out[d].all.add(k.Nama);
-      (out[d].tim[tm.NamaTim] = out[d].tim[tm.NamaTim] || new Set()).add(k.Nama);
+      const d = d10(l.Tanggal); if (!d) return;
+      const ks = bag.get(tm.IDTim); if (!ks || !timKpi(tm, l)) return;
+      const per = groupBy(ks, (k) => k.IDBagian || '-');
+      const lama = !!String(tm.SumberLama || '').trim();   // data pindahan aplikasi lama: tanpa lembur (aturan 3.7.0 berlaku untuk input baru)
+      const bagian = [...per.values()].map((rows) => ({ JamMulai: lama ? '' : rows[0].JamMulai, JamSelesai: lama ? '' : rows[0].JamSelesai, IstirahatLembur: rows[0].IstirahatLembur, orang: rows }));
+      const x = timTarget(targetFor(d), bagian);
+      const o = (out[d] = out[d] || { all: new Set(), tim: {}, tgt: 0, timTgt: {}, lembur: 0 });
+      const n = tm.NamaTim || '-';
+      x.nama.forEach((nm) => { o.all.add(nm); (o.tim[n] = o.tim[n] || new Set()).add(nm); });
+      o.tgt += x.kg; o.timTgt[n] = (o.timTgt[n] || 0) + x.kg; o.lembur += x.lembur;
     });
     return out;
   }
@@ -74,18 +144,19 @@ const Data = (() => {
     return { b, h, loss: b - h, pct: b ? (b - h) / b : 0, n: rows.length };
   }
 
-  /** Target sesuai filter. Produk dipilih → target dibagi sesuai porsi hasil produk itu pada hari tsb. */
+  /** Target sesuai filter. Hanya tim yang masuk KPI. Produk dipilih → target dibagi sesuai porsi hasil produk itu pada hari tsb. */
   function target(allRows, fRows, hd, f) {
     const days = new Set(fRows.map((r) => r.Tanggal));
     let tgt = 0, orangHari = 0, hasil = 0;
+    if (f.divisi && f.divisi !== 'Opersak') return { target: 0, orangHari: 0, hasil: 0, pct: null };
     days.forEach((d) => {
       const h = hd[d]; if (!h) return;
-      hasil += fRows.filter((r) => r.Tanggal === d).reduce((s, r) => s + r.hasil, 0);
+      hasil += fRows.filter((r) => r.Tanggal === d && r.kpi).reduce((s, r) => s + r.hasil, 0);
       const n = f.tim ? (h.tim[f.tim]?.size || 0) : h.all.size;
       orangHari += n;
-      let dayT = n * targetFor(d);
+      let dayT = f.tim ? (h.timTgt[f.tim] || 0) : h.tgt;
       if (f.produk) {
-        const dayRows = allRows.filter((r) => r.Tanggal === d && (!f.tim || r.NamaTim === f.tim));
+        const dayRows = allRows.filter((r) => r.Tanggal === d && r.kpi && (!f.tim || r.NamaTim === f.tim));
         const tot = dayRows.reduce((s, r) => s + r.hasil, 0);
         const part = dayRows.filter((r) => r.Produk === prodKey(f.produk)).reduce((s, r) => s + r.hasil, 0);
         dayT = tot ? dayT * part / tot : 0;
@@ -96,9 +167,40 @@ const Data = (() => {
     return { target: tgt, orangHari, hasil, pct: tgt ? hasil / tgt : null };
   }
 
+  /**
+   * 3.7.0 · Simpanan bahan yang masih ada: [{ id (IDBlok asal), produk, tanggal, tim, simpan, sisa }]
+   * pend = antrean HP; abaikanLaporan = ID laporan yang sedang diedit (pemakaiannya dianggap dilepas).
+   */
+  function simpanan(t, pend = [], abaikanLaporan) {
+    const lap = index(t.laporan, 'IDLaporan'), tim = index(t.tim, 'IDTim');
+    const m = {};
+    const blokLaporan = (b) => (tim[b.IDTim] || {}).IDLaporan;
+    t.blok.forEach((b) => {
+      const q = toNum(b.SisaSimpan); if (q <= 0) return;
+      const tm = tim[b.IDTim]; if (!tm) return;
+      const l = lap[tm.IDLaporan] || {};
+      if (abaikanLaporan && tm.IDLaporan === abaikanLaporan) return;
+      m[b.IDBlok] = { id: b.IDBlok, produk: prodKey(b.Produk), tanggal: d10(l.Tanggal), tim: tm.NamaTim || '-', simpan: q, sisa: q };
+    });
+    const blokById = index(t.blok, 'IDBlok');
+    (t.simpananPakai || []).forEach((x) => {
+      const b = blokById[x.IDBlok]; if (abaikanLaporan && b && blokLaporan(b) === abaikanLaporan) return;
+      if (m[x.IDBlokAsal]) m[x.IDBlokAsal].sisa -= toNum(x.Qtt);
+    });
+    (t.simpananHapus || []).forEach((x) => { if (m[x.IDBlokAsal]) m[x.IDBlokAsal].sisa -= toNum(x.Qtt); });
+    pend.forEach((it) => {
+      const d = it.data || {};
+      if (it.type === 'simpanan_hapus' && m[d.IDBlokAsal]) m[d.IDBlokAsal].sisa = 0;
+      if ((it.type === 'laporan_harian' || it.type === 'laporan_edit') && !(abaikanLaporan && d.IDLaporan === abaikanLaporan))
+        (d.tim || []).forEach((tm) => (tm.bagian || []).forEach((g) => (g.blok || []).forEach((k) => (k.simpananPakai || []).forEach((x) => { if (m[x.IDBlokAsal]) m[x.IDBlokAsal].sisa -= toNum(x.Qtt); }))));
+    });
+    return Object.values(m).map((x) => ({ ...x, sisa: Math.max(0, Math.round(x.sisa * 1000) / 1000) })).filter((x) => x.sisa > 0.001)
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  }
+
   function filterRows(rows, f) {
     return rows.filter((r) => r.Tanggal >= f.dari && r.Tanggal <= f.sampai &&
-      (!f.produk || r.Produk === prodKey(f.produk)) && (!f.tim || r.NamaTim === f.tim));
+      (!f.produk || r.Produk === prodKey(f.produk)) && (!f.tim || r.NamaTim === f.tim) && (!f.divisi || (r.Divisi || 'Opersak') === f.divisi));
   }
 
   function groupBy(rows, keyFn) {
@@ -215,5 +317,6 @@ const Data = (() => {
     return Object.values(m).map((s) => ({ ...s, saldo: s.masuk - s.keluar })).filter((s) => s.masuk > 0).sort((a, b) => b.saldo - a.saldo);
   }
 
-  return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
+  return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
+    DIVISI, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

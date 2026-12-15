@@ -122,7 +122,7 @@ const Forms = (() => {
           </div>
         </div>
         <div class="tim-tabs">${st.tim.map((t, ti) => { const c = timTot(t);
-          return `<button type="button" class="${ti === aktif ? 'on' : ''}" data-ttab="${ti}"><b>Tim ${esc(t.NamaTim || ti + 1)}</b><span>${c.h ? fmt.ton(c.h) : 'kosong'}</span></button>`; }).join('')}
+          return `<button type="button" class="${ti === aktif ? 'on' : ''}" data-ttab="${ti}"><b>Tim ${esc(t.NamaTim || ti + 1)}</b><span>${isLainTim(t) ? esc(t.PekerjaanTim || 'pekerjaan lain') : c.h ? fmt.ton(c.h) : 'kosong'}</span></button>`; }).join('')}
           <button type="button" class="add" data-act="addTim">${icon('plus')} Tim</button></div>
         ${timHtml(st.tim[aktif], aktif, timOpts)}
         ${st.tim.length > 1 ? `<div class="tim-nav">

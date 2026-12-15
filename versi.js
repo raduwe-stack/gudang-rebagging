@@ -8,6 +8,8 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.8.1', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
+    'Riwayat rebagging (Stok → Produksi) dan riwayat pemakaian (Stok → Bahan baku) dikelompokkan per tanggal dengan total qtt. Ketuk tanggal untuk melihat rincian tim hari itu.'] },
   { v: '3.8.0', tgl: '2026-12-15', jenis: 'Fitur', isi: [
     'Laporan: setiap tim punya pilihan Jenis kerja, "Rebagging produk" atau "Pekerjaan lain" (mis. sortir sak). Tim pekerjaan lain cukup diisi nama pekerjaan, skema, dan personel, tanpa baris produk.',
     'Tim pekerjaan lain tidak masuk target dan KPI produktivitas. Di rincian laporan tampil sebagai "Pekerjaan lain".',

@@ -85,7 +85,7 @@ const Data = (() => {
     return { kg: nama.size * kgOrang + lembur * kgOrang / JAM_EFEKTIF, orang: nama.size, nama, lembur, lain, training };
   }
   /** Tim masuk KPI produktivitas: divisi Rebagging, target 4 ton, skema bukan Training. */
-  const timKpi = (tm, l) => divisiOf(tm, l) === UTAMA && targetTon(tm) >= 4 && String(tm.Skema || '').toLowerCase() !== 'training';
+  const timKpi = (tm, l) => divisiOf(tm, l) === UTAMA && targetTon(tm) >= 4 && String(tm.Skema || '').toLowerCase() !== 'training' && !String(tm.PekerjaanTim || '').trim();   // 3.8.0: tim pekerjaan lain tidak masuk KPI
 
   /** Baris rebagging terpadu: {Tanggal, Produk, NamaTim, Divisi, Jenis, bahan, hasil, simpan, kpi, src}
       bahan = bahan dikerjakan − disimpan (simpanan belum dihitung losses). Simpanan yang dihapus Master = baris losses. */

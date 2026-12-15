@@ -41,6 +41,7 @@ const Forms = (() => {
     return { b, h, s, loss: b - h - s, pct: b - s > 0 ? (b - h - s) / (b - s) : 0, orang: orang.size };
   }
   const calcHtml = (c) => `<span>Losses <b>${fmt.kg(c.loss)}</b></span><span class="${c.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(c.pct, 3)}</span>${c.s ? `<span>disimpan <b>${fmt.kg(c.s)}</b></span>` : ''}${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}`;
+  const isLainTim = (t) => t.Mode === 'lain' || !!String(t.PekerjaanTim || '').trim();   // 3.8.0: tim pekerjaan lain (tanpa produk)
   const hasBahanBaku = (t) => t.bagian.some((g) => g.blok.some((k) => String(k.Jenis || '').toLowerCase() === 'bahan baku'));
   /** 3.7.0: target tim dalam kg + status tercapai. Tim 2/1 ton: semua personel (kecuali pekerjaan lain) dihitung. */
   function timTargetInfo(t, tanggal) {
@@ -163,9 +164,13 @@ const Forms = (() => {
         <div class="field"><label>Nama tim</label>
           <div class="chips">${opts.map((o) => `<button type="button" class="chip ${t.NamaTim === o ? 'on' : ''}" data-tim="${ti}" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div>
         </div>
+        <div class="field"><label>Jenis kerja</label>
+          <div class="seg"><button type="button" data-mode="produk" data-t="${ti}" class="${isLainTim(t) ? '' : 'on'}">Rebagging produk</button><button type="button" data-mode="lain" data-t="${ti}" class="${isLainTim(t) ? 'on' : ''}">Pekerjaan lain</button></div></div>
+        ${isLainTim(t) ? `<div class="field"><label>Pekerjaan (wajib)</label><input class="input" data-path="tim.${ti}.PekerjaanTim" value="${esc(t.PekerjaanTim || '')}" placeholder="mis. sortir sak, bersih gudang"></div>
+          <div class="small muted" style="margin:-4px 0 10px">Tanpa baris produk. Personel tercatat hadir sesuai skema, tidak masuk target &amp; KPI.</div>` : ''}
         ${divisiHtml(t, ti)}
-        ${targetHtml(t, ti)}
-        ${Data.targetTon(t) < 4 ? '' : `<div class="field"><label>Skema</label>
+        ${isLainTim(t) ? '' : targetHtml(t, ti)}
+        ${Data.targetTon(t) < 4 && !isLainTim(t) ? '' : `<div class="field"><label>Skema</label>
           <div class="seg">${SKEMA.map((s) => `<button type="button" data-skema="${s}" data-t="${ti}" class="${String(t.Skema || '').toLowerCase() === s.toLowerCase() ? 'on' : ''}">${s}</button>`).join('')}</div></div>`}
         ${t.bagian.map((g, gi) => bagianHtml(g, `${p}.bagian.${gi}`, ti, gi, t.bagian.length)).join('')}
         <button class="btn sm ghost" data-act="addBagian" data-t="${ti}">${icon('plus')} Tambah bagian (ganti jam/shift)</button>
@@ -227,8 +232,8 @@ const Forms = (() => {
             <button type="button" class="chip" data-act="pickOrang" data-t="${ti}" data-g="${gi}">${icon('plus')} Pilih</button>
           </div>
         </div>
-        ${g.blok.map((k, ki) => blokHtml(k, `${p}.blok.${ki}`, ti, gi, ki, g.blok.length)).join('')}
-        <button class="btn sm ghost" data-act="addBlok" data-t="${ti}" data-g="${gi}">${icon('plus')} Tambah produk</button>
+        ${isLainTim(st.tim[ti]) ? '' : `${g.blok.map((k, ki) => blokHtml(k, `${p}.blok.${ki}`, ti, gi, ki, g.blok.length)).join('')}
+        <button class="btn sm ghost" data-act="addBlok" data-t="${ti}" data-g="${gi}">${icon('plus')} Tambah produk</button>`}
       </div>`;
     }
 
@@ -480,7 +485,7 @@ const Forms = (() => {
         Baris yang batch-nya dipilih manual tidak disentuh. Pilihan otomatis dihitung ulang setiap kali simpan. */
     async function autoCurah() {
       st.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { if ((k.batchDiambil || []).length && k.batchDiambil.every((x) => x._auto)) k.batchDiambil = []; })));
-      for (const t of st.tim) for (const g of t.bagian) for (const k of g.blok) {
+      for (const t of st.tim.filter((x) => !isLainTim(x))) for (const g of t.bagian) for (const k of g.blok) {
         if (!isProdukJadi(k) || (k.batchDiambil || []).length || !k.Produk.trim()) continue;
         const P = prodKey(k.Produk);
         const { batches } = await terpakai(k);   // sudah dikurangi ambilan baris lain di form ini
@@ -498,6 +503,9 @@ const Forms = (() => {
       const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
       const warn = [];
       const timRows = st.tim.map((t) => {
+        if (isLainTim(t)) { const org = [...new Set(t.bagian.flatMap((g) => g.orang.map((o) => o.Nama)))];   // 3.8.0
+          return `<div class="sub-card"><div class="hd"><span>Tim ${esc(t.NamaTim)} · ${esc(t.Skema || '')}</span><span class="small muted">${org.length} orang</span></div>
+            <div class="small"><b>Pekerjaan lain:</b> ${esc(t.PekerjaanTim || '')} · tidak masuk target</div><div class="small muted">${esc(org.join(', '))}</div></div>`; }
         const c = timTot(t);
         const orang = [...new Set(t.bagian.flatMap((g) => g.orang.map((o) => o.Nama)))];
         const prod = t.bagian.flatMap((g) => g.blok.map((k) => {
@@ -544,6 +552,11 @@ const Forms = (() => {
       if (!st.Tanggal) return 'Tanggal wajib diisi.';
       for (const t of st.tim) {
         if (!t.NamaTim) return 'Nama tim belum dipilih.';
+        if (isLainTim(t)) {   // 3.8.0
+          if (!String(t.PekerjaanTim || '').trim()) return `Tim ${t.NamaTim}: isi nama pekerjaannya.`;
+          if (!t.bagian.some((g) => g.orang.length)) return `Tim ${t.NamaTim}: personel hadir belum dipilih.`;
+          continue;
+        }
         for (const g of t.bagian) {
           if (!g.orang.length && Data.divisiOf(t) === Data.UTAMA) return `Tim ${t.NamaTim}: personel hadir belum dipilih.`;
           for (const k of g.blok) {
@@ -599,6 +612,8 @@ const Forms = (() => {
       if (sk) { const t0 = st.tim[+sk.dataset.t]; t0.Skema = t0.Skema === sk.dataset.skema ? '' : sk.dataset.skema; saveDraft(DK, st); return render(); }
       const dv = e.target.closest('[data-divisi]');
       if (dv) { const v = dv.dataset.divisi; st.tim[+dv.dataset.t].Divisi = Data.isUtama(v) ? '' : v; saveDraft(DK, st); return render(); }
+      const md = e.target.closest('[data-mode]');
+      if (md) { const t0 = st.tim[+md.dataset.t]; t0.Mode = md.dataset.mode; if (t0.Mode !== 'lain') t0.PekerjaanTim = ''; else if (!t0.Skema) t0.Skema = 'Harian'; saveDraft(DK, st); return render(); }
       const tg = e.target.closest('[data-target]');
       if (tg) { st.tim[+tg.dataset.t].Target = tg.dataset.target; saveDraft(DK, st); return render(); }
       const tc = e.target.closest('[data-tim]');
@@ -631,12 +646,15 @@ const Forms = (() => {
           const T = totals(st);
           // 3.7.0: tim 2/1 ton → tercapai = Harian, tidak = Training (tim & personel). Target disimpan sebagai angka ton.
           st.tim.forEach((t) => {
+            if (isLainTim(t)) { t.bagian.forEach((g) => { g.blok = []; }); if (!isMaster) delete t.Divisi; return; }   // 3.8.0
+            t.PekerjaanTim = '';
             const x = timTargetInfo(t, st.Tanggal);
             t.Target = String(x.ton);
             if (!isMaster) delete t.Divisi;
             if (x.ton < 4) { const sk = x.capai ? 'Harian' : 'Training'; t.Skema = sk; t.bagian.forEach((g) => g.orang.forEach((o) => { if (!String(o.Pekerjaan || '').trim()) o.Tipe = sk; })); }
           });
           const out = JSON.parse(JSON.stringify(st));
+          out.tim.forEach((t) => { delete t.Mode; });
           out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; delete k._kurang; if (!k.IDKerja) delete k.IDKerja; })));
           out.karungRusak = Object.entries(st.rusak || {}).filter(([id, v]) => toNum(v) > 0 && kerjaBuka.some((x) => x.id === id)).map(([IDKerja, v]) => ({ IDKerja, Lembar: Math.round(toNum(v)) }));
           out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));

@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.8.0', tgl: '2026-12-15', jenis: 'Fitur', isi: [
+    'Laporan: setiap tim punya pilihan Jenis kerja, "Rebagging produk" atau "Pekerjaan lain" (mis. sortir sak). Tim pekerjaan lain cukup diisi nama pekerjaan, skema, dan personel, tanpa baris produk.',
+    'Tim pekerjaan lain tidak masuk target dan KPI produktivitas. Di rincian laporan tampil sebagai "Pekerjaan lain".',
+    'Kolom baru PekerjaanTim di sheet Tim (ditambahkan otomatis).'] },
   { v: '3.7.3', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
     'Menu samping di laptop bisa digulir, jadi menu di bawah Kedatangan bahan (Karung, KPI, dll.) terlihat.',
     'Shift/line batch pindahan aplikasi A tidak lagi tampil sebagai tanggal mentah ("MON FEB 02 2026 …"), tetapi kembali seperti aslinya (mis. 2/2).'] },

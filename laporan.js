@@ -119,7 +119,7 @@ const Lap = (() => {
       const kgOrang = ton >= 4 ? Data.targetFor(tgl) : ton * 1000;
       const tx = Data.timTarget(kgOrang, ton < 4 ? bagObj.map((g) => ({ ...g, orang: g.orang.map((o) => ({ ...o, Tipe: '' })) })) : bagObj);
       const lemburJam = (h) => { const j = toNum(h.JamLembur) || Data.jamLembur(h); return j ? ` · lembur ${fmt.num(j)} jam` : ''; };
-      const tgtLine = dv !== Data.UTAMA ? `<div class="small"><span class="badge">${esc(dv)}</span> divisi lain · tidak masuk KPI &amp; target</div>`
+      const tgtLine = String(tm.PekerjaanTim || '').trim() ? `<div class="small"><b>Pekerjaan lain:</b> ${esc(tm.PekerjaanTim)} · tidak masuk target &amp; KPI</div>` : dv !== Data.UTAMA ? `<div class="small"><span class="badge">${esc(dv)}</span> divisi lain · tidak masuk KPI &amp; target</div>`
         : `<div class="small">Target ${fmt.num(ton)} t/orang${tx.orang ? ` · ${fmt.kg(tx.kg)}${tx.lembur ? ` (lembur ${fmt.num(tx.lembur)} orang·jam)` : ''}` : ''}${ton < 4 || String(tm.Skema || '').toLowerCase() === 'training' ? ' · <span class="muted">tidak masuk KPI produktivitas</span>' : ''}${tm.AlasanSkema ? ` · <span class="muted">${esc(tm.AlasanSkema)}</span>` : ''}</div>`;
       return `<div class="lap-tim">
         <div class="lap-tim-h"><b>Tim ${esc(tm.NamaTim || '-')}</b><span class="small muted">${esc(tm.Skema || '')}${tm.Forklift ? ' · forklift ' + esc(tm.Forklift) : ''}${toNum(tm.InnerJumlah) ? ' · inner ' + fmt.num(tm.InnerJumlah) : ''}${toNum(tm.SakPolosJumlah) ? ' · sak polos ' + fmt.num(tm.SakPolosJumlah) : ''}</span></div>
@@ -194,7 +194,7 @@ const Lap = (() => {
         const bl = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
         const bag = [...new Set(had.map((x) => x.IDBagian).concat(bl.map((x) => x.IDBagian)))]
           .sort((a, b) => toNum((had.find((x) => x.IDBagian === a) || {}).Bagian) - toNum((had.find((x) => x.IDBagian === b) || {}).Bagian));
-        return { NamaTim: str(tm.NamaTim), Divisi: str(tm.Divisi), Skema: str(tm.Skema), Target: str(tm.Target), Inner: str(tm.Inner), InnerJumlah: str(tm.InnerJumlah), Forklift: str(tm.Forklift),
+        return { NamaTim: str(tm.NamaTim), Divisi: str(tm.Divisi), PekerjaanTim: str(tm.PekerjaanTim), Mode: str(tm.PekerjaanTim) ? 'lain' : '', Skema: str(tm.Skema), Target: str(tm.Target), Inner: str(tm.Inner), InnerJumlah: str(tm.InnerJumlah), Forklift: str(tm.Forklift),
           AlasanSkema: str(tm.AlasanSkema), SakPolos: str(tm.SakPolos), SakPolosJumlah: str(tm.SakPolosJumlah),
           bagian: bag.map((bid, j) => { const h = had.filter((x) => x.IDBagian === bid);
             return { Bagian: toNum(h[0]?.Bagian) || j + 1, JamMulai: jam(h[0]?.JamMulai), JamSelesai: jam(h[0]?.JamSelesai), IstirahatLembur: str(h[0]?.IstirahatLembur),
@@ -211,7 +211,7 @@ const Lap = (() => {
           }) };
       }) };
     st.tim.forEach((tm) => { if (!tm.bagian.length) tm.bagian.push({ Bagian: 1, JamMulai: '', JamSelesai: '', orang: [], blok: [] }); });
-    st.tim.forEach((tm) => tm.bagian.forEach((g) => { if (!g.blok.length) g.blok.push({ Produk: '', QttBahan: '', QttHasil: '', Jenis: 'Produk jadi', KgSak: '', PesananKhusus: '' }); }));
+    st.tim.forEach((tm) => tm.bagian.forEach((g) => { if (!g.blok.length && !tm.PekerjaanTim) g.blok.push({ Produk: '', QttBahan: '', QttHasil: '', Jenis: 'Produk jadi', KgSak: '', PesananKhusus: '' }); }));
     await DB.kv('draft_edit_laporan', st);
     closeSheet(); location.hash = '#/input/laporan?edit=1';
   }

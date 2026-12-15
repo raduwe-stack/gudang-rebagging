@@ -220,6 +220,14 @@ const Data = (() => {
     FG_SEMENTARA: { label: 'FG sak sementara (kehabisan sak)', short: 'FG sak sementara' }
   };
   const isDel = (r) => !!String(r.Dihapus || '').trim();
+  /** 3.7.3: data pindahan aplikasi A — Shift/Line "1/2" terbaca Sheets sebagai tanggal ("SUN FEB 01 2026 …") → kembalikan ke "1/2". */
+  const BLN = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  function fixSL(v) {
+    const s = String(v || '').trim();
+    const m = s.match(/^[A-Z]{3} ([A-Z]{3}) (\d{2}) \d{4} /i);
+    if (m && BLN.includes(m[1].toUpperCase())) return `${+m[2]}/${BLN.indexOf(m[1].toUpperCase()) + 1}`;
+    return s;
+  }
   function jenisKey(r) {
     if (String(r.Jenis).toUpperCase() !== 'FG') return 'SB';
     return String(r.Kemasan).toUpperCase() === 'SAK BARU' ? 'FG_BARU' : 'FG_SEMENTARA';
@@ -265,7 +273,7 @@ const Data = (() => {
       else if (fgBaru) status = 'FG siap kirim';
       else { sisa = Math.max(0, qtt - a); status = !qc ? 'Menunggu QC' : sisa > 0.0001 ? 'Siap rebagging' : 'Selesai'; }
       return {
-        id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), shift: String(r.Shift || ''), line: String(r.Line || ''),
+        id: r.IDBatch, tanggal: d10(r.Tanggal), sl: fixSL(r['Shift/Line']), shift: String(r.Shift || ''), line: fixSL(r.Line),
         produk: prodKey(r.Produk), jenis: jk, jenisLabel: JENIS[jk].short, kemasan: r.Kemasan, tanda: String(r.Tanda || ''), asal, ref: r.RefBatch || '',
         qtt, qc, tglQc: d10(r.TglQC), tindakan: tdk, ambil: a, sisa, status,
         bisaRebag: qc === 'PASS' && !fgBaru && asal !== 'DIALIHKAN' && sisa > 0.0001,
@@ -320,5 +328,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
+    fixSL, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

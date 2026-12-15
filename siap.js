@@ -58,7 +58,7 @@ const Siap = (() => {
         const sisa = L.reduce((s, b) => s + b.sisa, 0);
         return `<div class="card"><div class="card-h"><h3>${esc(p)}</h3><span class="badge ${sisa > 0 ? 'ok' : ''}">${fmt.kg(sisa)}</span></div>
           ${L.map((b) => `<div class="item siap ${b.selesai ? 'selesai' : ''}"><div class="body">
-            <div class="t">${fmt.date(b.tanggal)} · ${esc(b.sl || '-')}</div>
+            <div class="t">${fmt.date(b.tanggal)} · ${esc(Data.fixSL(b.sl) || '-')}</div>
             <div class="s"><span class="tag">${esc(JL[b.jenis] || b.jenis)}</span> ${b.ambil > 0 && !b.selesai ? 'sebagian diambil · ' : ''}dari ${fmt.kg(b.qtt)}</div></div>
             <div class="r">${b.selesai ? '<span class="badge">Sudah direbagging</span>' : `<b>${fmt.kg(b.sisa)}</b><br><span class="small muted">sisa</span>`}</div></div>`).join('')}</div>`;
       }).join('') : emptyState('layers', 'Tidak ada batch', q ? 'Tidak ada yang cocok dengan pencarian.' : 'Belum ada batch QC PASS yang menunggu rebagging.'))

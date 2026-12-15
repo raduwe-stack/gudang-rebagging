@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.7.3', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
+    'Menu samping di laptop bisa digulir, jadi menu di bawah Kedatangan bahan (Karung, KPI, dll.) terlihat.',
+    'Shift/line batch pindahan aplikasi A tidak lagi tampil sebagai tanggal mentah ("MON FEB 02 2026 …"), tetapi kembali seperti aslinya (mis. 2/2).'] },
   { v: '3.7.2', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
     'Stok → Produksi: ketuk nama produk untuk melihat riwayat rebagging (tanggal, tim, divisi, qtt, batch asal, hasil, status laporan) dan daftar batch beserta sisanya.',
     'Stok → Bahan baku: ketuk nama bahan untuk melihat riwayat pemakaian JB/tier per laporan dan daftar kedatangan beserta JB yang tersisa.',

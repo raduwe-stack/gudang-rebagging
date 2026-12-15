@@ -106,7 +106,7 @@ const Lap = (() => {
           <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span><span>Losses <b>${fmt.num(bb - hh - sp)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp) / (bb - sp) : 0, 3)})</span>
             ${toNum(b.SisaSimpan) ? `<span>Disimpan <b>${fmt.num(b.SisaSimpan)}</b></span>` : ''}</div>
           ${bs.length ? `<div class="small"><b>Batch:</b> ${bs.map((x) => { const p = prod[x.IDBatch];
-            const lbl = p ? `${fmt.date(p.Tanggal)} ${esc(p['Shift/Line'] || '')}` : `${fmt.date(x.Tanggal)} ${esc(x.Line || '')}`;
+            const lbl = p ? `${fmt.date(p.Tanggal)} ${esc(Data.fixSL(p['Shift/Line']))}` : `${fmt.date(x.Tanggal)} ${esc(x.Line || '')}`;
             return `<span class="tag">${lbl} · ${fmt.num(x.QttDiambil)}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}</span>`; }).join(' ')}</div>` : ''}
           ${ts.length ? `<div class="small"><b>JB/tier:</b> ${ts.map((x) => `<span class="tag">${esc(x.KodeTier)} · ${fmt.num(x.Berat)}${x.Plat ? ' · ' + esc(x.Plat) : ''}</span>`).join(' ')}</div>` : ''}
           ${ss.length ? `<div class="small"><b>Simpanan dipakai:</b> ${ss.map((x) => `<span class="tag">${fmt.date(x.AsalTanggal)} · ${fmt.num(x.Qtt)}</span>`).join(' ')}</div>` : ''}

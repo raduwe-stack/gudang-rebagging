@@ -38,7 +38,7 @@ html[data-theme="light"] .sheet h3 { color:#0B5A4A; }
 html[data-theme="light"] .logo { background: transparent !important; box-shadow:none !important; width:auto !important; padding:0 !important; }
 html[data-theme="light"] .logo img { height:34px; display:block; }
 html[data-theme="light"] .sidebar .brand .logo img { height:46px; }
-html[data-theme="light"] .sidebar { position: sticky; overflow: hidden; }
+html[data-theme="light"] .sidebar { position: sticky; overflow-x: hidden; overflow-y: auto; }
 html[data-theme="light"] .sidebar .brand { flex-direction: column; align-items: flex-start !important; }
 @media (min-width: 1024px) {
 html[data-theme="light"] .view-head { position:relative; background: linear-gradient(120deg,#0B5A4A,#127A63); border-radius:24px; padding:26px 28px 40px; margin-bottom:22px; overflow:hidden; box-shadow:0 12px 32px rgba(11,90,74,.22); }
@@ -92,7 +92,7 @@ html[data-theme="dark"] .tbl th { background: rgba(243,154,30,.12) !important; c
 html[data-theme="dark"] .logo { background: transparent !important; box-shadow:none !important; width:auto !important; padding:0 !important; }
 html[data-theme="dark"] .logo img { height:34px; display:block; }
 html[data-theme="dark"] .sidebar .brand .logo img { height:46px; }
-html[data-theme="dark"] .sidebar { position: sticky; overflow: hidden; }
+html[data-theme="dark"] .sidebar { position: sticky; overflow-x: hidden; overflow-y: auto; }
 html[data-theme="dark"] .sidebar .brand { flex-direction: column; align-items: flex-start !important; }
 @media (min-width: 1024px) {
 html[data-theme="dark"] .view-head { position:relative; background: linear-gradient(120deg,#0B5A4A,#0A3F34); border-radius:24px; padding:26px 28px 40px; margin-bottom:22px; overflow:hidden; box-shadow:0 12px 32px rgba(11,90,74,.22); }

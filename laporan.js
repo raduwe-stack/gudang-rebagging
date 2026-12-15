@@ -204,7 +204,8 @@ const Lap = (() => {
                 IDKerja: pakai[b.IDBlok] || '', _kerjaManual: true,
                 simpananPakai: t.simpananPakai.filter((x) => x.IDBlok === b.IDBlok).map((x) => ({ IDBlokAsal: x.IDBlokAsal, Qtt: toNum(x.Qtt), AsalTanggal: d10(x.AsalTanggal), AsalTim: str(x.AsalTim), Bahan: str(x.Bahan) })),
                 batchDiambil: t.batchDiambil.filter((x) => x.IDBlok === b.IDBlok && String(x.Hitung).toUpperCase() !== 'TIDAK').map((x) => ({ IDBatch: x.IDBatch, Tanggal: d10(x.Tanggal), Line: str(x.Line),
-                  Produk: str(x.Produk), QttDiambil: toNum(x.QttDiambil), SisaA: x.SisaA, Status: str(x.Status), Kategori: str(x.Kategori) })),
+                  Produk: str(x.Produk), QttDiambil: toNum(x.QttDiambil), SisaA: x.SisaA, Status: str(x.Status), Kategori: str(x.Kategori),
+                  _auto: /^CRH/i.test(str(x.Line)) && !str(x.Kategori) })),   // 3.7.2: curah dihitung ulang otomatis saat edit
                 tierDiambil: t.tierDiambil.filter((x) => x.IDBlok === b.IDBlok).map((x) => ({ IDKedatangan: x.IDKedatangan, KodeTier: str(x.KodeTier), Urutan: x.Urutan, Bahan: str(x.Bahan),
                   Plat: str(x.Plat), TglDatang: d10(x.TglDatang), Berat: toNum(x.Berat) })) })) };
           }) };

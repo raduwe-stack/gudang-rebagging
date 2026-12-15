@@ -204,20 +204,22 @@ const Dash = (() => {
         <p class="small muted" style="margin:10px 0 0">Simpanan dipakai di laporan berikutnya lewat "Simpanan dipakai". Simpanan belum dihitung losses. ${isMaster ? 'Jika dihapus, seluruh sisanya dihitung sebagai losses pada tanggal penghapusan.' : 'Hanya Master yang bisa menghapus simpanan.'}</p>
       </div>` : tab === 'bahan' ? `<div class="card">
         ${bahan.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Bahan</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th><th class="n">JB sisa</th><th>Datang terakhir</th></tr></thead><tbody>
-          ${bahan.map((s) => `<tr><td><b>${esc(s.bahan)}</b><div class="small muted">${s.truk} truk</div></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td>
+          ${bahan.map((s) => `<tr class="tap" data-bahan="${esc(s.bahan)}"><td><b>${esc(s.bahan)}</b> <span class="small muted">›</span><div class="small muted">${s.truk} truk</div></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td>
             <td class="n"><b>${fmt.num(s.saldo)}</b></td><td class="n">${s.jbMasuk - s.jbKeluar}</td><td>${fmt.date(s.terakhir)}</td></tr>`).join('')}
           </tbody></table></div>` : emptyState('truck', 'Belum ada kedatangan bahan', 'Stok muncul setelah ada input kedatangan.')}
-        <p class="small muted" style="margin:10px 0 0">Masuk = berat tier dari Kedatangan. Keluar = tier yang diambil di laporan harian (TierDiambil / kolom Dikerjakan) + blok "Bahan baku" dengan nama sama. Satuan kg.</p>
+        <p class="small muted" style="margin:10px 0 0">Ketuk nama bahan untuk melihat kedatangan dan riwayat pemakaian. Masuk = berat tier dari Kedatangan. Keluar = tier yang diambil di laporan harian (TierDiambil / kolom Dikerjakan) + blok "Bahan baku" dengan nama sama. Satuan kg.</p>
       </div>` : `<div class="card">
         ${prod.length ? Charts.hbars(prod.slice(0, 12).map((p) => ({ label: p.produk, value: p.saldo, sub: `${p.sisaBatch} dari ${p.batch} batch belum habis` }))) +
           `<div class="table-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Produk</th><th class="n">Produksi (lolos QC)</th><th class="n">Sudah direbagging</th><th class="n">Sisa</th></tr></thead><tbody>
-          ${prod.map((s) => `<tr><td>${esc(s.produk)}</td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td><td class="n"><b>${fmt.num(s.saldo)}</b></td></tr>`).join('')}</tbody></table></div>`
+          ${prod.map((s) => `<tr class="tap" data-prod="${esc(s.produk)}"><td><b>${esc(s.produk)}</b> <span class="small muted">›</span></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td><td class="n"><b>${fmt.num(s.saldo)}</b></td></tr>`).join('')}</tbody></table></div>`
           : emptyState('layers', 'Belum ada data produksi', 'Data diambil dari tab Produksi.')}
-        <p class="small muted" style="margin:10px 0 0">Produksi = Qtt batch SB dan FG sak sementara yang tidak reject (termasuk menunggu QC). Sudah direbagging = jumlah yang diambil laporan per ID batch, termasuk kolom Rebagging aplikasi A. FG sak baru tidak dihitung karena tidak perlu rebagging. Satuan kg.</p>
+        <p class="small muted" style="margin:10px 0 0">Ketuk nama produk untuk melihat batch dan riwayat rebagging. Produksi = Qtt batch SB dan FG sak sementara yang tidak reject (termasuk menunggu QC). Sudah direbagging = jumlah yang diambil laporan per ID batch, termasuk kolom Rebagging aplikasi A. FG sak baru tidak dihitung karena tidak perlu rebagging. Satuan kg.</p>
       </div>`}
     </div>`;
     el.onclick = async (e) => {
       const b = e.target.closest('[data-tab]'); if (b) { location.hash = '#/stok?tab=' + b.dataset.tab; return; }
+      const pr = e.target.closest('[data-prod]'); if (pr) return riwayatProduk(t, pr.dataset.prod);
+      const bh = e.target.closest('[data-bahan]'); if (bh) return riwayatBahan(t, bh.dataset.bahan);
       const h = e.target.closest('[data-hapus]');
       if (h && isMaster) {
         if (!(await confirmSheet('Hapus simpanan?', `${h.dataset.lbl} akan dihitung sebagai losses hari ini. Tidak bisa dibatalkan.`, 'Hapus jadi losses', true))) return;
@@ -225,6 +227,84 @@ const Dash = (() => {
         toast('Simpanan dihapus · dihitung losses', 'ok'); App.refreshView();
       }
     };
+  }
+
+  // ================================================================ 3.7.2 RIWAYAT
+  /** Asal setiap blok laporan: { tanggal, tim, divisi, IDLaporan, status, hasil } */
+  function asalBlok(t) {
+    const lap = {}; t.laporan.forEach((l) => { lap[l.IDLaporan] = l; });
+    const tim = {}; t.tim.forEach((x) => { tim[x.IDTim] = x; });
+    const m = {};
+    t.blok.forEach((b) => { const tm = tim[b.IDTim]; if (!tm) return; const l = lap[tm.IDLaporan]; if (!l) return;
+      m[b.IDBlok] = { tanggal: String(l.Tanggal || '').slice(0, 10), tim: tm.NamaTim || '-', divisi: Data.divisiOf(tm, l), IDLaporan: l.IDLaporan, l,
+        hasil: b.ProdukHasil && prodKey(b.ProdukHasil) !== prodKey(b.Produk) ? prodKey(b.ProdukHasil) : '' }; });
+    return m;
+  }
+  const riwayatRow = (r) => `<div class="item ${r.id ? 'tap' : ''}" ${r.id ? `data-lap="${esc(r.id)}"` : ''}>
+      <div class="body"><div class="t">${r.tanggal ? fmt.date(r.tanggal) : '<span class="muted">tanpa tanggal</span>'} · ${esc(r.judul)}</div><div class="s">${r.sub}</div></div>
+      <div class="r"><b class="num">${fmt.num(r.qtt)}</b>${r.badge || ''}</div></div>`;
+  function bukaRiwayat(html) {
+    openSheet(html, (sh) => {
+      sh.addEventListener('click', (e) => {
+        const x = e.target.closest('[data-lap]'); if (x) { closeSheet(); setTimeout(() => Lap.detail(x.dataset.lap), 50); return; }
+        const tb = e.target.closest('[data-rtab]');
+        if (tb) { sh.querySelectorAll('[data-rtab]').forEach((b) => b.classList.toggle('on', b === tb)); sh.querySelectorAll('[data-rpane]').forEach((p) => { p.hidden = p.dataset.rpane !== tb.dataset.rtab; }); }
+        if (e.target.closest('[data-a=close]')) closeSheet();
+      });
+    });
+  }
+  /** Stok → Produksi → produk: daftar batch + riwayat rebagging (kapan, tim, qtt, batch asal). */
+  function riwayatProduk(t, P) {
+    const bs = Data.batches(t).filter((b) => b.produk === P && b.qc !== 'REJECT' && b.jenis !== 'FG_BARU' && b.asal !== 'DIALIHKAN').sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+    const byId = {}; bs.forEach((b) => { byId[b.id] = b; });
+    const asal = asalBlok(t);
+    const rows = (t.batchDiambil || []).filter((x) => byId[x.IDBatch] && String(x.Hitung).toUpperCase() !== 'TIDAK').map((x) => {
+      const b = byId[x.IDBatch], a = asal[x.IDBlok];
+      const bl = `batch ${fmt.date(b.tanggal)} ${esc(b.sl || b.line)}`;
+      if (!a) return { tanggal: '', judul: 'data lama aplikasi A', sub: bl, qtt: toNum(x.QttDiambil), sort: b.tanggal };
+      return { tanggal: a.tanggal, sort: a.tanggal, id: a.IDLaporan, judul: `Tim ${a.tim}${a.divisi !== Data.UTAMA ? ' · ' + a.divisi : ''}`, qtt: toNum(x.QttDiambil),
+        sub: `${bl}${a.hasil ? ` · jadi <b>${esc(a.hasil)}</b>` : ''}`, badge: `<div>${Views.statusBadge(a.l)}</div>` };
+    }).sort((a, b) => b.sort.localeCompare(a.sort));
+    const masuk = bs.reduce((s, b) => s + b.qtt, 0), keluar = bs.reduce((s, b) => s + Math.min(b.ambil, b.qtt), 0);
+    bukaRiwayat(`<h3>${esc(P)}</h3>
+      <div class="row3 small" style="margin-bottom:10px"><div><div class="muted">Masuk</div><b class="num">${fmt.kg(masuk)}</b></div><div><div class="muted">Direbagging</div><b class="num">${fmt.kg(keluar)}</b></div><div><div class="muted">Sisa</div><b class="num">${fmt.kg(masuk - keluar)}</b></div></div>
+      <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Riwayat rebagging (${rows.length})</button><button data-rtab="b">Batch (${bs.length})</button></div>
+      <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? `<div class="list">${rows.map(riwayatRow).join('')}</div>` : '<p class="small muted">Belum ada rebagging.</p>'}</div>
+      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list">${bs.map((b) => `<div class="item"><div class="body"><div class="t">${fmt.date(b.tanggal)} · ${esc(b.sl || b.line)}</div>
+        <div class="s">${esc(b.jenisLabel)} · qtt ${fmt.num(b.qtt)} · diambil ${fmt.num(b.ambil)}</div></div><div class="r"><b class="num">${fmt.num(b.sisa)}</b><div><span class="badge ${b.sisa > 0.0001 ? 'warn' : 'ok'}">${esc(b.status)}</span></div></div></div>`).join('')}</div></div>
+      <p class="small muted">Ketuk riwayat untuk membuka laporannya.</p>
+      <button class="btn block" data-a="close">Tutup</button>`);
+  }
+  /** Stok → Bahan baku → bahan: kedatangan + riwayat pemakaian JB/tier per laporan. */
+  function riwayatBahan(t, B) {
+    const ked = t.kedatangan.filter((k) => !isDel(k) && (prodKey(k.Bahan) || '-') === B).sort((a, b) => String(b['Tanggal datang']).localeCompare(String(a['Tanggal datang'])));
+    const kedIds = new Set(ked.map((k) => k.ID));
+    const taken = new Set((t.tierDiambil || []).map((x) => x.IDKedatangan + '|' + x.KodeTier));
+    const tiers = t.tier.filter((x) => !isDel(x) && kedIds.has(x['ID Kedatangan']));
+    const asal = asalBlok(t);
+    const grup = new Map();
+    (t.tierDiambil || []).filter((x) => (prodKey(x.Bahan) || '-') === B || kedIds.has(x.IDKedatangan)).forEach((x) => {
+      const g = grup.get(x.IDBlok) || { kode: [], qtt: 0 }; g.kode.push(x.KodeTier); g.qtt += toNum(x.Berat); grup.set(x.IDBlok, g); });
+    const rows = [...grup.entries()].map(([id, g]) => { const a = asal[id];
+      const sub = `${g.kode.length} JB · ${esc(g.kode.join(', '))}`;
+      return a ? { tanggal: a.tanggal, sort: a.tanggal, id: a.IDLaporan, judul: `Tim ${a.tim}${a.divisi !== Data.UTAMA ? ' · ' + a.divisi : ''}`, qtt: g.qtt, sub, badge: `<div>${Views.statusBadge(a.l)}</div>` }
+        : { tanggal: '', sort: '', judul: 'data lama', qtt: g.qtt, sub }; });
+    tiers.forEach((x) => { const dk = String(x.Dikerjakan || '').trim();
+      if (dk && !taken.has(x['ID Kedatangan'] + '|' + x['Kode tier'])) rows.push({ tanggal: dk.slice(0, 10), sort: dk.slice(0, 10), judul: 'dikerjakan (aplikasi lama)', qtt: toNum(x['Berat (kg)']), sub: `JB ${esc(x['Kode tier'])}` }); });
+    rows.sort((a, b) => b.sort.localeCompare(a.sort));
+    const s = Data.stokBahan(t).find((x) => x.bahan === B) || { masuk: 0, keluar: 0, saldo: 0 };
+    const kedRow = (k) => { const ts = tiers.filter((x) => x['ID Kedatangan'] === k.ID);
+      const sisa = ts.filter((x) => !taken.has(k.ID + '|' + x['Kode tier']) && !String(x.Dikerjakan || '').trim());
+      return `<div class="item"><div class="body"><div class="t">${fmt.date(k['Tanggal datang'])}${k.Plat ? ' · ' + esc(k.Plat) : ''}</div>
+        <div class="s">${ts.length} JB · ${fmt.kg(ts.reduce((a, x) => a + toNum(x['Berat (kg)']), 0))}${k.Status ? ' · ' + esc(k.Status) : ''}</div></div>
+        <div class="r"><b class="num">${fmt.num(sisa.reduce((a, x) => a + toNum(x['Berat (kg)']), 0))}</b><div class="small muted">${sisa.length} JB sisa</div></div></div>`; };
+    bukaRiwayat(`<h3>${esc(B)}</h3>
+      <div class="row3 small" style="margin-bottom:10px"><div><div class="muted">Masuk</div><b class="num">${fmt.kg(s.masuk)}</b></div><div><div class="muted">Keluar</div><b class="num">${fmt.kg(s.keluar)}</b></div><div><div class="muted">Saldo</div><b class="num">${fmt.kg(s.saldo)}</b></div></div>
+      <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Riwayat pemakaian (${rows.length})</button><button data-rtab="b">Kedatangan (${ked.length})</button></div>
+      <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? `<div class="list">${rows.map(riwayatRow).join('')}</div>` : '<p class="small muted">Belum ada pemakaian.</p>'}</div>
+      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list">${ked.map(kedRow).join('') || '<p class="small muted">Tidak ada kedatangan.</p>'}</div></div>
+      <p class="small muted">Ketuk riwayat untuk membuka laporannya.</p>
+      <button class="btn block" data-a="close">Tutup</button>`);
   }
 
   return { dashboard, stok };

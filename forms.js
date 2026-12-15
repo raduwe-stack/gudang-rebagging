@@ -508,6 +508,10 @@ const Forms = (() => {
             if (ada > 0) warn.push(`Tim ${t.NamaTim} · ${P}: batch produksi belum dipilih (stok ${fmt.kg(ada)}). Stok tidak akan berkurang.`);
           }
           if (isBahanBaku(k) && !nb.length) warn.push(`Tim ${t.NamaTim} · ${P}: JB bahan belum dipilih.`);
+          if (isProdukJadi(k) && nb.length && !nb.every((x) => x._auto)) {   // 3.7.2: batch manual harus sama dengan bahan
+            const tb = nb.reduce((a, x) => a + toNum(x.QttDiambil), 0) + pakaiSimpanan(k);
+            if (Math.abs(tb - toNum(k.QttBahan)) > 0.5) warn.push(`Tim ${t.NamaTim} · ${P}: batch dipilih ${fmt.kg(tb)}, bahan ${fmt.kg(toNum(k.QttBahan))}. Stok hanya berkurang sesuai batch.`);
+          }
           if (k._kurang) warn.push(`Tim ${t.NamaTim} · ${P}: stok curah kurang ${fmt.kg(k._kurang)} dari bahan yang ditulis.`);
           const autoTxt = nb.length && nb.every((x) => x._auto) ? `<div class="small muted">otomatis FIFO: ${nb.map((x) => `${fmt.date(x.Tanggal)} ${esc(x.Line)} ${fmt.num(x.QttDiambil)}`).join(' + ')}</div>` : '';
           return `<tr><td>${esc(P + H)}${autoTxt}</td><td class="n">${fmt.num(toNum(k.QttBahan))}</td><td class="n">${fmt.num(toNum(k.QttHasil))}</td><td class="n">${nb.length ? nb.length + (isBahanBaku(k) ? ' JB' : ' batch') : '<span class="badge bad">0</span>'}</td></tr>`;

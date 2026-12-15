@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.7.2', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
+    'Stok → Produksi: ketuk nama produk untuk melihat riwayat rebagging (tanggal, tim, divisi, qtt, batch asal, hasil, status laporan) dan daftar batch beserta sisanya.',
+    'Stok → Bahan baku: ketuk nama bahan untuk melihat riwayat pemakaian JB/tier per laporan dan daftar kedatangan beserta JB yang tersisa.',
+    'Edit laporan: batch curah yang dulu diambil otomatis dihitung ulang sesuai bahan yang baru.',
+    'Review laporan: peringatan jika total batch yang dipilih tidak sama dengan bahan.'] },
   { v: '3.7.1', tgl: '2026-12-14', jenis: 'Perbaikan', isi: [
     'Divisi utama "Opersak" sekarang bernama "Rebagging" (data lama otomatis ikut).',
     'Tim divisi lain (Granul, Supply, CRF, dll.) tidak wajib mengisi nama personel.'] },

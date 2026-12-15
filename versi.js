@@ -8,6 +8,15 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.9.0', tgl: '2026-12-15', jenis: 'Fitur', isi: [
+    'Menu baru Master data (khusus Master): Master produk dan Roster.',
+    'Master produk: daftar produk/bahan baku beserta kategori, target bawaan (4/2/1 ton), dan isi sak. Bisa diisi sekali dari nama yang sudah pernah dipakai. Setelah diisi, pilihan produk di semua input hanya dari daftar ini, dan laporan memberi peringatan bila produk belum ada di master.',
+    'Roster: nama yang diketik manual di laporan otomatis masuk sebagai "nama baru". Master bisa menyetujui, menolak, mengganti nama, menggabungkan nama ganda, atau menonaktifkan. Ganti nama dan gabung ikut mengubah nama di laporan lama, jadi riwayat KPI tetap satu orang. Nama tidak pernah dihapus.',
+    'PDF laporan harian (Master): tombol "Cetak PDF" di rincian laporan Final dan di pencarian tanggal Laporan. Berisi semua laporan Final tanggal itu (format seperti aplikasi B) dan tersimpan di folder Drive "Gudang Rebagging - PDF / Laporan Harian".',
+    'Rekap PDF (Master): tombol "Rekap PDF" di Dashboard, sesuai periode dan filter yang dipilih. Tersimpan di folder "Gudang Rebagging - PDF / Rekap".',
+    'Backup otomatis setiap malam (±01.00): salinan spreadsheet disimpan 30 hari, backup tanggal 1 setiap bulan disimpan seterusnya, di folder "Gudang Rebagging - Backup".',
+    'Histori: 20 catatan per halaman. Catatan yang lebih lama dari 30 hari dihapus otomatis setiap malam.',
+    'Antrean kirim: 20 per halaman, yang sudah terkirim hanya ditampilkan 30 hari terakhir.'] },
   { v: '3.8.1', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
     'Riwayat rebagging (Stok → Produksi) dan riwayat pemakaian (Stok → Bahan baku) dikelompokkan per tanggal dengan total qtt. Ketuk tanggal untuk melihat rincian tim hari itu.'] },
   { v: '3.8.0', tgl: '2026-12-15', jenis: 'Fitur', isi: [

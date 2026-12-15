@@ -13,7 +13,7 @@
 /** Tabel yang disimpan di HP untuk dibaca offline (tabel khusus Master hanya dikirim server untuk Master). */
 const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'lain', 'simpananPakai', 'kedatangan', 'tier', 'riwayatTier', 'tierDiambil', 'batchDiambil', 'catatan',
   'rebaggingLog', 'produksi', 'riwayatQc', 'histori', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai',
-  'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname'];
+  'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname', 'master', 'roster'];
 
 const Sync = (() => {
   let running = false;

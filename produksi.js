@@ -524,16 +524,19 @@ const Prod = (() => {
 
   // ================================================================ HISTORI (Master)
   async function histori(el, ctx) {
-    const rows = (await DB.table('histori')).slice().reverse();
+    const rows = (await DB.table('histori')).slice().sort((a, b) => String(b.Waktu).localeCompare(String(a.Waktu)));
     const q = String(ctx.query.q || '').toLowerCase();
     const list = rows.filter((r) => !q || [r.Aksi, r.Data, r.Detail, r.Oleh].join(' ').toLowerCase().includes(q));
-    el.innerHTML = `<div class="view"><div class="view-head"><h1>Histori</h1><p>Semua perubahan data produksi, QC, kedatangan, dan tier</p></div>
+    const pg = paginate(list, ctx.query.hal);   // 3.9.0: 20 per halaman
+    el.innerHTML = `<div class="view"><div class="view-head"><h1>Histori</h1><p>Catatan perubahan data · disimpan 30 hari, yang lebih lama dihapus otomatis setiap malam</p></div>
       <div class="card"><div class="field"><label>Cari</label><input class="input" id="hq" value="${esc(ctx.query.q || '')}" placeholder="mis. Hapus, ZNCU, KD-261210"></div>
       <div class="small muted" style="margin-bottom:8px">${list.length} catatan</div>
-      ${list.length ? `<div class="list">${list.slice(0, 300).map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Aksi)} · ${esc(r.Data)}</div>
-        <div class="s">${esc(r.Waktu)} · ${esc(r.Oleh || '')}</div>${r.Detail ? `<div class="s">${esc(r.Detail)}</div>` : ''}</div></div>`).join('')}</div>` : emptyState('list', 'Belum ada histori', '')}
+      ${list.length ? `<div class="list">${pg.rows.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Aksi)} · ${esc(r.Data)}</div>
+        <div class="s">${esc(r.Waktu)} · ${esc(r.Oleh || '')}</div>${r.Detail ? `<div class="s">${esc(r.Detail)}</div>` : ''}</div></div>`).join('')}</div>${pg.html}` : emptyState('list', 'Belum ada histori', '')}
       </div></div>`;
-    $('#hq', el).onchange = (e) => { location.hash = '#/histori?q=' + encodeURIComponent(e.target.value); };
+    const go = (o) => { const p = new URLSearchParams({ ...(ctx.query.q ? { q: ctx.query.q } : {}), ...o }); location.hash = '#/histori?' + p.toString(); };
+    $('#hq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/histori' + (v ? '?q=' + encodeURIComponent(v) : ''); };
+    el.onclick = (e) => { const h = e.target.closest('[data-hal]'); if (h && !h.disabled) go({ hal: h.dataset.hal }); };
   }
 
   return { page, detail, form, kedatanganPage, histori };

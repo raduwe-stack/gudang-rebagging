@@ -10,6 +10,7 @@
    ============================================================ */
 const Auth = (() => {
   const KEY = 'rb_token';
+  const SESI = 'rb_sesi';   // 3.8.2: sesi aplikasi 30 hari dari server (setelah sekali login Google)
   let gsiReady = false;
   let waiters = [];
   let onLogin = null;
@@ -55,6 +56,15 @@ const Auth = (() => {
     },
 
     token() { return localStorage.getItem(KEY); },
+    /** 3.8.2: sesi aplikasi yang masih berlaku (sisa > 1 menit), atau null */
+    sesi() {
+      const t = localStorage.getItem(SESI); if (!t) return null;
+      try { const o = JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return o.x * 1000 > Date.now() + 60000 ? t : null; } catch (e) { return null; }
+    },
+    simpanSesi(t) { if (t && String(t).indexOf('app.') === 0) localStorage.setItem(SESI, t); },
+    hapusSesi() { localStorage.removeItem(SESI); },
+    /** Ada login tersimpan (sesi aplikasi atau token Google). */
+    adaLogin() { return !!(this.sesi() || this.token()); },
     claims() { const t = this.token(); return t ? decode(t) : null; },
     /** true jika token tidak ada / kedaluwarsa (dengan margin 2 menit) */
     expired() {
@@ -82,12 +92,13 @@ const Auth = (() => {
     },
 
     async ensureFresh() {
+      const s = this.sesi(); if (s) return s;   // 3.8.2: tidak perlu minta token Google tiap jam
       if (!this.expired()) return this.token();
       return this.refresh();
     },
 
     signOut() {
-      localStorage.removeItem(KEY);
+      localStorage.removeItem(KEY); localStorage.removeItem(SESI);
       try { google.accounts.id.disableAutoSelect(); } catch (e) {}
     }
   };

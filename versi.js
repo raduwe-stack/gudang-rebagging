@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.8.2', tgl: '2026-12-16', jenis: 'Perbaikan', isi: [
+    'Kirim data jauh lebih cepat: data langsung dikirim dan tampil "Terkirim" begitu server menerima. Setelah itu hanya data yang berubah yang dimuat ulang (dulu semua tabel dimuat ulang setiap kali kirim).',
+    'Server membaca setiap sheet cukup sekali per permintaan.',
+    'Sesi login 30 hari: setelah sekali login Google, HP tidak perlu login ulang setiap jam. Akun yang dinonaktifkan Master tetap langsung tidak bisa masuk.'] },
   { v: '3.8.1', tgl: '2026-12-15', jenis: 'Perbaikan', isi: [
     'Riwayat rebagging (Stok → Produksi) dan riwayat pemakaian (Stok → Bahan baku) dikelompokkan per tanggal dengan total qtt. Ketuk tanggal untuk melihat rincian tim hari itu.'] },
   { v: '3.8.0', tgl: '2026-12-15', jenis: 'Fitur', isi: [

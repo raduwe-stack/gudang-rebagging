@@ -29,7 +29,11 @@ const Api = {
     }
     let j;
     try { j = await res.json(); } catch (e) { throw Object.assign(new Error('Balasan server tidak terbaca (cek URL API di config.js)'), { code: 'NETWORK' }); }
-    if (!j.ok) throw Object.assign(new Error(j.error || 'Terjadi kesalahan'), { code: j.code || 'ERROR' });
+    if (!j.ok) {
+      if (j.code === 'AUTH' && String(idToken).indexOf('app.') === 0) Auth.hapusSesi();   // sesi tidak berlaku → pakai login Google lagi
+      throw Object.assign(new Error(j.error || 'Terjadi kesalahan'), { code: j.code || 'ERROR' });
+    }
+    if (j.sesi) Auth.simpanSesi(j.sesi);   // 3.8.2: sesi aplikasi 30 hari
     return j.data;
   }
 };

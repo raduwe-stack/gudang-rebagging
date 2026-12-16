@@ -245,12 +245,15 @@ const App = (() => {
         ctx.boot = await DB.kv('boot');
         if (!currentRoute().startsWith('input/')) refreshView();   // jangan ganggu form yang sedang diisi
       }
-      if (e.type === 'done') {
+      if (e.type === 'sent') {   // 3.8.2: langsung saat server menerima, sebelum data dimuat ulang
         updateNet();
-        if (e.error) handleError(e.error);
         if (e.sent) toast(`${e.sent} data terkirim ke spreadsheet`, 'ok');
         if (e.rejected) toast(`${e.rejected} data ditolak server. Cek di Riwayat.`, 'bad', { label: 'Lihat', fn: () => { location.hash = '#/riwayat'; } });
         if (e.sent || e.rejected) { const r = currentRoute(); if (!r.startsWith('input/')) refreshView(); }
+      }
+      if (e.type === 'done') {
+        updateNet();
+        if (e.error) handleError(e.error);
       }
     });
     window.addEventListener('hashchange', refreshView);
@@ -263,11 +266,11 @@ const App = (() => {
     $('#themeBtn').addEventListener('click', toggleTheme);
 
     const saved = await DB.kv('user');
-    if (saved && Auth.token()) {
+    if (saved && Auth.adaLogin()) {
       await enterApp(saved);                                   // buka langsung, walau offline
       if (navigator.onLine) {
         const go = () => Sync.run().catch(handleError);
-        if (Auth.ready) go(); else document.addEventListener('gsi-ready', go, { once: true });
+        if (Auth.ready || Auth.sesi()) go(); else document.addEventListener('gsi-ready', go, { once: true });
         setTimeout(() => { if (!Auth.ready) go(); }, 4000);
       }
     } else if (localStorage.getItem('rb_viewer')) {

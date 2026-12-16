@@ -15,8 +15,24 @@ const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'lain', 'simpananPak
   'rebaggingLog', 'produksi', 'riwayatQc', 'histori', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai',
   'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname'];
 
+/** 3.8.2: tabel yang berubah per jenis transaksi → setelah kirim cukup tabel ini yang dimuat ulang (jauh lebih cepat).
+    boot = daftar produk/bahan/tim ikut diperbarui. Jenis yang tidak ada di sini → muat ulang semua. */
+const H = 'histori';
+const PRODUKSI_T = ['produksi', 'riwayatQc', 'batchDiambil', H];
+const LAPORAN_T = ['laporan', 'tim', 'blok', 'kehadiran', 'lain', 'simpananPakai', 'simpananHapus', 'batchDiambil', 'tierDiambil', 'riwayatTier', 'tier', 'karungMutasi', 'karungKerja', 'sortir', H];
+const KED_T = ['kedatangan', 'tier', 'riwayatTier', H];
+const KARUNG_T = ['karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname', H];
+const REFRESH_TIPE = {
+  produksi: { t: PRODUKSI_T, boot: true }, produksi_ubah: { t: PRODUKSI_T, boot: true }, produksi_hapus: { t: PRODUKSI_T }, qc: { t: PRODUKSI_T }, tindakan_reject: { t: PRODUKSI_T, boot: true },
+  laporan_harian: { t: LAPORAN_T, boot: true }, laporan_edit: { t: LAPORAN_T.concat(['batchDiambil']), boot: true }, laporan_kembalikan: { t: ['laporan', H] }, setujui_laporan: { t: ['laporan', H] },
+  simpanan_hapus: { t: ['simpananHapus', H] },
+  kedatangan: { t: KED_T, boot: true }, kedatangan_status: { t: KED_T }, kedatangan_ubah: { t: KED_T, boot: true }, kedatangan_hapus: { t: KED_T }, tier_dikerjakan: { t: KED_T },
+  target_produktivitas: { t: ['pwaTarget'] }, kpi_nilai: { t: ['pwaKpiNilai'] }, kpi_definisi: { t: ['pwaKpi'] }, catatan: { t: ['catatan'] },
+  karung_buka: { t: KARUNG_T }, karung_tambah: { t: KARUNG_T }, karung_koreksi: { t: KARUNG_T }, karung_batal: { t: KARUNG_T }, karung_tutup: { t: KARUNG_T }, sortir_bast: { t: KARUNG_T }, opname: { t: KARUNG_T }
+};
+
 const Sync = (() => {
-  let running = false;
+  let running = false, lagi = false;
   const listeners = new Set();
   const emit = (e) => listeners.forEach((f) => f(e));
 
@@ -29,7 +45,7 @@ const Sync = (() => {
     };
     await DB.put('outbox', item);
     emit({ type: 'queue' });
-    setTimeout(() => run(), 300);
+    setTimeout(() => run({ refreshData: false }), 100);   // 3.8.2: kirim segera, muat ulang hanya tabel yang berubah
     return item;
   }
 
@@ -39,10 +55,12 @@ const Sync = (() => {
   }
 
   async function run({ refreshData = true } = {}) {
-    if (running || !navigator.onLine) return;
+    if (!navigator.onLine) return;
+    if (running) { lagi = true; return; }   // 3.8.2: input baru saat sedang kirim → langsung dikirim setelahnya (tidak menunggu 1 menit)
     if (typeof App !== 'undefined' && (!App.ctx.user || App.ctx.user.peran === 'VIEWER')) return;   // Viewer tanpa login: tidak ada sinkron
     running = true; emit({ type: 'start' });
     let sent = 0, rejected = 0, error = null;
+    const tipe = new Set();
     try {
       const items = (await pending()).sort((a, b) => a.createdAt - b.createdAt);
       for (let i = 0; i < items.length; i += 20) {
@@ -54,30 +72,42 @@ const Sync = (() => {
           const it = batch.find((x) => x.uuid === r.uuid);
           if (!it) continue;
           it.tries++; it.lastTry = Date.now();
-          if (r.status === 'ok' || r.status === 'duplikat') { it.status = 'terkirim'; it.ref = r.ref; it.sentAt = Date.now(); sent++; }
+          if (r.status === 'ok' || r.status === 'duplikat') { it.status = 'terkirim'; it.ref = r.ref; it.sentAt = Date.now(); sent++; tipe.add(it.type); }
           else if (r.status === 'ditolak') { it.status = 'ditolak'; it.pesan = r.pesan; rejected++; }
           else { it.pesan = r.pesan; }
           await DB.put('outbox', it);
         }
       }
       await prune();
-      if (sent || refreshData) await refresh();
+      if (sent || rejected) emit({ type: 'sent', sent, rejected });   // langsung tampil "Terkirim"
+      if (refreshData) await refresh();
+      else if (sent) await refresh(sebagian(tipe));
       await DB.kv('lastSync', Date.now());
     } catch (e) {
       error = e;
     } finally {
       running = false;
       emit({ type: 'done', sent, rejected, error });
+      if (lagi) { lagi = false; setTimeout(() => run({ refreshData: false }), 0); }
     }
   }
 
+  /** Gabungan tabel yang perlu dimuat ulang untuk jenis transaksi yang baru terkirim (null = semua). */
+  function sebagian(tipe) {
+    const t = new Set(); let boot = false;
+    for (const x of tipe) { const r = REFRESH_TIPE[x]; if (!r) return null; r.t.forEach((n) => t.add(n)); if (r.boot) boot = true; }
+    return { tables: [...t], boot };
+  }
+
   /** Ambil ulang data referensi & tabel dari server ke HP. */
-  async function refresh() {
+  async function refresh(part) {
     if (!navigator.onLine) return;
-    const boot = await Api.call('bootstrap');
-    await DB.kv('boot', boot);
-    await DB.kv('user', boot.user);
-    const data = await Api.call('read', { tables: DATA_TABLES });
+    const tables = part ? part.tables.filter((n) => DATA_TABLES.includes(n)) : DATA_TABLES;
+    const [boot, data] = await Promise.all([   // 3.8.2: dua permintaan berjalan bersamaan
+      !part || part.boot ? Api.call('bootstrap') : null,
+      Api.call('read', { tables })
+    ]);
+    if (boot) { await DB.kv('boot', boot); await DB.kv('user', boot.user); }
     for (const [name, rows] of Object.entries(data)) await DB.saveTable(name, rows);
     await DB.kv('lastRefresh', Date.now());
     emit({ type: 'data' });

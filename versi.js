@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.11.0', tgl: '2026-12-16', jenis: 'Fitur', isi: [
+    'Draft laporan baru tersimpan juga di server (tab baru "Draft Laporan", satu draft per akun), sekitar 15 detik setelah berhenti mengetik dan saat keluar dari form.',
+    'Buka form laporan di perangkat lain dengan akun yang sama: draft yang lebih baru otomatis dilanjutkan ("Draft dilanjutkan dari HP Android, diubah 14.20").',
+    'Setelah laporan dikirim atau form dikosongkan, draft di server ikut dihapus, jadi perangkat lain mulai dari form baru.',
+    'Draft tidak masuk sheet Laporan: tidak mengurangi stok dan tidak masuk KPI. Draft Edit laporan tetap hanya di perangkat.'] },
   { v: '3.10.0', tgl: '2026-12-16', jenis: 'Fitur', isi: [
     'Roster: "+ Tambah nama" bisa banyak nama sekaligus, satu nama per baris (bisa tempel dari WhatsApp/Excel). Pratinjau menunjukkan jumlah nama baru; nama yang sudah ada dan nama ganda dilewati.',
     'Roster: tombol "Pilih beberapa" untuk mencentang banyak nama (ada "Pilih semua"), lalu Aktifkan atau Nonaktifkan sekaligus.',

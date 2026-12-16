@@ -14,7 +14,35 @@ const Forms = (() => {
     a[ks[ks.length - 1]] = v;
   }
   let draftTimer;
-  const saveDraft = (key, state) => { clearTimeout(draftTimer); draftTimer = setTimeout(() => DB.kv(key, state), 400); };
+  const saveDraft = (key, state) => {
+    if (key === 'draft_laporan') { state._diubah = Date.now(); DS.jadwal(state); }   // 3.11.0: ikut disimpan di server
+    clearTimeout(draftTimer); draftTimer = setTimeout(() => DB.kv(key, state), 400);
+  };
+
+  /** 3.11.0: draft laporan baru disimpan juga di server (satu per akun) supaya bisa dilanjutkan di perangkat lain. */
+  const perangkat = () => { const u = navigator.userAgent;
+    return (/Android/i.test(u) ? 'HP Android' : /iPhone|iPad/i.test(u) ? 'iPhone/iPad' : /Windows/i.test(u) ? 'Laptop Windows' : /Mac/i.test(u) ? 'Mac' : /Linux/i.test(u) ? 'Linux' : 'Perangkat lain'); };
+  const DS = {
+    timer: null, pending: null,
+    jadwal(st) { this.pending = st; clearTimeout(this.timer); this.timer = setTimeout(() => this.unggah(), 15000); },
+    batal() { clearTimeout(this.timer); this.pending = null; },
+    async unggah() {
+      clearTimeout(this.timer);
+      const st = this.pending; this.pending = null;
+      if (!st) return;
+      if (!navigator.onLine) { await DB.kv('draft_laporan_belum', true); return; }
+      try {
+        const r = await Api.call('draft', { aksi: 'simpan', isi: JSON.stringify(st), diubah: st._diubah, perangkat: perangkat() }, { timeout: 25000 });
+        await DB.kv('draft_laporan_belum', false);
+        if (r && r.ok === false) toast('Draft di perangkat lain lebih baru. Buka ulang form laporan untuk memakainya.', 'bad');
+      } catch (e) { await DB.kv('draft_laporan_belum', true); }
+    },
+    async hapus() { this.batal(); await DB.kv('draft_laporan_belum', false);
+      if (navigator.onLine) Api.call('draft', { aksi: 'hapus', diubah: Date.now(), perangkat: perangkat() }).catch(() => {}); },
+    ambil() { return navigator.onLine ? Api.call('draft', { aksi: 'ambil' }, { timeout: 15000 }) : Promise.reject(new Error('offline')); }
+  };
+  window.addEventListener('hashchange', () => { if (DS.pending) DS.unggah(); });   // keluar dari form → langsung diunggah
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && DS.pending) DS.unggah(); });
 
   function datalist(id, items) {
     return `<datalist id="${id}">${items.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
@@ -24,7 +52,7 @@ const Forms = (() => {
   const newBlok = () => ({ Produk: '', QttBahan: '', QttHasil: '', Jenis: 'Produk jadi', KgSak: '', PesananKhusus: '' });
   const newBagian = (n) => ({ Bagian: n, JamMulai: '07:00', JamSelesai: '16:00', IstirahatLembur: '', orang: [], blok: [newBlok()] });
   const newTim = (name) => ({ NamaTim: name, Divisi: '', Skema: '', Target: '', Inner: '', InnerJumlah: '', Forklift: '', AlasanSkema: '', SakPolos: '', SakPolosJumlah: '', bagian: [newBagian(1)] });
-  const newLaporan = () => ({ Tanggal: todayISO(), Status: 'Final', tim: [newTim('A')] });
+  const newLaporan = () => ({ Tanggal: todayISO(), Status: 'Final', tim: [newTim('A')], rusak: {}, sortirIn: {} });   // 3.11.0: rusak/sortirIn ikut (tombol Kosongkan dulu error)
 
   // 3.7.0: losses = bahan − hasil − disimpan (simpanan belum dihitung losses sampai dihapus Master)
   function blokCalc(k) {
@@ -639,7 +667,7 @@ const Forms = (() => {
         case 'pickSumber': return pickSumber(+d.t, +d.g, +d.k);
         case 'reset':
           if (!(await confirmSheet('Kosongkan form?', 'Draf laporan ini akan dihapus dari HP.', 'Kosongkan', true))) return;
-          st = newLaporan(); await DB.kv(DK, null); break;
+          st = newLaporan(); await DB.kv(DK, null); if (DK === 'draft_laporan') DS.hapus(); break;
         case 'save': {
           if (st._final && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi keterangan edit di bagian atas', 'bad'); }
           const err = validate();
@@ -666,8 +694,8 @@ const Forms = (() => {
             out.IDLaporan = st._editId; out.Alasan = String(st._alasan || '').trim();
             delete out._editId; delete out._alasan; delete out._foreman; delete out._final; delete out._catatan;
             await Sync.enqueue('laporan_edit', out, `Edit laporan ${fmt.date(st.Tanggal)} · ${st._foreman || ''} · hasil ${fmt.kg(T.h)}`);
-          } else await Sync.enqueue('laporan_harian', out,
-            `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`);
+          } else { DS.batal(); await Sync.enqueue('laporan_harian', out,
+            `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`); }
           await DB.kv(DK, null);
           toast(navigator.onLine ? 'Laporan dikirim · menunggu keputusan Master' : 'Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');
           location.hash = '#/riwayat';
@@ -679,6 +707,30 @@ const Forms = (() => {
     await muatStok();
     await muatSimpanan();
     render();
+    if (!modeEdit && !prefill) cekDraftServer();
+
+    /** 3.11.0: ambil draft dari server; pakai jika lebih baru dan form belum diubah sejak dibuka. */
+    async function cekDraftServer() {
+      const awal = st._diubah || 0;
+      let sv;
+      try { sv = await DS.ambil(); } catch (e) { return; }
+      if (!location.hash.startsWith('#/input/laporan') || (st._diubah || 0) !== awal) return;   // sudah pindah halaman / sudah mengetik
+      const svT = Number(sv && sv.diubah) || 0;
+      if (svT > awal) {
+        const jam = new Date(svT).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        if (!sv.isi) {   // draft sudah dikirim / dikosongkan di perangkat lain
+          if (!awal) return;
+          st = newLaporan(); await DB.kv(DK, null); aktif = 0;
+          toast(`Draft lama sudah dikirim atau dikosongkan di ${sv.perangkat === 'terkirim' ? 'perangkat lain' : (sv.perangkat || 'perangkat lain')} (${jam}). Form dimulai baru.`);
+        } else {
+          try { st = JSON.parse(sv.isi); } catch (e) { return; }
+          st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {};
+          await DB.kv(DK, st); aktif = st._aktif || 0;
+          toast(`Draft dilanjutkan dari ${sv.perangkat || 'perangkat lain'}, diubah ${jam}`, 'ok');
+        }
+        await muatSimpanan(); render();
+      } else if (awal > svT && (await DB.kv('draft_laporan_belum'))) { DS.jadwal(st); DS.unggah(); }   // draft offline belum terunggah
+    }
   }
 
   // ================================================================ KEDATANGAN BAHAN

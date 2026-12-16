@@ -141,7 +141,7 @@ const App = (() => {
     const pend = ctx.user ? (await Sync.pending()).length : 0;
     n.classList.toggle('off', !navigator.onLine);
     n.classList.toggle('syncing', !!state?.syncing);
-    t.textContent = state?.syncing ? 'Mengirim…' : !navigator.onLine ? (pend ? `Offline · ${pend}` : 'Offline') : (pend ? `${pend} menunggu` : 'Online');
+    t.textContent = state?.syncing ? (state.kirim ? 'Mengirim…' : 'Memuat data…') : !navigator.onLine ? (pend ? `Offline · ${pend}` : 'Offline') : (pend ? `${pend} menunggu` : 'Online');
   }
 
   // ---------------------------------------------------------------- login / logout
@@ -168,7 +168,7 @@ const App = (() => {
       await DB.kv('user', me);
       await enterApp(me);
       DB.persist();
-      Sync.refresh().then(async () => { ctx.boot = await DB.kv('boot'); refreshView(); }).catch(handleError);
+      Sync.refresh({ penuh: true }).then(async () => { ctx.boot = await DB.kv('boot'); refreshView(); }).catch(handleError);
     } catch (err) {
       Auth.signOut();
       showLogin(err.message);
@@ -239,14 +239,14 @@ const App = (() => {
     Auth.setOnLogin(onLogin);
     Sync.start();
     Sync.on(async (e) => {
-      if (e.type === 'start') updateNet({ syncing: true });
+      if (e.type === 'start') updateNet({ syncing: true, kirim: e.kirim });
+      if (e.type === 'muat') updateNet({ syncing: true, kirim: 0 });
       if (e.type === 'queue') updateNet();
       if (e.type === 'data') {
         ctx.boot = await DB.kv('boot');
         if (!currentRoute().startsWith('input/')) refreshView();   // jangan ganggu form yang sedang diisi
       }
       if (e.type === 'sent') {   // 3.8.2: langsung saat server menerima, sebelum data dimuat ulang
-        updateNet();
         if (e.sent) toast(`${e.sent} data terkirim ke spreadsheet`, 'ok');
         if (e.rejected) toast(`${e.rejected} data ditolak server. Cek di Riwayat.`, 'bad', { label: 'Lihat', fn: () => { location.hash = '#/riwayat'; } });
         if (e.sent || e.rejected) { const r = currentRoute(); if (!r.startsWith('input/')) refreshView(); }

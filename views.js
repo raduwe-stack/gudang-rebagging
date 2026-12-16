@@ -147,6 +147,7 @@ const Views = (() => {
           <button class="btn" data-act="refresh">${icon('refresh')} Muat ulang data</button>
         </div>
       </div>
+      ${waktuCard()}
       <div class="card"><h3>Tampilan</h3>
         <div class="seg" id="themeSeg"><button data-theme-set="light" class="${App.theme() === 'light' ? 'on' : ''}">Terang</button><button data-theme-set="dark" class="${App.theme() === 'dark' ? 'on' : ''}">Gelap (malam)</button></div>
         <p class="small muted" style="margin:8px 0 0">Mode terang paling jelas di bawah matahari. Mode gelap nyaman di kantor/malam dan hemat baterai.</p></div>
@@ -164,12 +165,25 @@ const Views = (() => {
       if (a.dataset.act === 'refresh') {
         if (!navigator.onLine) return toast('Sedang offline', 'bad');
         a.disabled = true; a.innerHTML = '<span class="spinner dark"></span> Memuat…';
-        try { await Sync.refresh(); toast('Data diperbarui', 'ok'); } catch (err) { App.handleError(err); }
+        try { await Sync.refresh({ penuh: true }); toast('Data diperbarui', 'ok'); } catch (err) { App.handleError(err); }
         App.refreshView();
       }
       if (a.dataset.act === 'users') usersSheet(ctx);
       if (a.dataset.act === 'logout') App.logout();
     };
+  }
+
+  /** 3.8.3: pengukur waktu permintaan ke server. */
+  function waktuCard() {
+    const NAMA = { segar: 'Muat data', sync: 'Kirim data', me: 'Cek akun', bootstrap: 'Data referensi', read: 'Baca tabel', siap: 'Daftar siap', users: 'Daftar pengguna', saveUser: 'Simpan pengguna' };
+    const l = Api.waktu();
+    if (!l.length) return '';
+    const dt = (ms) => ms == null ? '–' : (ms / 1000).toFixed(1).replace('.', ',') + ' dtk';
+    return `<div class="card"><h3>Waktu permintaan terakhir</h3>
+      <p class="small muted" style="margin:0 0 8px">Total = dari tombol sampai balasan tiba. Server = kerja Google Apps Script. Selisihnya = internet + menyalakan server.</p>
+      <div class="table-wrap"><table class="tbl small"><thead><tr><th>Jam</th><th>Aksi</th><th class="n">Total</th><th class="n">Server</th></tr></thead><tbody>
+      ${l.map((x) => `<tr><td>${new Date(x.w).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</td><td>${esc(NAMA[x.a] || x.a)}</td><td class="n">${dt(x.t)}</td><td class="n">${dt(x.s)}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
   }
 
   async function usersSheet(ctx) {

@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.8.3', tgl: '2026-12-16', jenis: 'Perbaikan', isi: [
+    'Buka aplikasi jauh lebih cepat: server mencatat kapan setiap tabel berubah, jadi HP hanya mengambil tabel yang berubah sejak terakhir dimuat (dulu selalu 25 tabel).',
+    'Saat aplikasi kembali ke layar, perubahan dari pengguna lain ikut dimuat (hanya yang berubah).',
+    'Tulisan status jujur: "Mengirim…" hanya saat ada data dikirim, selain itu "Memuat data…". Aplikasi tetap bisa dipakai selama memuat.',
+    'Menu Akun → "Waktu permintaan terakhir": lama setiap permintaan dalam detik (total dan kerja server).',
+    'Tombol "Muat ulang data" tetap mengambil semua tabel. Muat ulang penuh juga berjalan otomatis seminggu sekali, untuk menangkap data yang diubah langsung di spreadsheet.'] },
   { v: '3.8.2', tgl: '2026-12-16', jenis: 'Perbaikan', isi: [
     'Kirim data jauh lebih cepat: data langsung dikirim dan tampil "Terkirim" begitu server menerima. Setelah itu hanya data yang berubah yang dimuat ulang (dulu semua tabel dimuat ulang setiap kali kirim).',
     'Server membaca setiap sheet cukup sekali per permintaan.',

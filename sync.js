@@ -21,6 +21,9 @@ const PENUH_TIAP = 7 * 24 * 3600 * 1000;
 
 const Sync = (() => {
   let running = false, lagi = false;
+  // 3.12: cek perubahan berkala (HP & laptop akun sama cepat sinkron)
+  let lastCek = Date.now(), lastUbah = Date.now();
+  const CEPAT = 55 * 1000, LAMBAT = 180 * 1000, DIAM_SETELAH = 10 * 60 * 1000;
   const listeners = new Set();
   const emit = (e) => listeners.forEach((f) => f(e));
 
@@ -42,7 +45,7 @@ const Sync = (() => {
     return (await DB.all('outbox')).filter((x) => x.status === 'menunggu' && (!user || x.email === user.email));
   }
 
-  async function run({ refreshData = true } = {}) {
+  async function run({ refreshData = true, diam = false } = {}) {
     if (!navigator.onLine) return;
     if (running) { lagi = true; return; }   // 3.8.2: input baru saat sedang kirim → langsung dikirim setelahnya (tidak menunggu 1 menit)
     if (typeof App !== 'undefined' && (!App.ctx.user || App.ctx.user.peran === 'VIEWER')) return;   // Viewer tanpa login: tidak ada sinkron
@@ -50,7 +53,8 @@ const Sync = (() => {
     let sent = 0, rejected = 0, error = null;
     try {
       const items = (await pending()).sort((a, b) => a.createdAt - b.createdAt);
-      emit({ type: 'start', kirim: items.length });   // 3.8.3: label "Mengirim…" hanya bila memang ada data dikirim
+      if (!diam || items.length) emit({ type: 'start', kirim: items.length });   // 3.8.3: label "Mengirim…" hanya bila memang ada data dikirim
+      if (refreshData) lastCek = Date.now();
       for (let i = 0; i < items.length; i += 20) {
         const batch = items.slice(i, i + 20);
         const res = await Api.call('sync', {
@@ -68,7 +72,7 @@ const Sync = (() => {
       }
       await prune();
       if (sent || rejected) emit({ type: 'sent', sent, rejected });   // langsung tampil "Terkirim"
-      if (refreshData || sent) { emit({ type: 'muat' }); await refresh(); }
+      if (refreshData || sent) { if (!diam || sent) emit({ type: 'muat' }); await refresh(); }
       await DB.kv('lastSync', Date.now());
     } catch (e) {
       error = e;
@@ -95,8 +99,19 @@ const Sync = (() => {
     if (penuh) await DB.kv('lastFull', Date.now());
     await DB.kv('lastRefresh', Date.now());
     const berubah = Object.keys(res.data || {}).length;
+    if (berubah || res.boot) lastUbah = Date.now();
     if (berubah || res.boot) emit({ type: 'data', berubah });
     return { berubah, boot: !!res.boot };
+  }
+
+  /** 3.12: dipanggil berkala & saat jendela difokuskan. Tiap ±1 menit; setelah 10 menit tanpa perubahan, tiap 3 menit. */
+  async function cekBerkala(fokus) {
+    if (document.visibilityState !== 'visible' || !navigator.onLine || running) return;
+    const now = Date.now(), jeda = fokus ? 10 * 1000 : (now - lastUbah > DIAM_SETELAH ? LAMBAT : CEPAT);
+    if ((await pending()).length) return run({ refreshData: true, diam: true });
+    if (now - lastCek < jeda) return;
+    lastCek = now;
+    return run({ refreshData: true, diam: true });
   }
 
   /** Simpan riwayat "terkirim" maksimal 200 terakhir agar HP tidak penuh. */
@@ -112,7 +127,8 @@ const Sync = (() => {
     start() {
       window.addEventListener('online', () => run());
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run(); });   // 3.8.3: cek perubahan (murah: hanya tabel berubah)
-      setInterval(() => run({ refreshData: false }), APP_CONFIG.SYNC_INTERVAL);
+      setInterval(() => cekBerkala(false), 15 * 1000);
+      window.addEventListener('focus', () => cekBerkala(true));
     }
   };
 })();

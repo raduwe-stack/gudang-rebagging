@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.12', tgl: '2026-12-16', jenis: 'Fitur', isi: [
+    'HP dan laptop dengan akun sama cepat sinkron: selama aplikasi tampil di layar, perubahan dicek sekitar tiap 1 menit dan langsung saat jendela diklik. Setelah 10 menit tanpa perubahan, cek melambat ke tiap 3 menit, lalu cepat lagi begitu ada perubahan.',
+    'Server lebih ringan saat menyimpan: rumus ditulis sekaligus per kolom, baris terakhir tabel dan cek data ganda tidak lagi membaca tabel penuh, dan Log tidak dibaca ulang setiap laporan.',
+    'Sheet Sync (penanda anti-kirim-ganda) dirapikan setiap malam: baris lebih dari 60 hari dihapus, supaya kirim data tidak makin lambat dari bulan ke bulan.'] },
   { v: '3.11.0', tgl: '2026-12-16', jenis: 'Fitur', isi: [
     'Draft laporan baru tersimpan juga di server (tab baru "Draft Laporan", satu draft per akun), sekitar 15 detik setelah berhenti mengetik dan saat keluar dari form.',
     'Buka form laporan di perangkat lain dengan akun yang sama: draft yang lebih baru otomatis dilanjutkan ("Draft dilanjutkan dari HP Android, diubah 14.20").',

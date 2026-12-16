@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.10.0', tgl: '2026-12-16', jenis: 'Fitur', isi: [
+    'Roster: "+ Tambah nama" bisa banyak nama sekaligus, satu nama per baris (bisa tempel dari WhatsApp/Excel). Pratinjau menunjukkan jumlah nama baru; nama yang sudah ada dan nama ganda dilewati.',
+    'Roster: tombol "Pilih beberapa" untuk mencentang banyak nama (ada "Pilih semua"), lalu Aktifkan atau Nonaktifkan sekaligus.',
+    'Roster: tombol "Setujui semua" untuk nama baru dari laporan.'] },
   { v: '3.9.0', tgl: '2026-12-16', jenis: 'Fitur', isi: [
     'Menu baru Master data (khusus Master): Master produk dan Roster.',
     'Master produk: daftar produk/bahan baku beserta kategori, target bawaan (4/2/1 ton), dan isi sak. Bisa diisi sekali dari nama yang sudah pernah dipakai. Setelah diisi, pilihan produk di semua input hanya dari daftar ini, dan laporan memberi peringatan bila produk belum ada di master.',

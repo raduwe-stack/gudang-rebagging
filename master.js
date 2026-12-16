@@ -1,5 +1,5 @@
 /* ============================================================
-   FILE: master.js — Master data: Master produk & Roster (3.9.0, khusus Master)
+   FILE: master.js — Master data: Master produk & Roster (3.9.0, khusus Master; roster massal 3.10.0)
    ------------------------------------------------------------
    Master produk : pilihan produk/bahan di semua input. Bila sudah diisi, input hanya
                    menawarkan produk aktif dari daftar ini (nama ganda tidak muncul lagi).
@@ -12,6 +12,7 @@ const MasterData = (() => {
   const TIPE = ['Borongan', 'Harian', 'Training'];
   const nk = (v) => String(v == null ? '' : v).trim().replace(/\s+/g, ' ').toUpperCase();
   const aktif = (r) => String(r.Aktif).toUpperCase() !== 'TIDAK';
+  let pilih = false; const dipilih = new Set();   // 3.10.0: mode pilih banyak di Roster
   const kirim = async (type, data, label) => {
     await Sync.enqueue(type, data, label); closeSheet();
     toast(navigator.onLine ? 'Disimpan dan sedang dikirim' : 'Tersimpan di HP, dikirim saat online', 'ok'); App.refreshView();
@@ -24,8 +25,9 @@ const MasterData = (() => {
 
   async function page(el, ctx) {
     const tab = ctx.query.tab === 'roster' ? 'roster' : 'produk';
+    if (tab !== 'roster') { pilih = false; dipilih.clear(); }
     const t = await DB.tables(['master', 'roster', 'kehadiran', 'tim', 'laporan']);
-    const pend = (await Sync.pending()).filter((x) => x.type === 'master_produk' || x.type === 'roster');
+    const pend = (await Sync.pending()).filter((x) => x.type === 'master_produk' || x.type === 'roster' || x.type === 'roster_banyak');
     const nBaru = t.roster.filter((r) => String(r.Status).toLowerCase() === 'baru').length;
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Master data</h1><p>Daftar produk dan nama personel yang dipakai sebagai pilihan di semua input</p></div>
@@ -129,27 +131,55 @@ const MasterData = (() => {
     const akt = list.filter((r) => st(r) !== 'baru' && st(r) !== 'ditolak' && st(r) !== 'digabung' && aktif(r));
     const non = list.filter((r) => st(r) !== 'baru' && (st(r) === 'ditolak' || st(r) === 'digabung' || !aktif(r)));
     const info = (r) => { const n = nk(r.Nama); return `${esc(r.Tipe || 'Borongan')}${r.TimDefault ? ' · tim ' + esc(r.TimDefault) : ''} · ${hari[n] ? hari[n].size + ' hari, terakhir ' + fmt.date(akhir[n]) : 'belum pernah hadir'}`; };
-    const row = (r) => `<div class="item tap" data-n="${esc(r.Nama)}"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${info(r)}</div>
+    const cek = (r) => pilih ? `<input type="checkbox" class="rcek" data-c="${esc(r.Nama)}" ${dipilih.has(r.Nama) ? 'checked' : ''} style="width:22px;height:22px;margin-right:10px;flex:none">` : '';
+    const row = (r) => `<div class="item tap" data-n="${esc(r.Nama)}">${cek(r)}<div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${info(r)}</div>
       ${r.Catatan && st(r) === 'digabung' ? `<div class="s">${esc(r.Catatan)}</div>` : ''}</div>
       <div class="r">${st(r) === 'digabung' ? '<span class="badge">Digabung</span>' : st(r) === 'ditolak' ? '<span class="badge bad">Ditolak</span>' : aktif(r) ? '' : '<span class="badge">Nonaktif</span>'}</div></div>`;
-    body.innerHTML = `<div class="card"><div class="row2"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}"><button class="btn" data-a="tambah">+ Tambah nama</button></div></div>
+    body.innerHTML = `<div class="card"><div class="row2"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}"><button class="btn" data-a="tambah">+ Tambah nama</button></div>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">${pilih
+          ? `<button class="btn sm" data-a="semua">Pilih semua</button><button class="btn sm" data-a="batal">Selesai memilih</button><span class="small muted" style="align-self:center">${dipilih.size} dipilih</span>`
+          : `<button class="btn sm" data-a="pilih">${icon('check')} Pilih beberapa (aktifkan / nonaktifkan)</button>`}</div>
+        ${pilih && dipilih.size ? `<div class="row2" style="margin-top:10px"><button class="btn primary" data-a="on">Aktifkan (${dipilih.size})</button><button class="btn danger" data-a="off">Nonaktifkan (${dipilih.size})</button></div>` : ''}</div>
       ${baru.length ? `<div class="card" style="border:1px solid var(--warn)"><h3>Nama baru dari laporan (${baru.length})</h3>
         <p class="small muted">Nama yang diketik manual di laporan. Setujui jika benar, gabungkan jika sebenarnya orang yang sudah ada (salah tulis), tolak jika keliru.</p>
+        ${baru.length > 1 ? `<button class="btn sm primary" data-a="setujuiSemua" style="margin-bottom:8px">Setujui semua (${baru.length})</button>` : ''}
         <div class="list">${baru.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${info(r)}${r.Catatan ? ' · ' + esc(r.Catatan) : ''}</div>
           <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-ok="${esc(r.Nama)}">Setujui</button><button class="btn sm" data-gab="${esc(r.Nama)}">Gabungkan…</button><button class="btn sm danger" data-tolak="${esc(r.Nama)}">Tolak</button></div></div></div>`).join('')}</div></div>` : ''}
       <div class="card"><h3>Aktif (${akt.length})</h3>${akt.length ? `<div class="list">${akt.map(row).join('')}</div>` : emptyState('users', 'Tidak ada nama', '')}</div>
-      ${non.length ? `<div class="card"><details><summary><b>Nonaktif, digabung, ditolak (${non.length})</b></summary><div class="list" style="margin-top:8px">${non.map(row).join('')}</div></details></div>` : ''}
+      ${non.length ? `<div class="card"><details${pilih ? ' open' : ''}><summary><b>Nonaktif, digabung, ditolak (${non.length})</b></summary><div class="list" style="margin-top:8px">${non.map(row).join('')}</div></details></div>` : ''}
       <p class="small muted">Nama tidak pernah dihapus agar riwayat kehadiran & KPI tetap utuh. Ganti nama dan gabung ikut mengubah nama di laporan lama.</p>`;
     $('#rq', body).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/master?tab=roster' + (v ? '&q=' + encodeURIComponent(v) : ''); };
     const find = (n) => all.find((r) => r.Nama === n);
+    const ulang = () => rosterTab(body, t, ctx);
     body.onclick = async (e) => {
+      const c = e.target.closest('[data-c]');
+      if (pilih && (c || e.target.closest('[data-n]'))) {   // mode pilih: ketuk baris = centang
+        const n = c ? c.dataset.c : e.target.closest('[data-n]').dataset.n;
+        if (dipilih.has(n)) dipilih.delete(n); else dipilih.add(n);
+        return ulang();
+      }
+      const ab = e.target.closest('[data-a]')?.dataset.a;
+      if (ab === 'pilih') { pilih = true; dipilih.clear(); return ulang(); }
+      if (ab === 'batal') { pilih = false; dipilih.clear(); return ulang(); }
+      if (ab === 'semua') { const semua = [...akt, ...non.filter((r) => !['ditolak', 'digabung'].includes(st(r)))];
+        if (semua.every((r) => dipilih.has(r.Nama))) dipilih.clear(); else semua.forEach((r) => dipilih.add(r.Nama)); return ulang(); }
+      if (ab === 'on' || ab === 'off') {
+        const nama = [...dipilih], kata = ab === 'on' ? 'Aktifkan' : 'Nonaktifkan';
+        if (!(await confirmSheet(`${kata} ${nama.length} nama?`, nama.slice(0, 30).join(', ') + (nama.length > 30 ? ` dan ${nama.length - 30} lainnya` : '') + (ab === 'off' ? '. Nama nonaktif tidak muncul di pilihan personel laporan. Riwayat tetap utuh.' : ''), kata, ab === 'off'))) return;
+        pilih = false; dipilih.clear();
+        return kirim('roster_banyak', { aksi: ab === 'on' ? 'aktifkan' : 'nonaktifkan', Nama: nama }, `${kata} ${nama.length} nama`);
+      }
+      if (ab === 'setujuiSemua') {
+        if (!(await confirmSheet(`Setujui ${baru.length} nama baru?`, baru.map((r) => r.Nama).join(', ') + '. Periksa dulu nama yang mirip dengan nama lama; yang salah tulis sebaiknya digabungkan.', 'Setujui semua'))) return;
+        return kirim('roster_banyak', { aksi: 'setujui', Nama: baru.map((r) => r.Nama) }, `Setujui ${baru.length} nama baru`);
+      }
       const ok = e.target.closest('[data-ok]'); if (ok) return kirim('roster', { aksi: 'setujui', Nama: ok.dataset.ok }, `Setujui nama ${ok.dataset.ok}`);
       const gb = e.target.closest('[data-gab]'); if (gb) return gabungSheet(find(gb.dataset.gab), all);
       const tl = e.target.closest('[data-tolak]');
       if (tl) { if (await confirmSheet(`Tolak ${tl.dataset.tolak}?`, 'Nama tidak muncul lagi di pilihan personel. Laporan yang sudah memakai nama ini tidak berubah. Jika orangnya sebenarnya sudah ada, pakai "Gabungkan".', 'Tolak', true))
         kirim('roster', { aksi: 'tolak', Nama: tl.dataset.tolak }, `Tolak nama ${tl.dataset.tolak}`); return; }
       const it = e.target.closest('[data-n]'); if (it) return rosterSheet(find(it.dataset.n), all);
-      const a = e.target.closest('[data-a=tambah]'); if (a) rosterSheet(null, all);
+      if (ab === 'tambah') tambahBanyakSheet(all);
     };
   }
 
@@ -174,6 +204,42 @@ const MasterData = (() => {
         const d = { Tipe: segVal(sh, 'rt'), TimDefault: $('#rtim', sh).value.trim(), Aktif: segVal(sh, 'ra') !== 'Tidak' };
         if (baru) return kirim('roster', { aksi: 'tambah', Nama: nama, ...d }, `Tambah nama ${nama}`);
         kirim('roster', { aksi: 'ubah', Nama: r.Nama, NamaBaru: nama !== r.Nama ? nama : '', ...d }, nama !== r.Nama ? `Ganti nama ${r.Nama} → ${nama}` : `Ubah roster ${r.Nama}`);
+      };
+    });
+  }
+
+  /** 3.10.0: tambah banyak nama sekaligus, satu nama per baris (bisa tempel dari WhatsApp/Excel). */
+  function tambahBanyakSheet(all) {
+    const ada = new Set(all.map((x) => nk(x.Nama)));
+    openSheet(`<h3>Tambah nama</h3>
+      <div class="field"><label>Nama (satu nama per baris)</label>
+        <textarea class="input" id="tbn" rows="8" placeholder="Andi&#10;Budi Santoso&#10;Joko" style="resize:vertical"></textarea>
+        <p class="small muted" style="margin:6px 0 0">Bisa tempel daftar dari WhatsApp atau Excel. Nomor urut di depan nama (1. / 1) / -) dibuang otomatis.</p></div>
+      <div class="field"><label>Tipe bawaan (untuk semua nama di atas)</label>${seg('tbt', TIPE, 'Borongan')}</div>
+      <div class="field"><label>Tim bawaan (opsional)</label><input class="input" id="tbtim" placeholder="mis. A"></div>
+      <div id="tbinfo" class="small muted" style="margin-bottom:10px"></div>
+      <button class="btn primary block" id="tbsave">Simpan</button>`, (sh) => {
+      segWire(sh);
+      const urai = () => {
+        const lihat = new Set(), baru = [], sudah = [], ganda = [];
+        $('#tbn', sh).value.split(/[\n;]+/).forEach((x) => {
+          const n = x.replace(/^\s*(\d+\s*[.)\-:]|[-•*])\s*/, '').trim().replace(/\s+/g, ' ');
+          if (!n) return;
+          const k = nk(n);
+          if (ada.has(k)) sudah.push(n); else if (lihat.has(k)) ganda.push(n); else { lihat.add(k); baru.push(n); }
+        });
+        return { baru, sudah, ganda };
+      };
+      const info = () => { const u = urai();
+        $('#tbinfo', sh).innerHTML = !u.baru.length && !u.sudah.length ? '' : `<b>${u.baru.length} nama baru</b>${u.sudah.length ? ` · ${u.sudah.length} sudah ada, dilewati (${esc(u.sudah.slice(0, 8).join(', '))}${u.sudah.length > 8 ? '…' : ''})` : ''}${u.ganda.length ? ` · ${u.ganda.length} ganda di daftar dibuang` : ''}`;
+        $('#tbsave', sh).textContent = u.baru.length ? `Simpan ${u.baru.length} nama` : 'Simpan'; };
+      $('#tbn', sh).oninput = info;
+      $('#tbsave', sh).onclick = () => {
+        const u = urai();
+        if (!u.baru.length) return toast(u.sudah.length ? 'Semua nama sudah ada di roster' : 'Isi minimal satu nama', 'bad');
+        const d = { Tipe: segVal(sh, 'tbt'), TimDefault: $('#tbtim', sh).value.trim() };
+        if (u.baru.length === 1) return kirim('roster', { aksi: 'tambah', Nama: u.baru[0], Aktif: true, ...d }, `Tambah nama ${u.baru[0]}`);
+        kirim('roster_banyak', { aksi: 'tambah', Nama: u.baru, ...d }, `Tambah ${u.baru.length} nama`);
       };
     });
   }

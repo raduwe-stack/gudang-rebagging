@@ -83,6 +83,7 @@ const Dash = (() => {
           <select class="input" data-f="tim"><option value="">Semua tim</option>${timList.map((p) => `<option ${f.tim === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
           ${divList.length > 1 || f.divisi ? `<select class="input" data-f="divisi"><option value="">Semua divisi</option>${divList.map((p) => `<option ${f.divisi === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
           <button class="btn sm" data-act="csv" title="Unduh data terfilter (CSV)">${icon('list')} CSV</button>
+          ${ctx.user.peran === 'MASTER' ? `<button class="btn sm" data-act="rekappdf" title="Simpan rekap periode ini sebagai PDF di Drive">${icon('note')} Rekap PDF</button>` : ''}
         </div>
       </div>
       ${!rows.length && !kedIn.length ? `<div class="card">${emptyState('chart', 'Tidak ada data pada filter ini', 'Coba ubah periode atau pilih "Semua produk".')}</div>` : `
@@ -123,6 +124,7 @@ const Dash = (() => {
       const p = e.target.closest('[data-preset]');
       if (p) return save(p.dataset.preset === 'custom' ? { preset: 'custom', dari: f.dari, sampai: f.sampai } : { preset: p.dataset.preset });
       if (e.target.closest('[data-act=csv]')) downloadCSV(rows, f);
+      if (e.target.closest('[data-act=rekappdf]')) return Pdf.rekap({ f, all, rows, hd, S, T, byProd, byTim, belumFinal, periodLabel });   // 3.9.0
     };
     el.onchange = (e) => { const k = e.target.dataset.f; if (k) save({ [k]: e.target.value }); };
     const rq = el.querySelector('[data-rkq]');

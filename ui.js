@@ -130,3 +130,11 @@ function emptyState(ic, title, text, btnHtml = '') {
 function skeleton(n = 4) {
   return `<div class="stats">${'<div class="skel box"></div>'.repeat(n)}</div><div class="card">${'<div class="skel line"></div>'.repeat(5)}</div>`;
 }
+
+/** 3.9.0: halaman daftar (20 per halaman). Hasil { rows, html } — html = tombol ‹ Hal n/N › dengan data-hal. */
+function paginate(list, page, per = 20) {
+  const n = Math.max(1, Math.ceil(list.length / per)), p = Math.min(Math.max(1, +page || 1), n);
+  const html = n > 1 ? `<div class="pager" style="justify-content:center;margin-top:12px"><button class="btn sm" data-hal="${p - 1}" ${p > 1 ? '' : 'disabled'}>‹ Sebelumnya</button>
+    <span class="small muted">Hal ${p} dari ${n}</span><button class="btn sm" data-hal="${p + 1}" ${p < n ? '' : 'disabled'}>Berikutnya ›</button></div>` : '';
+  return { rows: list.slice((p - 1) * per, p * per), html, page: p };
+}

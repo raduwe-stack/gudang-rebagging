@@ -74,16 +74,19 @@ const Views = (() => {
   async function riwayat(el, ctx) {
     const tab = 'antrean';   // v2.1.0: daftar laporan pindah ke halaman Laporan
     const user = await DB.kv('user');
-    const out = (await DB.all('outbox')).filter((x) => x.email === user.email).sort((a, b) => b.createdAt - a.createdAt);
+    // 3.9.0: yang sudah terkirim hanya ditampilkan 30 hari terakhir (data di HP tidak dihapus); 20 per halaman
+    const batas = Date.now() - 30 * 864e5;
+    const out = (await DB.all('outbox')).filter((x) => x.email === user.email && (x.status !== 'terkirim' || (x.sentAt || x.createdAt) >= batas)).sort((a, b) => b.createdAt - a.createdAt);
+    const pg = paginate(out, ctx.query.hal);
     const t = await DB.tables(['laporan', 'tim', 'blok']);
     const rows = flatBlok(t);
     const laps = [...t.laporan].sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal))).slice(0, 60);
     const ST = { menunggu: ['warn', 'Menunggu kirim', 'clock'], terkirim: ['ok', 'Terkirim', 'check'], ditolak: ['bad', 'Ditolak', 'alert'] };
 
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>Antrean kirim</h1><p>Data yang diinput dari HP ini: menunggu, terkirim, atau ditolak. Daftar laporan ada di menu <a href="#/laporan">Laporan</a>.</p></div>
+      <div class="view-head"><h1>Antrean kirim</h1><p>Data yang diinput dari HP ini: menunggu, terkirim (30 hari terakhir), atau ditolak. Daftar laporan ada di menu <a href="#/laporan">Laporan</a>.</p></div>
       ${tab === 'antrean' ? `<div class="card">
-        ${out.length ? `<div class="list">${out.slice(0, 100).map((x) => {
+        ${out.length ? `<div class="list">${pg.rows.map((x) => {
           const s = ST[x.status] || ST.menunggu;
           return `<div class="item"><div class="ic">${icon(s[2])}</div>
             <div class="body"><div class="t">${esc(x.label)}</div>
@@ -91,7 +94,7 @@ const Views = (() => {
               ${x.pesan && x.status !== 'terkirim' ? `<div class="s" style="color:var(--bad)">${esc(x.pesan)}</div>` : ''}
               ${x.status === 'ditolak' ? `<div style="margin-top:6px;display:flex;gap:8px"><button class="btn sm" data-fix="${x.uuid}">Perbaiki</button><button class="btn sm danger" data-del="${x.uuid}">Hapus</button></div>` : ''}
             </div><div class="r"><span class="badge ${s[0]}">${s[1]}</span></div></div>`;
-        }).join('')}</div>` : emptyState('cloud', 'Antrean kosong', 'Semua input dari HP ini sudah terkirim.')}
+        }).join('')}</div>${pg.html}` : emptyState('cloud', 'Antrean kosong', 'Semua input dari HP ini sudah terkirim.')}
         ${out.some((x) => x.status === 'menunggu') ? `<button class="btn primary block" data-act="sync" style="margin-top:12px">${icon('refresh')} Kirim sekarang</button>` : ''}
       </div>` : `<div class="card">
         ${laps.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tanggal</th><th>Foreman</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th><th>Status</th></tr></thead><tbody>
@@ -103,6 +106,7 @@ const Views = (() => {
 
     el.onclick = async (e) => {
       const tb = e.target.closest('[data-tab]'); if (tb) { location.hash = '#/riwayat?tab=' + tb.dataset.tab; return; }
+      const hal = e.target.closest('[data-hal]'); if (hal) { if (!hal.disabled) location.hash = '#/riwayat?hal=' + hal.dataset.hal; return; }
       if (e.target.closest('[data-act=sync]')) { await Sync.run(); return; }
       const del = e.target.closest('[data-del]');
       if (del && await confirmSheet('Hapus data ini?', 'Data yang ditolak akan dihapus dari HP. Tidak ada yang berubah di spreadsheet.', 'Hapus', true)) {

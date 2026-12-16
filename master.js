@@ -1,0 +1,199 @@
+/* ============================================================
+   FILE: master.js — Master data: Master produk & Roster (3.9.0, khusus Master)
+   ------------------------------------------------------------
+   Master produk : pilihan produk/bahan di semua input. Bila sudah diisi, input hanya
+                   menawarkan produk aktif dari daftar ini (nama ganda tidak muncul lagi).
+   Roster        : nama personel. Nama baru dari laporan menunggu persetujuan Master.
+                   Ganti nama / gabung ikut mengubah nama di kehadiran lama (KPI tetap satu orang).
+   Perubahan dikirim lewat antrean (bisa offline) dan tercatat di Histori.
+   ============================================================ */
+const MasterData = (() => {
+  const KAT = ['Produk jadi', 'Bahan baku'];
+  const TIPE = ['Borongan', 'Harian', 'Training'];
+  const nk = (v) => String(v == null ? '' : v).trim().replace(/\s+/g, ' ').toUpperCase();
+  const aktif = (r) => String(r.Aktif).toUpperCase() !== 'TIDAK';
+  const kirim = async (type, data, label) => {
+    await Sync.enqueue(type, data, label); closeSheet();
+    toast(navigator.onLine ? 'Disimpan dan sedang dikirim' : 'Tersimpan di HP, dikirim saat online', 'ok'); App.refreshView();
+  };
+  const seg = (id, opts, cur) => `<div class="seg" id="${id}">${opts.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o];
+    return `<button type="button" data-v="${esc(v)}" class="${String(cur) === String(v) ? 'on' : ''}">${esc(l)}</button>`; }).join('')}</div>`;
+  const segVal = (sh, id) => $(`#${id} button.on`, sh)?.dataset.v ?? '';
+  const segWire = (sh) => sh.addEventListener('click', (e) => { const b = e.target.closest('.seg button'); if (!b) return;
+    $$('button', b.parentElement).forEach((x) => x.classList.toggle('on', x === b)); b.parentElement.dispatchEvent(new Event('change', { bubbles: true })); });
+
+  async function page(el, ctx) {
+    const tab = ctx.query.tab === 'roster' ? 'roster' : 'produk';
+    const t = await DB.tables(['master', 'roster', 'kehadiran', 'tim', 'laporan']);
+    const pend = (await Sync.pending()).filter((x) => x.type === 'master_produk' || x.type === 'roster');
+    const nBaru = t.roster.filter((r) => String(r.Status).toLowerCase() === 'baru').length;
+    el.innerHTML = `<div class="view">
+      <div class="view-head"><h1>Master data</h1><p>Daftar produk dan nama personel yang dipakai sebagai pilihan di semua input</p></div>
+      <div class="tim-tabs" style="margin-bottom:12px"><button class="${tab === 'produk' ? 'on' : ''}" data-tab="produk"><b>Master produk</b></button>
+        <button class="${tab === 'roster' ? 'on' : ''}" data-tab="roster"><b>Roster${nBaru ? ` (${nBaru} baru)` : ''}</b></button></div>
+      ${pend.length ? `<div class="banner">${icon('cloudOff')}<span><b>${pend.length} perubahan</b> belum terkirim. Daftar di bawah berubah setelah terkirim.</span></div>` : ''}
+      <div id="mdBody"></div></div>`;
+    el.onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) location.hash = '#/master?tab=' + b.dataset.tab; };
+    const body = $('#mdBody', el);
+    if (tab === 'produk') produkTab(body, t, ctx); else rosterTab(body, t, ctx);
+  }
+
+  // ================================================================ MASTER PRODUK
+  function produkTab(body, t, ctx) {
+    const rows = t.master.filter((r) => nk(r.Produk)).sort((a, b) => nk(a.Produk).localeCompare(nk(b.Produk)));
+    const q = nk(ctx.query.q || '');
+    const list = rows.filter((r) => !q || nk(r.Produk).includes(q));
+    const grp = (k) => list.filter((r) => (r.Kategori || 'Produk jadi') === k);
+    const row = (r) => `<div class="item tap" data-p="${esc(nk(r.Produk))}"><div class="body"><div class="t">${esc(nk(r.Produk))}</div>
+      <div class="s">${r.Target ? `target ${fmt.num(r.Target)} t/orang` : 'target bawaan'}${r.KgPerSak ? ` · ${fmt.num(r.KgPerSak)} kg/sak` : ''}</div></div>
+      <div class="r">${aktif(r) ? '<span class="badge ok">Aktif</span>' : '<span class="badge">Nonaktif</span>'}</div></div>`;
+    body.innerHTML = `${!rows.length ? `<div class="card"><h3>Master produk masih kosong</h3>
+        <p class="small muted">Selama kosong, pilihan produk diambil dari semua nama yang pernah dipakai (termasuk nama ganda seperti "INABOR10" dan "INABOR 10").
+        Isi sekali dari data yang ada, lalu pilihan input hanya memakai daftar ini.</p>
+        <button class="btn primary block" data-a="isi">${icon('list')} Isi dari data yang ada</button></div>` : ''}
+      <div class="card"><div class="row2"><input class="input" id="mq" placeholder="Cari produk" value="${esc(ctx.query.q || '')}"><button class="btn" data-a="tambah">+ Tambah produk</button></div>
+        ${rows.length ? KAT.map((k) => grp(k).length ? `<h4 style="margin:14px 0 6px">${k} <span class="muted small">(${grp(k).length})</span></h4><div class="list">${grp(k).map(row).join('')}</div>` : '').join('')
+          : ''}
+        ${rows.length && !list.length ? emptyState('box', 'Tidak ada yang cocok', '') : ''}
+        ${rows.length ? `<p class="small muted" style="margin-top:10px">Nama produk tidak bisa diganti karena dipakai data lama. Jika salah tulis, nonaktifkan lalu tambah nama yang benar.</p>` : ''}
+      </div>`;
+    $('#mq', body).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/master?tab=produk' + (v ? '&q=' + encodeURIComponent(v) : ''); };
+    body.onclick = (e) => {
+      const p = e.target.closest('[data-p]'); if (p) return produkSheet(rows.find((r) => nk(r.Produk) === p.dataset.p));
+      const a = e.target.closest('[data-a]'); if (!a) return;
+      if (a.dataset.a === 'tambah') produkSheet(null, rows);
+      if (a.dataset.a === 'isi') isiDariData();
+    };
+  }
+
+  function produkSheet(r, rows) {
+    const baru = !r; r = r || { Kategori: 'Produk jadi', Aktif: 'Ya' };
+    const kat = r.Kategori || 'Produk jadi';
+    openSheet(`<h3>${baru ? 'Tambah produk' : esc(nk(r.Produk))}</h3>
+      ${baru ? `<div class="field"><label>Nama produk</label><input class="input" id="pn" placeholder="mis. INABOR10 BGA" autocomplete="off"></div>` : ''}
+      <div class="field"><label>Kategori</label>${seg('pk', KAT, kat)}</div>
+      <div class="field"><label>Target bawaan (ton/orang/hari)</label>${seg('pt', [['4', '4 ton'], ['2', '2 ton'], ['1', '1 ton'], ['', 'ikut aturan']], r.Target ? String(toNum(r.Target)) : '')}
+        <p class="small muted" style="margin:6px 0 0">Dipakai sebagai pilihan awal target tim di laporan. "Ikut aturan" = produk jadi 4 ton, bahan baku dipilih saat laporan.</p></div>
+      <div class="field"><label>Isi sak (kg)</label>${seg('ps', [['25', '25 kg'], ['50', '50 kg'], ['', 'kosong']], r.KgPerSak ? String(toNum(r.KgPerSak)) : '')}</div>
+      <div class="field"><label>Status</label>${seg('pa', [['Ya', 'Aktif'], ['Tidak', 'Nonaktif']], aktif(r) ? 'Ya' : 'Tidak')}
+        <p class="small muted" style="margin:6px 0 0">Nonaktif = tidak muncul di pilihan input. Data lama tetap ada.</p></div>
+      <button class="btn primary block" id="psave">Simpan</button>`, (sh) => {
+      segWire(sh);
+      $('#psave', sh).onclick = () => {
+        const nama = baru ? nk($('#pn', sh).value) : nk(r.Produk);
+        if (!nama) return toast('Nama produk wajib diisi', 'bad');
+        if (baru && (rows || []).some((x) => nk(x.Produk) === nama)) return toast(nama + ' sudah ada di master', 'bad');
+        const item = { Produk: nama, Kategori: segVal(sh, 'pk'), Target: segVal(sh, 'pt'), KgPerSak: segVal(sh, 'ps'), Aktif: segVal(sh, 'pa') !== 'Tidak' };
+        kirim('master_produk', { items: [item] }, `${baru ? 'Tambah' : 'Ubah'} master produk ${nama}`);
+      };
+    });
+  }
+
+  /** Master kosong: tawarkan semua nama produk/bahan yang pernah dipakai, Master memilih yang benar. */
+  async function isiDariData() {
+    const boot = App.ctx.boot || {};
+    const bahan = new Set((boot.bahan || []).map(nk));
+    const t = await DB.tables(['blok', 'produksi']);
+    const pakai = {}; const tambah = (p, n = 1) => { const k = nk(p); if (k) pakai[k] = (pakai[k] || 0) + n; };
+    t.blok.forEach((b) => tambah(b.Produk)); t.produksi.forEach((b) => { if (!Data.isDel(b)) tambah(b.Produk); });
+    const nama = [...new Set((boot.produk || []).map((p) => nk(p.Produk)).concat([...bahan]))].filter(Boolean).sort();
+    const jenisBlok = {}; t.blok.forEach((b) => { if (b.Jenis) jenisBlok[nk(b.Produk)] = b.Jenis; });
+    openSheet(`<h3>Isi master dari data yang ada</h3>
+      <p class="small muted">Centang nama yang benar. Nama ganda atau salah tulis jangan dicentang (datanya tetap ada, hanya tidak muncul di pilihan). Kategori bisa diubah nanti.</p>
+      <div style="max-height:52vh;overflow:auto">${nama.map((n, i) => { const bb = bahan.has(n) || jenisBlok[n] === 'Bahan baku';
+        return `<label class="pick"><input type="checkbox" data-i="${i}" checked><span><b>${esc(n)}</b><br><span class="small muted">${bb ? 'Bahan baku' : 'Produk jadi'} · dipakai ${pakai[n] || 0}×</span></span></label>`; }).join('')}</div>
+      <button class="btn primary block" id="isave" style="margin-top:12px">Simpan ke master (<span id="icnt">${nama.length}</span>)</button>`, (sh) => {
+      sh.onchange = () => { $('#icnt', sh).textContent = $$('input[type=checkbox]:checked', sh).length; };
+      $('#isave', sh).onclick = () => {
+        const items = $$('input[type=checkbox]:checked', sh).map((c) => { const n = nama[+c.dataset.i]; const bb = bahan.has(n) || jenisBlok[n] === 'Bahan baku';
+          return { Produk: n, Kategori: bb ? 'Bahan baku' : 'Produk jadi', Target: '', KgPerSak: '', Aktif: true }; });
+        if (!items.length) return toast('Belum ada yang dicentang', 'bad');
+        kirim('master_produk', { items }, `Isi master produk (${items.length})`);
+      };
+    });
+  }
+
+  // ================================================================ ROSTER
+  function rosterTab(body, t, ctx) {
+    const st = (r) => String(r.Status || '').toLowerCase();
+    // jumlah hari hadir per nama (laporan versi lama yang diganti tidak dihitung)
+    const lap = {}; t.laporan.forEach((l) => { lap[l.IDLaporan] = l; });
+    const timLap = {}; t.tim.forEach((x) => { timLap[x.IDTim] = lap[x.IDLaporan]; });
+    const hari = {}, akhir = {};
+    t.kehadiran.forEach((k) => { const l = timLap[k.IDTim]; if (!l) return; const n = nk(k.Nama), d = String(l.Tanggal || '').slice(0, 10);
+      (hari[n] = hari[n] || new Set()).add(d); if (!akhir[n] || d > akhir[n]) akhir[n] = d; });
+    const q = nk(ctx.query.q || '');
+    const all = t.roster.filter((r) => nk(r.Nama)).sort((a, b) => nk(a.Nama).localeCompare(nk(b.Nama)));
+    const list = all.filter((r) => !q || nk(r.Nama).includes(q));
+    const baru = list.filter((r) => st(r) === 'baru');
+    const akt = list.filter((r) => st(r) !== 'baru' && st(r) !== 'ditolak' && st(r) !== 'digabung' && aktif(r));
+    const non = list.filter((r) => st(r) !== 'baru' && (st(r) === 'ditolak' || st(r) === 'digabung' || !aktif(r)));
+    const info = (r) => { const n = nk(r.Nama); return `${esc(r.Tipe || 'Borongan')}${r.TimDefault ? ' · tim ' + esc(r.TimDefault) : ''} · ${hari[n] ? hari[n].size + ' hari, terakhir ' + fmt.date(akhir[n]) : 'belum pernah hadir'}`; };
+    const row = (r) => `<div class="item tap" data-n="${esc(r.Nama)}"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${info(r)}</div>
+      ${r.Catatan && st(r) === 'digabung' ? `<div class="s">${esc(r.Catatan)}</div>` : ''}</div>
+      <div class="r">${st(r) === 'digabung' ? '<span class="badge">Digabung</span>' : st(r) === 'ditolak' ? '<span class="badge bad">Ditolak</span>' : aktif(r) ? '' : '<span class="badge">Nonaktif</span>'}</div></div>`;
+    body.innerHTML = `<div class="card"><div class="row2"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}"><button class="btn" data-a="tambah">+ Tambah nama</button></div></div>
+      ${baru.length ? `<div class="card" style="border:1px solid var(--warn)"><h3>Nama baru dari laporan (${baru.length})</h3>
+        <p class="small muted">Nama yang diketik manual di laporan. Setujui jika benar, gabungkan jika sebenarnya orang yang sudah ada (salah tulis), tolak jika keliru.</p>
+        <div class="list">${baru.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${info(r)}${r.Catatan ? ' · ' + esc(r.Catatan) : ''}</div>
+          <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-ok="${esc(r.Nama)}">Setujui</button><button class="btn sm" data-gab="${esc(r.Nama)}">Gabungkan…</button><button class="btn sm danger" data-tolak="${esc(r.Nama)}">Tolak</button></div></div></div>`).join('')}</div></div>` : ''}
+      <div class="card"><h3>Aktif (${akt.length})</h3>${akt.length ? `<div class="list">${akt.map(row).join('')}</div>` : emptyState('users', 'Tidak ada nama', '')}</div>
+      ${non.length ? `<div class="card"><details><summary><b>Nonaktif, digabung, ditolak (${non.length})</b></summary><div class="list" style="margin-top:8px">${non.map(row).join('')}</div></details></div>` : ''}
+      <p class="small muted">Nama tidak pernah dihapus agar riwayat kehadiran & KPI tetap utuh. Ganti nama dan gabung ikut mengubah nama di laporan lama.</p>`;
+    $('#rq', body).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/master?tab=roster' + (v ? '&q=' + encodeURIComponent(v) : ''); };
+    const find = (n) => all.find((r) => r.Nama === n);
+    body.onclick = async (e) => {
+      const ok = e.target.closest('[data-ok]'); if (ok) return kirim('roster', { aksi: 'setujui', Nama: ok.dataset.ok }, `Setujui nama ${ok.dataset.ok}`);
+      const gb = e.target.closest('[data-gab]'); if (gb) return gabungSheet(find(gb.dataset.gab), all);
+      const tl = e.target.closest('[data-tolak]');
+      if (tl) { if (await confirmSheet(`Tolak ${tl.dataset.tolak}?`, 'Nama tidak muncul lagi di pilihan personel. Laporan yang sudah memakai nama ini tidak berubah. Jika orangnya sebenarnya sudah ada, pakai "Gabungkan".', 'Tolak', true))
+        kirim('roster', { aksi: 'tolak', Nama: tl.dataset.tolak }, `Tolak nama ${tl.dataset.tolak}`); return; }
+      const it = e.target.closest('[data-n]'); if (it) return rosterSheet(find(it.dataset.n), all);
+      const a = e.target.closest('[data-a=tambah]'); if (a) rosterSheet(null, all);
+    };
+  }
+
+  function rosterSheet(r, all) {
+    const baru = !r; r = r || { Tipe: 'Borongan', Aktif: 'Ya' };
+    const tutup = ['ditolak', 'digabung'].includes(String(r.Status || '').toLowerCase());
+    openSheet(`<h3>${baru ? 'Tambah nama' : esc(r.Nama)}</h3>
+      <div class="field"><label>Nama</label><input class="input" id="rn" value="${esc(r.Nama || '')}" autocomplete="off">
+        ${baru ? '' : '<p class="small muted" style="margin:6px 0 0">Mengganti nama juga mengganti nama ini di semua laporan lama.</p>'}</div>
+      <div class="field"><label>Tipe bawaan</label>${seg('rt', TIPE, r.Tipe || 'Borongan')}</div>
+      <div class="field"><label>Tim bawaan (opsional)</label><input class="input" id="rtim" value="${esc(r.TimDefault || '')}" placeholder="mis. A"></div>
+      <div class="field"><label>Status</label>${seg('ra', [['Ya', 'Aktif'], ['Tidak', 'Nonaktif']], aktif(r) && !tutup ? 'Ya' : 'Tidak')}</div>
+      <button class="btn primary block" id="rsave">Simpan</button>
+      ${baru || tutup ? '' : `<button class="btn block" id="rgab" style="margin-top:10px">${icon('users')} Gabungkan ke nama lain (orang yang sama)</button>`}`, (sh) => {
+      segWire(sh);
+      const g = $('#rgab', sh); if (g) g.onclick = () => gabungSheet(r, all);
+      $('#rsave', sh).onclick = () => {
+        const nama = $('#rn', sh).value.trim().replace(/\s+/g, ' ');
+        if (!nama) return toast('Nama wajib diisi', 'bad');
+        const bentrok = all.find((x) => nk(x.Nama) === nk(nama) && x !== r);
+        if (bentrok) return toast(`${bentrok.Nama} sudah ada. Pakai "Gabungkan" jika orangnya sama.`, 'bad');
+        const d = { Tipe: segVal(sh, 'rt'), TimDefault: $('#rtim', sh).value.trim(), Aktif: segVal(sh, 'ra') !== 'Tidak' };
+        if (baru) return kirim('roster', { aksi: 'tambah', Nama: nama, ...d }, `Tambah nama ${nama}`);
+        kirim('roster', { aksi: 'ubah', Nama: r.Nama, NamaBaru: nama !== r.Nama ? nama : '', ...d }, nama !== r.Nama ? `Ganti nama ${r.Nama} → ${nama}` : `Ubah roster ${r.Nama}`);
+      };
+    });
+  }
+
+  function gabungSheet(r, all) {
+    const tujuan = all.filter((x) => x !== r && aktif(x) && !['ditolak', 'digabung'].includes(String(x.Status || '').toLowerCase()));
+    openSheet(`<h3>Gabungkan ${esc(r.Nama)}</h3>
+      <p class="small muted">Pilih nama yang benar. Semua kehadiran "${esc(r.Nama)}" diganti menjadi nama itu, lalu "${esc(r.Nama)}" ditandai digabung.</p>
+      <input class="input" id="gq" placeholder="Cari nama…" autocomplete="off" style="margin-bottom:10px">
+      <div class="chips" id="glist" style="max-height:44vh;overflow:auto"></div>`, (sh) => {
+      const draw = (q) => { $('#glist', sh).innerHTML = tujuan.filter((x) => !q || nk(x.Nama).includes(nk(q))).map((x) => `<button type="button" class="chip" data-ke="${esc(x.Nama)}">${esc(x.Nama)}</button>`).join('') || '<span class="muted small">Tidak ada nama cocok</span>'; };
+      draw('');
+      $('#gq', sh).oninput = (e) => draw(e.target.value);
+      $('#glist', sh).onclick = async (e) => {
+        const b = e.target.closest('[data-ke]'); if (!b) return;
+        if (await confirmSheet(`Gabungkan ke ${b.dataset.ke}?`, `"${r.Nama}" di semua laporan menjadi "${b.dataset.ke}". Tidak bisa dibatalkan otomatis.`, 'Gabungkan'))
+          kirim('roster', { aksi: 'gabung', Nama: r.Nama, Ke: b.dataset.ke }, `Gabung ${r.Nama} → ${b.dataset.ke}`);
+      };
+    });
+  }
+
+  return { page };
+})();

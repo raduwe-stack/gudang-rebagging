@@ -13,7 +13,7 @@
 /** Tabel yang disimpan di HP untuk dibaca offline (tabel khusus Master hanya dikirim server untuk Master). */
 const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'lain', 'simpananPakai', 'kedatangan', 'tier', 'riwayatTier', 'tierDiambil', 'batchDiambil', 'catatan',
   'rebaggingLog', 'produksi', 'riwayatQc', 'histori', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai',
-  'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname'];
+  'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname', 'master', 'roster'];
 
 /** 3.8.3: muat ulang pintar. Server memberi cap versi per tabel; HP hanya mengambil tabel yang capnya berubah.
     Muat ulang penuh: tombol "Muat ulang data", login, dan otomatis sekali seminggu (menangkap ubahan langsung di spreadsheet). */

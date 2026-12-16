@@ -48,7 +48,8 @@ const Lap = (() => {
           <div class="field"><label>Cari tanggal</label><input class="input" type="date" data-f="tgl" value="${esc(cari)}"></div>
           <div class="field"><label>Produk</label><input class="input" data-f="p" placeholder="mis. 10/15" value="${esc(q.p || '')}"></div>
         </div>
-        ${cari ? `<button class="btn sm" data-act="clear">${icon('x')} Hapus pencarian tanggal</button>` : `
+        ${cari ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-act="clear">${icon('x')} Hapus pencarian tanggal</button>
+          ${ctx.user.peran === 'MASTER' && list.length ? `<button class="btn sm" data-act="cetak">${icon('note')} Cetak PDF ${fmt.date(cari)}</button>` : ''}</div>` : `
         <div class="pager"><button class="btn sm" data-m="${prev || ''}" ${prev ? '' : 'disabled'}>‹</button>
           <select class="input" data-f="bulan">${(months.length ? months : [ym]).map((m) => `<option value="${m}" ${m === ym ? 'selected' : ''}>${bulanLabel(m)}</option>`).join('')}</select>
           <button class="btn sm" data-m="${next || ''}" ${next ? '' : 'disabled'}>›</button></div>`}
@@ -71,6 +72,7 @@ const Lap = (() => {
       const it = e.target.closest('[data-id]'); if (it) return detail(it.dataset.id);
       const m = e.target.closest('[data-m]'); if (m && m.dataset.m) return go({ bulan: m.dataset.m });
       if (e.target.closest('[data-act=clear]')) return go({ bulan: ym });
+      if (e.target.closest('[data-act=cetak]')) return Pdf.harian(cari);   // 3.9.0
     };
     el.onchange = (e) => {
       const k = e.target.dataset.f;
@@ -154,6 +156,7 @@ const Lap = (() => {
       ${balik && l.CatatanMaster ? `<div class="card" style="border:1px solid var(--bad);margin-top:12px"><b>Dikembalikan Master:</b> ${esc(l.CatatanMaster)}</div>` : ''}
       ${bisaSetuju ? `<div class="row2" style="margin-top:14px"><button class="btn" data-a="kembali">${icon('refresh')} Kembalikan</button><button class="btn primary" data-a="setuju">${icon('check')} Final</button></div>` : ''}
       ${bisaEdit ? `<button class="btn block" style="margin-top:10px" data-a="edit">${icon('note')} ${me.peran === 'MASTER' ? (final ? 'Edit laporan Final (dengan keterangan)' : 'Edit laporan') : 'Perbaiki laporan'}</button>` : ''}
+      ${me.peran === 'MASTER' && final ? `<button class="btn block" style="margin-top:10px" data-a="cetak">${icon('note')} Cetak PDF ${fmt.date(tgl)} (semua laporan Final)</button>` : ''}
       <button class="btn block" style="margin-top:10px" data-a="close">Tutup</button>`, (sh) => {
       sh.querySelector('[data-a=close]').onclick = closeSheet;
       let pg = 0;
@@ -165,6 +168,7 @@ const Lap = (() => {
         const b = e.target.closest('[data-pgb]'); if (b) return show(+b.dataset.pgb);
         const n = e.target.closest('[data-pgn]'); if (n) return show(pg + +n.dataset.pgn);
         if (e.target.closest('[data-a=edit]')) return bukaEdit(l);
+        if (e.target.closest('[data-a=cetak]')) { closeSheet(); return Pdf.harian(tgl); }
         if (e.target.closest('[data-a=kembali]')) return kembalikan(l);
         if (e.target.closest('[data-a=setuju]')) {
           await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Final laporan ${fmt.date(tgl)}`);

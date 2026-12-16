@@ -515,6 +515,7 @@ const Forms = (() => {
             const ada = bt.filter((b) => b.produk === P && b.status === 'Siap rebagging').reduce((s, b) => s + b.sisa, 0);
             if (ada > 0) warn.push(`Tim ${t.NamaTim} · ${P}: batch produksi belum dipilih (stok ${fmt.kg(ada)}). Stok tidak akan berkurang.`);
           }
+          if (((typeof App !== 'undefined' && App.ctx.boot) || boot).masterProduk && P && !prodList().some((x) => prodKey(x.Produk) === P)) warn.push(`Tim ${t.NamaTim} · ${P}: belum ada di Master produk (cek salah tulis).`);   // 3.9.0
           if (isBahanBaku(k) && !nb.length) warn.push(`Tim ${t.NamaTim} · ${P}: JB bahan belum dipilih.`);
           if (isProdukJadi(k) && nb.length && !nb.every((x) => x._auto)) {   // 3.7.2: batch manual harus sama dengan bahan
             const tb = nb.reduce((a, x) => a + toNum(x.QttDiambil), 0) + pakaiSimpanan(k);
@@ -584,7 +585,9 @@ const Forms = (() => {
       if (/\.Produk$/.test(path)) {
         const pr = prodList().find((x) => prodKey(x.Produk) === prodKey(e.target.value));
         const base = path.replace(/\.Produk$/, '');
-        if (pr) { if (pr.Jenis) setPath(st, base + '.Jenis', pr.Jenis); const kg = pr.KgSak || pr.KgPerSak; if (kg) setPath(st, base + '.KgSak', kg); }
+        if (pr) { const jn = pr.Kategori || pr.Jenis; if (jn) setPath(st, base + '.Jenis', jn); const kg = pr.KgSak || pr.KgPerSak; if (kg) setPath(st, base + '.KgSak', kg);
+          // 3.9.0: target bawaan dari Master produk (hanya bila target tim belum dipilih)
+          const ti = +(path.match(/^tim\.(\d+)\./) || [])[1]; if (pr.Target && st.tim[ti] && !st.tim[ti].Target && !/ProdukHasil$/.test(path)) st.tim[ti].Target = String(toNum(pr.Target)); }
       }
       const mm = path.match(/^(.*\.blok\.\d+)\.(Produk|Jenis)$/);
       if (mm && e.type === 'change') {

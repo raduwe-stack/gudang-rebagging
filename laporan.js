@@ -2,7 +2,9 @@
    FILE: laporan.js — Halaman Laporan: cari tanggal, per bulan, detail laporan
    ============================================================ */
 const Lap = (() => {
-  const T = ['laporan', 'tim', 'blok', 'kehadiran', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'lain', 'catatan', 'produksi'];
+  const T = ['laporan', 'tim', 'blok', 'kehadiran', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'lain', 'catatan', 'produksi', 'simpananHapus'];
+  // 3.15: losses yang ditutup saldo excess bahan baku, per IDBlok (hanya Master/Captain)
+  const tutupMap = (t) => { const m = {}; if (!Data.pakaiSaldo()) return m; Data.rebagRows({ ...t, rebaggingLog: [] }).rows.forEach((r) => { if (r.tutup) m[r.IDBlok] = r.tutup; }); return m; };
   const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
   const bulanLabel = (ym) => BULAN[+ym.slice(5, 7) - 1] + ' ' + ym.slice(0, 4);
   const d10 = (v) => String(v || '').slice(0, 10);
@@ -10,6 +12,7 @@ const Lap = (() => {
 
   /** Ringkasan per laporan: bahan, hasil, jumlah tim & orang. */
   function ringkas(t) {
+    const tm0 = tutupMap(t);
     const timBy = Data.groupBy(t.tim, (x) => x.IDLaporan);
     const blokBy = Data.groupBy(t.blok, (x) => x.IDTim);
     const hadirBy = Data.groupBy(t.kehadiran, (x) => x.IDTim);
@@ -17,7 +20,7 @@ const Lap = (() => {
       const tims = timBy.get(l.IDLaporan) || [];
       let b = 0, h = 0, ex = 0, orang = new Set(), produk = new Set();
       tims.forEach((tm) => {
-        (blokBy.get(tm.IDTim) || []).forEach((x) => { b += toNum(x.QttBahan) - toNum(x.SisaSimpan); h += toNum(x.QttHasil); if (toNum(x.QttBahan) > 0) ex += Math.max(0, toNum(x.QttHasil) - toNum(x.QttBahan)); if (x.Produk) produk.add(prodKey(x.Produk)); });
+        (blokBy.get(tm.IDTim) || []).forEach((x) => { b += toNum(x.QttBahan) - toNum(x.SisaSimpan); h += toNum(x.QttHasil); if (toNum(x.QttBahan) > 0) ex += Math.max(0, toNum(x.QttHasil) - toNum(x.QttBahan)); ex -= tm0[x.IDBlok] || 0; if (x.Produk) produk.add(prodKey(x.Produk)); });
         (hadirBy.get(tm.IDTim) || []).forEach((x) => { if (x.Nama) orang.add(String(x.Nama).trim().toUpperCase()); });
       });
       return { l, tanggal: d10(l.Tanggal), tim: tims.length, orang: orang.size, produk: [...produk], b, h, ex, loss: b - h + ex, pct: b ? (b - h + ex) / b : 0 };
@@ -124,6 +127,7 @@ const Lap = (() => {
     const simp = Data.groupBy(t.simpananPakai || [], (x) => x.IDBlok);
     const prod = {}; (t.produksi || []).forEach((p) => { prod[p.IDBatch] = p; });
     const tgl = d10(l.Tanggal);
+    const tmap = tutupMap(t);
     const cat = (t.catatan || []).filter((c) => d10(c.Tanggal) === tgl);
     let B = 0, H = 0, EX = 0;
 
@@ -134,12 +138,12 @@ const Lap = (() => {
       const bagian = [...new Set(hadir.map((x) => String(x.Bagian || '1')))];
       const blokRow = (b) => {
         const bb = toNum(b.QttBahan), hh = toNum(b.QttHasil), sp = toNum(b.SisaSimpan); B += bb - sp; H += hh;
-        const ex = bb > 0 && hh > bb + 0.001 ? hh - bb : 0; EX += ex;   // 3.13.1
+        const ex = bb > 0 && hh > bb + 0.001 ? hh - bb : 0, tt = tmap[b.IDBlok] || 0; EX += ex - tt;   // 3.13.1 / 3.15
         const bs = bat.get(b.IDBlok) || [], ts = tie.get(b.IDBlok) || [], ss = simp.get(b.IDBlok) || [];
         return `<div class="lap-blok">
           <div class="lap-blok-h"><b>${esc(prodKey(b.Produk))}</b>${b.ProdukHasil && prodKey(b.ProdukHasil) !== prodKey(b.Produk) ? ` → <b>${esc(prodKey(b.ProdukHasil))}</b>` : ''}
             <span class="small muted">${esc(b.Jenis || '')}${b.KgSak ? ' · ' + esc(b.KgSak) + ' kg/sak' : ''}${b.PesananKhusus ? ' · ' + esc(b.PesananKhusus) : ''}</span></div>
-          <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span>${ex ? `<span class="badge warn">Excess ${fmt.num(ex)}</span><span>Losses <b>0</b></span>` : `<span>Losses <b>${fmt.num(bb - hh - sp)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp) / (bb - sp) : 0, 3)})</span>`}
+          <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span>${ex ? `<span class="badge warn">Excess ${fmt.num(ex)}${Data.pakaiSaldo() && String(b.Jenis || '').toLowerCase() === 'bahan baku' ? ' → saldo' : ''}</span><span>Losses <b>0</b></span>` : tt ? `<span>Losses <s class="muted">${fmt.num(bb - hh - sp)}</s> <b>${fmt.num(bb - hh - sp - tt)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp - tt) / (bb - sp) : 0, 3)})</span><span class="badge ok">ditutup saldo excess ${fmt.num(tt)}</span>` : `<span>Losses <b>${fmt.num(bb - hh - sp)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp) / (bb - sp) : 0, 3)})</span>`}
             ${toNum(b.SisaSimpan) ? `<span>Disimpan <b>${fmt.num(b.SisaSimpan)}</b></span>` : ''}</div>
           ${ex && b.KetExcess ? `<div class="small"><b>Keterangan excess:</b> ${esc(b.KetExcess)}</div>` : ''}
           ${bs.length ? `<div class="small"><b>Batch:</b> ${bs.map((x) => { const p = prod[x.IDBatch];
@@ -185,7 +189,7 @@ const Lap = (() => {
       <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
       ${tabs}<div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
       ${tims.length > 1 ? `<div class="tim-nav"><button class="btn sm" data-pgn="-1">← Sebelumnya</button><span class="small muted" id="pgInfo">Tim 1 dari ${tims.length}</span><button class="btn sm" data-pgn="1">Berikutnya →</button></div>` : ''}
-      <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H + EX)}</b> · ${fmt.pct(B ? (B - H + EX) / B : 0, 3)}</span>${EX ? `<span>Excess <b>${fmt.num(EX)}</b></span>` : ''}</div>
+      <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H + EX)}</b> · ${fmt.pct(B ? (B - H + EX) / B : 0, 3)}</span>${EX > 0.001 ? `<span>Excess / saldo <b>${fmt.num(EX)}</b></span>` : ''}</div>
       ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
       ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
       ${balik && l.CatatanMaster ? `<div class="card" style="border:1px solid var(--bad);margin-top:12px"><b>Dikembalikan Master:</b> ${esc(l.CatatanMaster)}</div>` : ''}

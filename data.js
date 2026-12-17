@@ -97,9 +97,11 @@ const Data = (() => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
       const simpan = toNum(b.SisaSimpan);
       return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Divisi: divisiOf(tm, l), Jenis: b.Jenis || '',
-        IDLaporan: tm.IDLaporan, bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan',
+        IDLaporan: tm.IDLaporan, IDBlok: b.IDBlok, Bahan: prodKey(b.Produk), bb: String(b.Jenis || '').toLowerCase() === 'bahan baku',
+        bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan',
         excess: toNum(b.QttBahan) > 0 && toNum(b.QttHasil) > toNum(b.QttBahan) + 0.001 ? toNum(b.QttHasil) - toNum(b.QttBahan) : 0, KetExcess: b.KetExcess || '' };   // 3.13.1
     }).filter((r) => r.Tanggal);
+    const saldo = saldoExcess(blok, t.simpananHapus);   // 3.15: r.tutup = losses yang ditutup saldo excess bahan baku
     (t.simpananHapus || []).forEach((x) => {
       const b = blokById[x.IDBlokAsal]; if (!b) return;
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
@@ -112,11 +114,11 @@ const Data = (() => {
       bahan: toNum(r['Bahan (Kg)']), hasil: toNum(r['Hasil (Kg)']), simpan: 0, kpi: true, src: 'log'
     })).filter((r) => r.Tanggal);
 
-    if (CUTOVER_MODE === 'blok-saja') return { rows: blok, cutover: null };
-    if (CUTOVER_MODE === 'log-saja') return { rows: log, cutover: null };
+    if (CUTOVER_MODE === 'blok-saja') return { rows: blok, cutover: null, saldo };
+    if (CUTOVER_MODE === 'log-saja') return { rows: log, cutover: null, saldo };
     const cutover = blok.length ? blok.reduce((m, r) => (r.Tanggal < m ? r.Tanggal : m), '9999') : null;
     const rows = cutover ? log.filter((r) => r.Tanggal < cutover).concat(blok) : log;
-    return { rows, cutover };
+    return { rows, cutover, saldo };
   }
 
   /** Personel yang DIHITUNG untuk target per tanggal (dan per tim), beserta target kg-nya:
@@ -142,10 +144,39 @@ const Data = (() => {
     return out;
   }
 
+  /** 3.15: saldo excess bahan baku (kadar/nama bahan sama). Urut tanggal; per hari: saldo + excess hari itu menutup losses hari itu,
+      sisanya terbawa ke hari berikut. Reset tiap tahun (tutup buku) dan saat Master menghapus (simpananHapus IDBlokAsal = 'EXCESS|<bahan>').
+      Mengisi r.tutup di baris blok dan mengembalikan saldo akhir per bahan. Hanya Master/Captain yang melihat losses setelah ditutup. */
+  const EXC = 'EXCESS|';
+  function saldoExcess(rows, hapus) {
+    const byKey = groupBy(rows.filter((r) => r.bb && r.src === 'laporan' && r.Bahan), (r) => r.Bahan);
+    const hps = groupBy((hapus || []).filter((x) => String(x.IDBlokAsal || '').startsWith(EXC)), (x) => String(x.IDBlokAsal).slice(EXC.length));
+    const akhir = {};
+    byKey.forEach((rr, key) => {
+      const hp = (hps.get(key) || []).map((x) => d10(x.Waktu)).filter(Boolean).sort();
+      const hari = [...groupBy(rr, (r) => r.Tanggal).entries()].sort((a, b) => a[0].localeCompare(b[0]));
+      let saldo = 0, thn = '', sejak = '', hi = 0;
+      hari.forEach(([tg, list]) => {
+        while (hi < hp.length && hp[hi] < tg) { saldo = 0; hi++; }   // dihapus Master sebelum tanggal ini
+        if (tg.slice(0, 4) !== thn) { thn = tg.slice(0, 4); saldo = 0; }
+        const E = list.reduce((s, r) => s + (r.excess || 0), 0);
+        let avail = saldo + E;
+        list.forEach((r) => { r.tutup = 0; const ls = r.excess ? 0 : Math.max(0, r.bahan - r.hasil); const c = Math.min(ls, avail); if (c > 0) { r.tutup = c; avail -= c; } });
+        if (avail > 0.001 && saldo <= 0.001) sejak = tg;
+        saldo = avail > 0.001 ? avail : 0;
+      });
+      while (hi < hp.length) { saldo = 0; hi++; }
+      if (saldo > 0.001) akhir[key] = { bahan: key, saldo, sejak };
+    });
+    return akhir;
+  }
+  let PAKAI_SALDO = false;   // diset App sesuai peran (Master/Captain)
+  const setSaldo = (v) => { PAKAI_SALDO = !!v; };
   function sum(rows) {
     const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0), ex = rows.reduce((s, r) => s + (r.excess || 0), 0);
-    const loss = b - h + ex;   // 3.13.1: excess dicatat terpisah, losses blok itu dihitung 0 (tidak menutupi losses lain)
-    return { b, h, ex, loss, pct: b ? loss / b : 0, n: rows.length };
+    const tt = PAKAI_SALDO ? rows.reduce((s, r) => s + (r.tutup || 0), 0) : 0;
+    const loss = b - h + ex - tt;   // 3.13.1: excess tidak mengurangi losses blok lain; 3.15: kecuali saldo excess bahan baku (Master)
+    return { b, h, ex, tt, loss, pct: b ? loss / b : 0, n: rows.length };
   }
 
   /** Target sesuai filter. Hanya tim yang masuk KPI. Produk dipilih → target dibagi sesuai porsi hasil produk itu pada hari tsb. */
@@ -330,5 +361,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    fixSL, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
+    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

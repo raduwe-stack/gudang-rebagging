@@ -194,7 +194,7 @@ const App = (() => {
   }
 
   async function enterApp(user) {
-    ctx.user = user;
+    ctx.user = user; Data.setSaldo(['MASTER', 'CAPTAIN'].includes(user && user.peran));   // 3.15: losses setelah saldo excess hanya untuk Master/Captain
     ctx.boot = (await DB.kv('boot')) || { produk: [], bahan: [], tim: [], roster: [] };
     $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
     await refreshView();

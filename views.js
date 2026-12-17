@@ -8,15 +8,17 @@ const Views = (() => {
   function flatBlok(t) {
     const lap = {}; t.laporan.forEach((l) => { lap[l.IDLaporan] = l; });
     const tim = {}; t.tim.forEach((x) => { tim[x.IDTim] = x; });
+    const tutup = {}; if (Data.pakaiSaldo()) Data.rebagRows({ ...t, rebaggingLog: [] }).rows.forEach((r) => { if (r.tutup) tutup[r.IDBlok] = r.tutup; });   // 3.15
     return t.blok.map((b) => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
       return { Tanggal: String(l.Tanggal || '').slice(0, 10), Foreman: l.Foreman, Status: l.Status, IDLaporan: tm.IDLaporan,
-        NamaTim: tm.NamaTim, Produk: prodKey(b.Produk), Jenis: b.Jenis, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil), excess: Math.max(0, toNum(b.QttBahan) > 0 ? toNum(b.QttHasil) - toNum(b.QttBahan) : 0) };
+        NamaTim: tm.NamaTim, Produk: prodKey(b.Produk), Jenis: b.Jenis, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil), excess: Math.max(0, toNum(b.QttBahan) > 0 ? toNum(b.QttHasil) - toNum(b.QttBahan) : 0), tutup: tutup[b.IDBlok] || 0 };
     }).filter((r) => r.Tanggal);
   }
   function sum(rows) {
     const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0), ex = rows.reduce((s, r) => s + (r.excess || 0), 0);
-    return { b, h, ex, loss: b - h + ex, pct: b ? (b - h + ex) / b : 0 };
+    const tt = rows.reduce((s, r) => s + (r.tutup || 0), 0);
+    return { b, h, ex, loss: b - h + ex - tt, pct: b ? (b - h + ex - tt) / b : 0 };
   }
 
   // ================================================================ BERANDA

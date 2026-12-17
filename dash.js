@@ -90,7 +90,7 @@ const Dash = (() => {
       <div class="stats">
         <div class="stat"><div class="lbl">Hasil rebagging</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">${fmt.kg(S.h)}${belumFinal ? ` · <span class="badge warn">${fmt.kg(belumFinal)} belum Final</span>` : ''}</div></div>
         <div class="stat"><div class="lbl">Total bahan</div><div class="val">${fmt.ton(S.b)}</div><div class="sub">${S.n} catatan</div></div>
-        <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · batas 0,1%${S.ex ? ` · excess ${fmt.kg(S.ex)} (tidak mengurangi losses)` : ''}</div></div>
+        <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · batas 0,1%${S.tt ? ` · ditutup saldo excess ${fmt.kg(S.tt)}` : ''}${S.ex ? ` · excess ${fmt.kg(S.ex)}` : ''}</div></div>
         ${isMaster ? `<div class="stat ${pctAch === null ? '' : pctAch >= 1 ? 'good' : 'warn'}"><div class="lbl">Pencapaian target</div><div class="val">${pctAch === null ? '–' : fmt.pct(pctAch, 1)}</div><div class="sub">${T.target ? fmt.ton(T.hasil) + ' dari target ' + fmt.ton(T.target) : 'belum ada data kehadiran'}</div></div>` : ''}
         <div class="stat"><div class="lbl">Bahan masuk</div><div class="val">${fmt.ton(masuk)}</div><div class="sub">${kedIn.length} truk</div></div>
       </div>
@@ -186,6 +186,7 @@ const Dash = (() => {
     const pend = (await DB.all('outbox')).filter((x) => x.status === 'menunggu');
     const simp = Data.simpanan(t, pend);
     const isMaster = ctx.user.peran === 'MASTER';
+    const saldoEx = Data.pakaiSaldo() ? Object.values(Data.rebagRows({ ...t, rebaggingLog: [] }).saldo) : [];   // 3.15
 
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Stok</h1><p>Dihitung otomatis dari transaksi · tidak bisa diedit manual</p></div>
@@ -196,13 +197,19 @@ const Dash = (() => {
       <div class="seg" style="margin-bottom:12px">
         <button class="${tab === 'bahan' ? 'on' : ''}" data-tab="bahan">Bahan baku</button>
         <button class="${tab === 'produksi' ? 'on' : ''}" data-tab="produksi">Produksi</button>
-        <button class="${tab === 'simpanan' ? 'on' : ''}" data-tab="simpanan">Simpanan${simp.length ? ` (${simp.length})` : ''}</button>
+        <button class="${tab === 'simpanan' ? 'on' : ''}" data-tab="simpanan">Simpanan${simp.length + saldoEx.length ? ` (${simp.length + saldoEx.length})` : ''}</button>
       </div>
       ${tab === 'simpanan' ? `<div class="card">
         ${simp.length ? `<div class="list">${simp.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
           <div class="body"><div class="t">${esc(x.produk)} · <b>${fmt.kg(x.sisa)}</b></div><div class="s">disimpan ${fmt.date(x.tanggal)} · Tim ${esc(x.tim)}${x.sisa < x.simpan ? ` · awal ${fmt.kg(x.simpan)}` : ''}</div></div>
           ${isMaster ? `<div class="r"><button class="btn sm" data-hapus="${esc(x.id)}" data-lbl="${esc(x.produk + ' ' + fmt.kg(x.sisa))}">${icon('trash')} Hapus</button></div>` : ''}</div>`).join('')}</div>`
           : emptyState('box', 'Tidak ada simpanan', 'Sisa bahan di bawah 1 sak yang ditulis "Disimpan" di laporan akan muncul di sini.')}
+        ${Data.pakaiSaldo() ? `<h3 style="margin:16px 0 6px">Saldo excess bahan baku</h3>
+          ${saldoEx.length ? `<div class="list">${saldoEx.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
+            <div class="body"><div class="t">${esc(x.bahan)} · <b>${fmt.kg(x.saldo)}</b></div><div class="s">sejak ${fmt.date(x.sejak)} · menutup losses ${esc(x.bahan)} berikutnya</div></div>
+            ${isMaster ? `<div class="r"><button class="btn sm" data-hapusex="${esc(x.bahan)}" data-lbl="${esc(x.bahan + ' ' + fmt.kg(x.saldo))}">${icon('trash')} Hapus</button></div>` : ''}</div>`).join('')}</div>`
+            : '<p class="small muted">Tidak ada saldo excess.</p>'}
+          <p class="small muted" style="margin:6px 0 12px">Excess bahan baku (hasil lebih dari bahan) disimpan sebagai saldo per nama bahan dan menutup losses bahan yang sama di hari berikutnya. Hanya terlihat oleh Master dan Captain. Saldo di-reset saat ganti tahun.</p>` : ''}
         <p class="small muted" style="margin:10px 0 0">Simpanan dipakai di laporan berikutnya lewat "Simpanan dipakai". Simpanan belum dihitung losses. ${isMaster ? 'Jika dihapus, seluruh sisanya dihitung sebagai losses pada tanggal penghapusan.' : 'Hanya Master yang bisa menghapus simpanan.'}</p>
       </div>` : tab === 'bahan' ? `<div class="card">
         ${bahan.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Bahan</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th><th class="n">JB sisa</th><th>Datang terakhir</th></tr></thead><tbody>
@@ -222,6 +229,12 @@ const Dash = (() => {
       const b = e.target.closest('[data-tab]'); if (b) { location.hash = '#/stok?tab=' + b.dataset.tab; return; }
       const pr = e.target.closest('[data-prod]'); if (pr) return riwayatProduk(t, pr.dataset.prod);
       const bh = e.target.closest('[data-bahan]'); if (bh) return riwayatBahan(t, bh.dataset.bahan);
+      const hx = e.target.closest('[data-hapusex]');
+      if (hx && isMaster) {
+        if (!(await confirmSheet('Hapus saldo excess?', `${hx.dataset.lbl} tidak lagi menutup losses berikutnya. Tidak bisa dibatalkan.`, 'Hapus saldo', true))) return;
+        await Sync.enqueue('excess_hapus', { Bahan: hx.dataset.hapusex }, `Hapus saldo excess ${hx.dataset.lbl}`);
+        toast('Saldo excess dihapus', 'ok'); return App.refreshView();
+      }
       const h = e.target.closest('[data-hapus]');
       if (h && isMaster) {
         if (!(await confirmSheet('Hapus simpanan?', `${h.dataset.lbl} akan dihitung sebagai losses hari ini. Tidak bisa dibatalkan.`, 'Hapus jadi losses', true))) return;

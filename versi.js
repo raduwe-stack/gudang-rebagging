@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.14.1', tgl: '2026-12-17', jenis: 'Perbaikan', isi: [
+    'Target per orang: tim bahan baku yang targetnya masih 4 ton (bawaan) dulu tampil seolah "2 ton". Sekarang tampil "— pilih —" sampai 2 atau 1 ton benar-benar dipilih, jadi hitungan target tim langsung ikut.',
+    'Saat target 2/1 ton, ada keterangan kenapa Skema tidak muncul (Harian/Training ditentukan otomatis dari tercapai atau tidak).',
+    'Kolom "Jadi produk" kembali selalu tampil di sebelah Produk (kosong = hasil sama dengan produk), untuk kasus INABOR10 → INABOR10 BGA.'] },
   { v: '3.14', tgl: '2026-12-17', jenis: 'Fitur', isi: [
     'Form laporan lebih ringkas seperti aplikasi B: Jenis kerja, Skema dan Divisi (Master) jadi pilihan bersebelahan; nama tim cukup diatur dari "Ubah anggota & jam"; jam bagian tertulis di judul bagian.',
     'Tier/batch yang dipakai ditulis satu-dua baris ("1C 953 · 2A 961 …"), Bahan | Hasil | Disimpan bersebelahan, kg/sak, stok akhir dan pesanan khusus jadi satu baris kecil.',

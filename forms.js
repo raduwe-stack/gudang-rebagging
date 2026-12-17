@@ -249,8 +249,8 @@ const Forms = (() => {
     function targetSel(t, ti) {
       const bb = hasBahanBaku(t), ton = Data.targetTon(t), dipilih = String(t.Target || '') !== '';
       const opsi = (bb ? [2, 1] : [4, 2, 1]);
-      const cur = bb ? (dipilih ? ton : '') : ton;
-      return `<div class="field"><label>Target per orang</label><select class="input" data-sel="target" data-t="${ti}">${bb && !dipilih ? '<option value="">— pilih —</option>' : ''}${opsi.map((v) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v} ton</option>`).join('')}</select></div>`;
+      const cur = opsi.includes(ton) && (!bb || dipilih) ? ton : '';   // 3.14.1: nilai di luar pilihan (mis. 4 ton di bahan baku) → minta dipilih, jangan tampil seolah 2 ton
+      return `<div class="field"><label>Target per orang</label><select class="input" data-sel="target" data-t="${ti}">${cur === '' ? '<option value="" selected>— pilih —</option>' : ''}${opsi.map((v) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v} ton</option>`).join('')}</select></div>`;
     }
     function targetHtml(t, ti) {
       const bb = hasBahanBaku(t), ton = Data.targetTon(t), dipilih = String(t.Target || '') !== '';
@@ -261,7 +261,8 @@ const Forms = (() => {
         if (ton < 4) info += ` · ${x.capai ? '<span class="badge ok">tercapai → Harian</span>' : '<span class="badge warn">belum tercapai → Training</span>'}`;
         if (x.training || x.lain) info += `<div class="muted">${x.training ? `${x.training} training` : ''}${x.training && x.lain ? ' · ' : ''}${x.lain ? `${x.lain} pekerjaan lain` : ''} tidak dihitung target</div>`;
       }
-      return `${bb && !dipilih ? '<div class="small" style="color:var(--warn)">Bahan baku: pilih target 2 atau 1 ton.</div>' : ''}
+      return `${bb && !(dipilih && ton < 4) ? '<div class="small" style="color:var(--warn)">Bahan baku: pilih target 2 atau 1 ton.</div>' : ''}
+        ${ton < 4 ? '<div class="small muted">Skema tidak dipilih: target 2/1 ton tercapai → Harian, tidak tercapai → Training.</div>' : ''}
         ${ton < 4 && !bb ? `<div class="field" style="margin:4px 0 6px"><label>Keterangan target lebih rendah (wajib)</label><input class="input" data-path="tim.${ti}.AlasanSkema" value="${esc(t.AlasanSkema || '')}" placeholder="mis. FG perlu penanganan khusus (caking)"></div>` : ''}
         ${info ? `<div class="small" data-tinfo="${ti}">${info}</div>` : `<div data-tinfo="${ti}"></div>`}
         ${ton < 4 || (bb && dipilih) ? `<div class="small muted" style="margin-top:4px">Target 2/1 ton: tercapai → Harian, tidak → Training; tidak masuk KPI produktivitas.</div>` : ''}`;
@@ -292,7 +293,8 @@ const Forms = (() => {
       return `<div class="blok-card">
         <div class="blok-hd"><div class="seg seg-jenis sm"><button type="button" data-jenis="Produk jadi" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? 'on' : ''}">Produk jadi</button><button type="button" data-jenis="Bahan baku" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? '' : 'on'}">Bahan baku</button></div>
           ${n > 1 ? `<a href="#" data-act="delBlok" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small" style="color:var(--bad)">hapus</a>` : ''}</div>
-        ${isProdukJadi(k) ? `<input class="input" list="dl-produk" data-path="${p}.Produk" value="${esc(k.Produk)}" placeholder="Produk, mis. 10/15 ASP" autocomplete="off" aria-label="Produk">`
+        ${isProdukJadi(k) ? `<div class="row2"><div class="field"><label>Produk (bahan)</label><input class="input" list="dl-produk" data-path="${p}.Produk" value="${esc(k.Produk)}" placeholder="mis. INABOR10" autocomplete="off"></div>
+          <div class="field"><label>Jadi produk <span class="small muted">(kosong = sama)</span></label><input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="mis. INABOR10 BGA" autocomplete="off"></div></div>`
           : `<select class="input" data-path="${p}.Produk" aria-label="Bahan baku"><option value="">— pilih bahan baku —</option>
             ${bahanOpsi(k.Produk).map((b) => `<option value="${esc(b.nama)}" ${prodKey(k.Produk) === b.nama ? 'selected' : ''}>${esc(b.nama)}${b.ked ? ` — ${b.ked} kedatangan · ${b.tier} tier (${fmt.num(b.kg)} kg)` : ''}</option>`).join('')}</select>`}
         ${sumberHtml(k, ti, gi, ki)}
@@ -310,10 +312,9 @@ const Forms = (() => {
           ${kerjaBuka.map((x) => `<option value="${esc(x.id)}" ${k.IDKerja === x.id ? 'selected' : ''}>${esc(x.nama)} · ${x.isi} kg/sak</option>`).join('')}</select>
           ${k.IDKerja && toNum(k.QttHasil) ? `<div class="small muted" style="margin-top:4px">≈ ${fmt.num(Math.round(toNum(k.QttHasil) / (kerjaBuka.find((x) => x.id === k.IDKerja) || { isi: 25 }).isi * 100) / 100)} lembar terpakai</div>` : ''}</div>` : ''}
         <div class="small muted blok-ft">${k.KgSak ? `${esc(k.KgSak)} kg/sak` : 'kg/sak belum diisi'}${k.ProdukHasil ? ` · jadi <b>${esc(prodKey(k.ProdukHasil))}</b>` : ''}${k.PesananKhusus ? ` · pesanan: ${esc(k.PesananKhusus)}` : ''}${stok}</div>
-        <details class="more"><summary>Kg/sak${isProdukJadi(k) ? ', jadi produk' : ''}, pesanan khusus</summary>
+        <details class="more"><summary>Kg/sak, pesanan khusus</summary>
           <div class="row2">
             <div class="field"><label>Kg per sak</label><input class="input" type="number" inputmode="decimal" data-path="${p}.KgSak" value="${esc(k.KgSak)}"></div>
-            ${isProdukJadi(k) ? `<div class="field"><label>Jadi produk <span class="small muted">(jika beda)</span></label><input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="mis. INABOR10 BGA" autocomplete="off"></div>` : ''}
           </div>
           <div class="field"><label>Pesanan khusus</label><input class="input" data-path="${p}.PesananKhusus" value="${esc(k.PesananKhusus)}"></div>
         </details>

@@ -45,7 +45,7 @@ const Siap = (() => {
     const produk = Object.keys(per).sort();
 
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>Siap rebagging</h1><p>${d._offline ? '<span class="badge warn">offline</span> data terakhir ' : 'Diperbarui '}${fmt.ago(d._diambil)}</p></div>
+      <div class="view-head"><h1>${App.ctx.user?.peran === 'ADMIN' ? 'Data' : 'Siap rebagging'}</h1><p>${d._offline ? '<span class="badge warn">offline</span> data terakhir ' : 'Diperbarui '}${fmt.ago(d._diambil)}</p></div>
       <div class="seg" style="margin-bottom:12px">
         <button data-tab="batch" class="${st.tab === 'batch' ? 'on' : ''}">Produk (${nB} batch)</button>
         <button data-tab="bahan" class="${st.tab === 'bahan' ? 'on' : ''}">Bahan baku (${nJB} JB)</button></div>

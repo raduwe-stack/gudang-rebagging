@@ -10,9 +10,10 @@ const App = (() => {
   const NAV = [
     { sec: 'UMUM' },
     { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true, roles: MC },
-    { id: 'siap', label: 'Siap rebagging', icon: 'layers', mobile: ['ADMIN', 'VIEWER'] },
+    { id: 'siap', label: 'Siap rebagging', labelPeran: { ADMIN: 'Data' }, icon: 'layers', mobile: ['ADMIN', 'VIEWER'] },
     { id: 'laporan', label: 'Laporan', icon: 'clipboard', mobile: true, roles: LOGIN },
     { id: 'dashboard', label: 'Dashboard', icon: 'chart', mobile: true, roles: MC },
+    { id: 'roster', label: 'Roster', icon: 'users', mobile: ['ADMIN'], roles: ['ADMIN', 'CAPTAIN'] },   // 3.13: lihat saja (Master memakai Master data)
     { id: 'stok', label: 'Stok', icon: 'box', roles: MC },
     { sec: 'OPERASIONAL', roles: LOGIN },
     { id: 'riwayat', label: 'Antrean kirim', icon: 'list', roles: INP },
@@ -31,6 +32,7 @@ const App = (() => {
     { id: 'versi', label: 'Riwayat versi', icon: 'clock' }
   ];
   const can = (item) => !item.roles || item.roles.includes(ctx.user?.peran);
+  const lbl = (n) => (n.labelPeran && n.labelPeran[ctx.user?.peran]) || n.label;   // 3.13: Admin melihat "Data" seperti aplikasi B
   const isMob = (n) => can(n) && (n.mobile === true || (Array.isArray(n.mobile) && n.mobile.includes(ctx.user?.peran)));
   const canInput = () => INP.includes(ctx.user?.peran);
   const home = () => (MC.includes(ctx.user?.peran) ? 'beranda' : 'siap');
@@ -51,6 +53,7 @@ const App = (() => {
     kedatangan: (el) => Prod.kedatanganPage(el, ctx),
     histori: (el) => Prod.histori(el, ctx),
     master: (el) => MasterData.page(el, ctx),
+    roster: (el) => MasterData.lihat(el, ctx),
     'input/produksi': (el) => Prod.form(el, ctx.boot || {}),
     'input/laporan': (el) => Forms.laporan(el, ctx.boot || {}, null, !!ctx.query.edit),
     'input/kedatangan': (el) => Forms.kedatangan(el, ctx.boot || {}),
@@ -65,10 +68,10 @@ const App = (() => {
     $('#sidebar').innerHTML = `<div class="brand"><div class="logo"><img class="lg-c" src="icons/logo.png" alt="URP Agro Industry"><img class="lg-w" src="icons/logo-white.png" alt="URP Agro Industry"></div><div><b>Gudang Rebagging</b><span>URP AGRO · v${esc(APP_BUILD)}</span></div></div>
       ${canInput() ? `<button class="btn primary btn-input" id="sideInput">${icon('plus')} Input</button>` : ''}
       ${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
-        : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(n.label)}</a>`).join('')}`;
+        : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(lbl(n))}</a>`).join('')}`;
     const mob = NAV.filter(isMob);
     const left = mob.slice(0, 2), right = mob.slice(2);
-    const link = (n) => `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`;
+    const link = (n) => `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(lbl(n))}</span></a>`;
     const inMob = mob.some((n) => n.id === route);
     $('#bottomnav').innerHTML = left.map(link).join('') +
       (canInput() ? `<button class="fab" id="fab" aria-label="Input baru">${icon('plus')}</button>` : `<span class="fab-placeholder"></span>`) +
@@ -85,7 +88,7 @@ const App = (() => {
   function openMenu() {
     const route = currentRoute();
     openSheet(`<h3>Menu</h3><div class="menu-grid">${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
-      : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span></a>`).join('')}</div>
+      : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(lbl(n))}</span></a>`).join('')}</div>
       <p class="small muted" style="text-align:center;margin:10px 0 0">v${esc(APP_BUILD)}</p>`, (sh) => {
       sh.onclick = (e) => { if (e.target.closest('a')) closeSheet(); };
     });

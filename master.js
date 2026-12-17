@@ -261,5 +261,21 @@ const MasterData = (() => {
     });
   }
 
-  return { page };
+  // 3.13: Roster lihat saja (Admin/Captain) — tanpa kolom tim karena anggota tim berubah-ubah
+  async function lihat(el, ctx) {
+    const t = await DB.tables(['roster']);
+    const q = nk(ctx.query.q || '');
+    const st = (r) => String(r.Status || '').toLowerCase();
+    const all = t.roster.filter((r) => nk(r.Nama) && aktif(r) && !['ditolak', 'digabung'].includes(st(r)))
+      .sort((a, b) => nk(a.Nama).localeCompare(nk(b.Nama)));
+    const list = all.filter((r) => !q || nk(r.Nama).includes(q));
+    el.innerHTML = `<div class="view-head"><h1>Roster</h1><p>${all.length} nama aktif · lihat saja</p></div>
+      <div class="card"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}">
+        <p class="small muted" style="margin:8px 0 0">Nama baru cukup diketik di laporan. Master yang menyetujui.</p></div>
+      <div class="card list">${list.length ? list.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${esc(r.Tipe || 'Borongan')}</div></div>
+        <div class="r">${st(r) === 'baru' ? '<span class="badge warn">Menunggu Master</span>' : ''}</div></div>`).join('') : '<p class="muted">Tidak ada nama.</p>'}</div>`;
+    $('#rq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/roster' + (v ? '?q=' + encodeURIComponent(v) : ''); };
+  }
+
+  return { page, lihat };
 })();

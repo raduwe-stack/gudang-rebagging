@@ -8,6 +8,13 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.13', tgl: '2026-12-17', jenis: 'Fitur', isi: [
+    'Form laporan dibuat mirip aplikasi B: tim ditambah lewat satu lembar (nama tim, jam mulai & selesai, centang anggota). Nama yang sudah dipakai tim lain diberi tanda "di Tim X". Jam dipilih per 30 menit.',
+    'Setiap blok punya pilihan Produk jadi | Bahan baku. Bahan baku memilih kedatangan yang Ready, lalu tier dipilih lewat kotak-kotak per kedatangan (tier yang sudah dipakai tim lain atau laporan lain diberi tanda).',
+    'Produk jadi: batch dipilih lewat kotak per 1 ton, sisa di bawah 1 ton dipilih per 25 kg, plus Kategori stiker per batch dan tombol Pilih semua.',
+    'Forklift, Inner, Jumlah inner, Sak polos dan Jumlah sak polos tampil langsung di kartu tim, dengan saran isian dari laporan sebelumnya.',
+    'Menu Admin: Data | Laporan | + | Roster. Halaman Laporan untuk Admin dan Master punya kartu "Laporan harian" dengan tanggal dan tombol Buka laporan, plus status laporan tanggal itu.',
+    'Roster bisa dilihat Admin dan Captain (lihat saja). Nama baru tetap cukup diketik di laporan dan disetujui Master.'] },
   { v: '3.12', tgl: '2026-12-16', jenis: 'Fitur', isi: [
     'HP dan laptop dengan akun sama cepat sinkron: selama aplikasi tampil di layar, perubahan dicek sekitar tiap 1 menit dan langsung saat jendela diklik. Setelah 10 menit tanpa perubahan, cek melambat ke tiap 3 menit, lalu cepat lagi begitu ada perubahan.',
     'Server lebih ringan saat menyimpan: rumus ditulis sekaligus per kolom, baris terakhir tabel dan cek data ganda tidak lagi membaca tabel penuh, dan Log tidak dibaca ulang setiap laporan.',

@@ -25,6 +25,36 @@ const Lap = (() => {
   }
 
   // ================================================================ DAFTAR
+  // ---- 3.13: "Laporan harian · tanggal · Buka laporan" seperti aplikasi B
+  const isiDraft = (d) => d && (d.tim || []).some((t) => (t.bagian || []).some((g) => (g.orang || []).length || (g.blok || []).some((k) => String(k.Produk || '').trim() || toNum(k.QttHasil))));
+  async function bukaInfo(tgl) {
+    if (!tgl) return '';
+    const d = await DB.kv('draft_laporan');
+    const ada = ringkas(await DB.tables(T)).filter((x) => x.tanggal === tgl);
+    const pend = (await DB.all('outbox')).filter((x) => x.status === 'menunggu' && x.type === 'laporan_harian' && x.data && x.data.Tanggal === tgl);
+    const bag = [];
+    if (isiDraft(d) && d.Tanggal === tgl) bag.push(`<b>Draft</b> · ${d.tim.length} tim${d._diubah ? ' · diubah ' + new Date(d._diubah).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}`);
+    if (pend.length) bag.push(`<b>${pend.length} menunggu dikirim</b>`);
+    ada.forEach((x) => bag.push(`${esc(x.l.Foreman || '-')} · ${x.tim} tim · <b>${esc(x.l.Status || '')}</b>`));
+    if (isiDraft(d) && d.Tanggal !== tgl) bag.push(`<span class="muted">Ada draft tanggal ${fmt.date(d.Tanggal)}</span>`);
+    return `Laporan ${fmt.date(tgl)}: ${bag.length ? bag.join(' · ') : 'belum ada'}`;
+  }
+  async function bukaHtml() {
+    const tgl = todayISO();
+    return `<div class="card"><h3 style="margin-top:0">Laporan harian</h3>
+      <div class="row2"><input class="input" type="date" id="bukaTgl" value="${tgl}" max="${tgl}"><button class="btn primary" data-act="buka">${icon('clipboard')} Buka laporan</button></div>
+      <p class="small muted" id="bukaInfo" style="margin:8px 0 0">${await bukaInfo(tgl)}</p></div>`;
+  }
+  async function buka(tgl) {
+    if (!tgl) return toast('Pilih tanggal dulu', 'bad');
+    const d = await DB.kv('draft_laporan');
+    if (isiDraft(d) && d.Tanggal !== tgl) {
+      if (!(await confirmSheet(`Ada draft tanggal ${fmt.date(d.Tanggal)}`, `Draft itu belum dikirim. Pindahkan draft ke tanggal ${fmt.date(tgl)}? Pilih Batal untuk membuka draft ${fmt.date(d.Tanggal)} dan mengirimnya dulu.`, 'Pindahkan'))) { location.hash = '#/input/laporan'; return; }
+      d.Tanggal = tgl; d._diubah = Date.now(); await DB.kv('draft_laporan', d);
+    }
+    location.hash = '#/input/laporan?tgl=' + tgl;
+  }
+
   async function page(el, ctx) {
     const t = await DB.tables(T);
     cache = t;
@@ -43,6 +73,7 @@ const Lap = (() => {
 
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Laporan</h1><p>Laporan harian rebagging · ketuk untuk melihat detail</p></div>
+      ${['MASTER', 'ADMIN'].includes(ctx.user.peran) ? await bukaHtml() : ''}
       <div class="card filters">
         <div class="row2">
           <div class="field"><label>Cari tanggal</label><input class="input" type="date" data-f="tgl" value="${esc(cari)}"></div>
@@ -69,12 +100,14 @@ const Lap = (() => {
     </div>`;
 
     el.onclick = (e) => {
+      if (e.target.closest('[data-act=buka]')) return buka($('#bukaTgl', el).value);
       const it = e.target.closest('[data-id]'); if (it) return detail(it.dataset.id);
       const m = e.target.closest('[data-m]'); if (m && m.dataset.m) return go({ bulan: m.dataset.m });
       if (e.target.closest('[data-act=clear]')) return go({ bulan: ym });
       if (e.target.closest('[data-act=cetak]')) return Pdf.harian(cari);   // 3.9.0
     };
-    el.onchange = (e) => {
+    el.onchange = async (e) => {
+      if (e.target.id === 'bukaTgl') { const s = $('#bukaInfo', el); if (s) s.innerHTML = await bukaInfo(e.target.value); return; }
       const k = e.target.dataset.f;
       if (k === 'tgl') return go(e.target.value ? { tgl: e.target.value } : { bulan: ym });
       if (k === 'bulan') return go({ bulan: e.target.value });

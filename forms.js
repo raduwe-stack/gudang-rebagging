@@ -56,19 +56,22 @@ const Forms = (() => {
 
   // 3.7.0: losses = bahan − hasil − disimpan (simpanan belum dihitung losses sampai dihapus Master)
   function blokCalc(k) {
-    const b = toNum(k.QttBahan), h = toNum(k.QttHasil), s = toNum(k.SisaSimpan), loss = b - h - s;
+    const b = toNum(k.QttBahan), h = toNum(k.QttHasil), s = toNum(k.SisaSimpan);
+    const ex = b > 0 && h > b + 0.001 ? h - b : 0;   // 3.13.1: excess dicatat, losses dihitung 0
+    const loss = ex ? 0 : b - h - s;
     const sak = toNum(k.KgSak) ? h / toNum(k.KgSak) : 0;
-    return { b, h, s, loss, pct: b - s > 0 ? loss / (b - s) : 0, sak };
+    return { b, h, s, ex, loss, pct: b - s > 0 ? loss / (b - s) : 0, sak };
   }
   function totals(st) {
-    let b = 0, h = 0, s = 0, orang = new Set();
+    let b = 0, h = 0, s = 0, ex = 0, orang = new Set();
     st.tim.forEach((t) => t.bagian.forEach((g) => {
       g.orang.forEach((o) => orang.add(o.Nama));
-      g.blok.forEach((k) => { b += toNum(k.QttBahan); h += toNum(k.QttHasil); s += toNum(k.SisaSimpan); });
+      g.blok.forEach((k) => { b += toNum(k.QttBahan); h += toNum(k.QttHasil); s += toNum(k.SisaSimpan); ex += blokCalc(k).ex; });
     }));
-    return { b, h, s, loss: b - h - s, pct: b - s > 0 ? (b - h - s) / (b - s) : 0, orang: orang.size };
+    const loss = b - h - s + ex;   // 3.13.1: excess tidak menutupi losses blok lain
+    return { b, h, s, ex, loss, pct: b - s > 0 ? loss / (b - s) : 0, orang: orang.size };
   }
-  const calcHtml = (c) => `<span>Losses <b>${fmt.kg(c.loss)}</b></span><span class="${c.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(c.pct, 3)}</span>${c.s ? `<span>disimpan <b>${fmt.kg(c.s)}</b></span>` : ''}${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}`;
+  const calcHtml = (c) => c.ex ? `<span>Excess <b>${fmt.kg(c.ex)}</b></span><span class="badge warn">${fmt.pct(c.ex / c.b, 2)}</span><span class="small muted">losses dihitung 0</span>${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}` : `<span>Losses <b>${fmt.kg(c.loss)}</b></span><span class="${c.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(c.pct, 3)}</span>${c.s ? `<span>disimpan <b>${fmt.kg(c.s)}</b></span>` : ''}${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}`;
   const isLainTim = (t) => t.Mode === 'lain' || !!String(t.PekerjaanTim || '').trim();   // 3.8.0: tim pekerjaan lain (tanpa produk)
   const hasBahanBaku = (t) => t.bagian.some((g) => g.blok.some((k) => String(k.Jenis || '').toLowerCase() === 'bahan baku'));
   /** 3.7.0: target tim dalam kg + status tercapai. Tim 2/1 ton: semua personel (kecuali pekerjaan lain) dihitung. */
@@ -294,6 +297,8 @@ const Forms = (() => {
         </div>
         <div class="field"><label>Disimpan (kg) <span class="small muted">sisa &lt; 1 sak untuk dipakai besok</span></label><input class="input" type="number" inputmode="decimal" data-path="${p}.SisaSimpan" value="${esc(k.SisaSimpan || '')}" placeholder="0"></div>
         <div class="calc" data-calc="${p}">${calcHtml(blokCalc(k))}</div>
+        <div class="field" data-exc="${p}" style="${blokCalc(k).ex ? '' : 'display:none'}"><label>Keterangan excess <span class="small muted">(wajib: hasil lebih dari bahan)</span></label>
+          <input class="input" data-path="${p}.KetExcess" value="${esc(k.KetExcess || '')}" placeholder="mis. berat tier lebih ringan dari isi sak" autocomplete="off"></div>
         ${simpananHtml(k, ti, gi, ki)}
         ${isProdukJadi(k) && k.Produk.trim() ? (() => { const s = stokProduk(prodKey(k.Produk)); const auto = (k.batchDiambil || []).length && k.batchDiambil.every((x) => x._auto);
           return `<div class="small" style="margin:-2px 0 8px;color:var(--muted)">Stok akhir ${esc(prodKey(k.Produk))}: <b style="color:var(--text)">${fmt.kg(s.total)}</b> · ${s.n} batch${s.crh ? ` · curah ${fmt.kg(s.crh)} <span class="badge ok">otomatis FIFO</span>` : ''}${auto ? ' · diambil otomatis saat kirim' : ''}</div>`; })() : ''}
@@ -729,9 +734,11 @@ const Forms = (() => {
           for (const k of g.blok) {
             if (!k.Produk.trim()) return `Tim ${t.NamaTim}: produk belum diisi.`;
             if (toNum(k.QttBahan) <= 0) return `Tim ${t.NamaTim}: bahan ${k.Produk} harus > 0.`;
-            if (toNum(k.QttHasil) > toNum(k.QttBahan)) return `Tim ${t.NamaTim}: hasil ${k.Produk} melebihi bahan.`;
+            const ex = blokCalc(k).ex;   // 3.13.1: excess boleh, keterangan wajib
+            if (ex && !String(k.KetExcess || '').trim()) return `Tim ${t.NamaTim}: hasil ${k.Produk} lebih ${fmt.kg(ex)} dari bahan. Isi keterangan excess.`;
             if (toNum(k.SisaSimpan) < 0) return `Tim ${t.NamaTim}: disimpan ${k.Produk} tidak boleh negatif.`;
-            if (toNum(k.QttHasil) + toNum(k.SisaSimpan) > toNum(k.QttBahan) + 0.001) return `Tim ${t.NamaTim}: hasil + disimpan ${k.Produk} melebihi bahan.`;
+            if (ex && toNum(k.SisaSimpan)) return `Tim ${t.NamaTim}: hasil ${k.Produk} excess, disimpan harus 0.`;
+            if (!ex && toNum(k.QttHasil) + toNum(k.SisaSimpan) > toNum(k.QttBahan) + 0.001) return `Tim ${t.NamaTim}: hasil + disimpan ${k.Produk} melebihi bahan.`;
             if (pakaiSimpanan(k) > toNum(k.QttBahan) + 0.001) return `Tim ${t.NamaTim}: simpanan dipakai ${k.Produk} melebihi bahan.`;
           }
         }
@@ -764,7 +771,8 @@ const Forms = (() => {
       }
       if (e.type === 'change' && /\.(JamMulai|JamSelesai)$/.test(path)) { saveDraft(DK, st); return render(); }   // 3.7.0: kolom istirahat lembur muncul/hilang
       const m = path.match(/^(.*\.blok\.\d+)\./);
-      if (m) { const c = el.querySelector(`[data-calc="${m[1]}"]`); if (c) c.innerHTML = calcHtml(blokCalc(getPath(st, m[1]))); }
+      if (m) { const c = el.querySelector(`[data-calc="${m[1]}"]`), kc = blokCalc(getPath(st, m[1])); if (c) c.innerHTML = calcHtml(kc);
+        const xe = el.querySelector(`[data-exc="${m[1]}"]`); if (xe) xe.style.display = kc.ex ? '' : 'none'; }
       const lb = path.match(/^(tim\.\d+\.bagian\.\d+)\.(IstirahatLembur|JamMulai|JamSelesai)$/);
       if (lb) { const x = el.querySelector(`[data-lembur="${lb[1]}"]`); if (x) x.textContent = fmt.num(Data.jamLembur(getPath(st, lb[1]))) + ' jam'; }
       const tm = path.match(/^tim\.(\d+)\./);

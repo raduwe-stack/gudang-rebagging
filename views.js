@@ -11,12 +11,12 @@ const Views = (() => {
     return t.blok.map((b) => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
       return { Tanggal: String(l.Tanggal || '').slice(0, 10), Foreman: l.Foreman, Status: l.Status, IDLaporan: tm.IDLaporan,
-        NamaTim: tm.NamaTim, Produk: prodKey(b.Produk), Jenis: b.Jenis, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil) };
+        NamaTim: tm.NamaTim, Produk: prodKey(b.Produk), Jenis: b.Jenis, bahan: toNum(b.QttBahan), hasil: toNum(b.QttHasil), excess: Math.max(0, toNum(b.QttBahan) > 0 ? toNum(b.QttHasil) - toNum(b.QttBahan) : 0) };
     }).filter((r) => r.Tanggal);
   }
   function sum(rows) {
-    const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0);
-    return { b, h, loss: b - h, pct: b ? (b - h) / b : 0 };
+    const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0), ex = rows.reduce((s, r) => s + (r.excess || 0), 0);
+    return { b, h, ex, loss: b - h + ex, pct: b ? (b - h + ex) / b : 0 };
   }
 
   // ================================================================ BERANDA

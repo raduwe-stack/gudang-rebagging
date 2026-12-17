@@ -97,7 +97,8 @@ const Data = (() => {
       const tm = tim[b.IDTim] || {}; const l = lap[tm.IDLaporan] || {};
       const simpan = toNum(b.SisaSimpan);
       return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Divisi: divisiOf(tm, l), Jenis: b.Jenis || '',
-        IDLaporan: tm.IDLaporan, bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan' };
+        IDLaporan: tm.IDLaporan, bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan',
+        excess: toNum(b.QttBahan) > 0 && toNum(b.QttHasil) > toNum(b.QttBahan) + 0.001 ? toNum(b.QttHasil) - toNum(b.QttBahan) : 0, KetExcess: b.KetExcess || '' };   // 3.13.1
     }).filter((r) => r.Tanggal);
     (t.simpananHapus || []).forEach((x) => {
       const b = blokById[x.IDBlokAsal]; if (!b) return;
@@ -142,8 +143,9 @@ const Data = (() => {
   }
 
   function sum(rows) {
-    const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0);
-    return { b, h, loss: b - h, pct: b ? (b - h) / b : 0, n: rows.length };
+    const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0), ex = rows.reduce((s, r) => s + (r.excess || 0), 0);
+    const loss = b - h + ex;   // 3.13.1: excess dicatat terpisah, losses blok itu dihitung 0 (tidak menutupi losses lain)
+    return { b, h, ex, loss, pct: b ? loss / b : 0, n: rows.length };
   }
 
   /** Target sesuai filter. Hanya tim yang masuk KPI. Produk dipilih → target dibagi sesuai porsi hasil produk itu pada hari tsb. */

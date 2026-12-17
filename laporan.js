@@ -15,12 +15,12 @@ const Lap = (() => {
     const hadirBy = Data.groupBy(t.kehadiran, (x) => x.IDTim);
     return t.laporan.filter((l) => d10(l.Tanggal)).map((l) => {
       const tims = timBy.get(l.IDLaporan) || [];
-      let b = 0, h = 0, orang = new Set(), produk = new Set();
+      let b = 0, h = 0, ex = 0, orang = new Set(), produk = new Set();
       tims.forEach((tm) => {
-        (blokBy.get(tm.IDTim) || []).forEach((x) => { b += toNum(x.QttBahan) - toNum(x.SisaSimpan); h += toNum(x.QttHasil); if (x.Produk) produk.add(prodKey(x.Produk)); });
+        (blokBy.get(tm.IDTim) || []).forEach((x) => { b += toNum(x.QttBahan) - toNum(x.SisaSimpan); h += toNum(x.QttHasil); if (toNum(x.QttBahan) > 0) ex += Math.max(0, toNum(x.QttHasil) - toNum(x.QttBahan)); if (x.Produk) produk.add(prodKey(x.Produk)); });
         (hadirBy.get(tm.IDTim) || []).forEach((x) => { if (x.Nama) orang.add(String(x.Nama).trim().toUpperCase()); });
       });
-      return { l, tanggal: d10(l.Tanggal), tim: tims.length, orang: orang.size, produk: [...produk], b, h, loss: b - h, pct: b ? (b - h) / b : 0 };
+      return { l, tanggal: d10(l.Tanggal), tim: tims.length, orang: orang.size, produk: [...produk], b, h, ex, loss: b - h + ex, pct: b ? (b - h + ex) / b : 0 };
     }).sort((a, b) => b.tanggal.localeCompare(a.tanggal) || String(b.l.Dibuat || '').localeCompare(String(a.l.Dibuat || '')));
   }
 
@@ -125,7 +125,7 @@ const Lap = (() => {
     const prod = {}; (t.produksi || []).forEach((p) => { prod[p.IDBatch] = p; });
     const tgl = d10(l.Tanggal);
     const cat = (t.catatan || []).filter((c) => d10(c.Tanggal) === tgl);
-    let B = 0, H = 0;
+    let B = 0, H = 0, EX = 0;
 
     const timArr = tims.map((tm) => {
       const hadir = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
@@ -134,12 +134,14 @@ const Lap = (() => {
       const bagian = [...new Set(hadir.map((x) => String(x.Bagian || '1')))];
       const blokRow = (b) => {
         const bb = toNum(b.QttBahan), hh = toNum(b.QttHasil), sp = toNum(b.SisaSimpan); B += bb - sp; H += hh;
+        const ex = bb > 0 && hh > bb + 0.001 ? hh - bb : 0; EX += ex;   // 3.13.1
         const bs = bat.get(b.IDBlok) || [], ts = tie.get(b.IDBlok) || [], ss = simp.get(b.IDBlok) || [];
         return `<div class="lap-blok">
           <div class="lap-blok-h"><b>${esc(prodKey(b.Produk))}</b>${b.ProdukHasil && prodKey(b.ProdukHasil) !== prodKey(b.Produk) ? ` → <b>${esc(prodKey(b.ProdukHasil))}</b>` : ''}
             <span class="small muted">${esc(b.Jenis || '')}${b.KgSak ? ' · ' + esc(b.KgSak) + ' kg/sak' : ''}${b.PesananKhusus ? ' · ' + esc(b.PesananKhusus) : ''}</span></div>
-          <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span><span>Losses <b>${fmt.num(bb - hh - sp)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp) / (bb - sp) : 0, 3)})</span>
+          <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span>${ex ? `<span class="badge warn">Excess ${fmt.num(ex)}</span><span>Losses <b>0</b></span>` : `<span>Losses <b>${fmt.num(bb - hh - sp)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp) / (bb - sp) : 0, 3)})</span>`}
             ${toNum(b.SisaSimpan) ? `<span>Disimpan <b>${fmt.num(b.SisaSimpan)}</b></span>` : ''}</div>
+          ${ex && b.KetExcess ? `<div class="small"><b>Keterangan excess:</b> ${esc(b.KetExcess)}</div>` : ''}
           ${bs.length ? `<div class="small"><b>Batch:</b> ${bs.map((x) => { const p = prod[x.IDBatch];
             const lbl = p ? `${fmt.date(p.Tanggal)} ${esc(Data.fixSL(p['Shift/Line']))}` : `${fmt.date(x.Tanggal)} ${esc(x.Line || '')}`;
             return `<span class="tag">${lbl} · ${fmt.num(x.QttDiambil)}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}</span>`; }).join(' ')}</div>` : ''}
@@ -183,7 +185,7 @@ const Lap = (() => {
       <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
       ${tabs}<div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
       ${tims.length > 1 ? `<div class="tim-nav"><button class="btn sm" data-pgn="-1">← Sebelumnya</button><span class="small muted" id="pgInfo">Tim 1 dari ${tims.length}</span><button class="btn sm" data-pgn="1">Berikutnya →</button></div>` : ''}
-      <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H)}</b> · ${fmt.pct(B ? (B - H) / B : 0, 3)}</span></div>
+      <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H + EX)}</b> · ${fmt.pct(B ? (B - H + EX) / B : 0, 3)}</span>${EX ? `<span>Excess <b>${fmt.num(EX)}</b></span>` : ''}</div>
       ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
       ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
       ${balik && l.CatatanMaster ? `<div class="card" style="border:1px solid var(--bad);margin-top:12px"><b>Dikembalikan Master:</b> ${esc(l.CatatanMaster)}</div>` : ''}
@@ -237,7 +239,7 @@ const Lap = (() => {
             return { Bagian: toNum(h[0]?.Bagian) || j + 1, JamMulai: jam(h[0]?.JamMulai), JamSelesai: jam(h[0]?.JamSelesai), IstirahatLembur: str(h[0]?.IstirahatLembur),
               orang: h.map((o) => ({ Nama: str(o.Nama), Tipe: str(o.Tipe) || 'Borongan', Skema: str(o.Skema), Pekerjaan: str(o.Pekerjaan), Alasan: str(o.Alasan) })),
               blok: bl.filter((b) => b.IDBagian === bid).map((b) => ({ Produk: str(b.Produk), QttBahan: str(b.QttBahan), QttHasil: str(b.QttHasil), Jenis: str(b.Jenis) || 'Produk jadi',
-                KgSak: str(b.KgSak), PesananKhusus: str(b.PesananKhusus), HasilKotor: str(b.HasilKotor), SisaSimpan: str(b.SisaSimpan), ProdukHasil: str(b.ProdukHasil),
+                KgSak: str(b.KgSak), PesananKhusus: str(b.PesananKhusus), HasilKotor: str(b.HasilKotor), SisaSimpan: str(b.SisaSimpan), ProdukHasil: str(b.ProdukHasil), KetExcess: str(b.KetExcess),
                 IDKerja: pakai[b.IDBlok] || '', _kerjaManual: true,
                 simpananPakai: t.simpananPakai.filter((x) => x.IDBlok === b.IDBlok).map((x) => ({ IDBlokAsal: x.IDBlokAsal, Qtt: toNum(x.Qtt), AsalTanggal: d10(x.AsalTanggal), AsalTim: str(x.AsalTim), Bahan: str(x.Bahan) })),
                 batchDiambil: t.batchDiambil.filter((x) => x.IDBlok === b.IDBlok && String(x.Hitung).toUpperCase() !== 'TIDAK').map((x) => ({ IDBatch: x.IDBatch, Tanggal: d10(x.Tanggal), Line: str(x.Line),

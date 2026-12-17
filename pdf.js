@@ -91,8 +91,9 @@ const Pdf = (() => {
       bl.forEach((b) => {
         const bb = String(b.Jenis || '').toLowerCase() === 'bahan baku', j = bb ? J.bb : J.fg;
         const P = prodKey(b.ProdukHasil || b.Produk), qb = toNum(b.QttBahan), qh = toNum(b.QttHasil), kt = toNum(b.HasilKotor), sp = toNum(b.SisaSimpan);
+        const ex = qb > 0 && qh > qb + 0.001 ? qh - qb : 0;   // 3.13.1: excess, losses blok ini 0
         hasil += qh; bahan += qb;
-        j.bahan += qb; j.hasil += qh; j.kotor += kt; j.simpan += sp; j.tim.add(tm.IDTim); orang.forEach((o) => j.orang.add(o));
+        j.bahan += qb; j.hasil += qh; j.kotor += kt; j.simpan += sp; j.ex = (j.ex || 0) + ex; j.tim.add(tm.IDTim); orang.forEach((o) => j.orang.add(o));
         const batch = (bat.get(b.IDBlok) || []).map((x) => { const p = prod[x.IDBatch];
           return { tgl: p ? fmt.date(p.Tanggal) : fmt.date(x.Tanggal), line: p ? Data.fixSL(p['Shift/Line']) : String(x.Line || ''), qty: toNum(x.QttDiambil), kat: x.Kategori || '', curah: /^CRH/i.test(String(x.Line || '')) }; });
         const curah = batch.filter((x) => x.curah), biasa = batch.filter((x) => !x.curah);
@@ -101,9 +102,9 @@ const Pdf = (() => {
           .sort((a, c) => String(a.id).localeCompare(String(c.id)) || a.urut - c.urut);
         const masuk = (simp.get(b.IDBlok) || []).reduce((s, x) => s + toNum(x.Qtt), 0);
         const kats = [...new Set(batch.map((x) => x.kat).filter(Boolean))];
-        blok.push({ tim: tm.NamaTim, produk: prodKey(b.Produk), hasilProduk: P !== prodKey(b.Produk) ? P : '', bb, bahan: qb, hasil: qh, kotor: kt, simpan: sp, masuk, batch: biasa, tier, kats });
+        blok.push({ tim: tm.NamaTim, produk: prodKey(b.Produk), hasilProduk: P !== prodKey(b.Produk) ? P : '', bb, bahan: qb, hasil: qh, kotor: kt, simpan: sp, ex, ketEx: b.KetExcess || '', masuk, batch: biasa, tier, kats });
         const gk = (bb ? 'b|' : 'f|') + P, g = gud[gk] = gud[gk] || { produk: P, bb, bahan: 0, hasil: 0, kotor: 0, simpan: 0, kats: new Set() };
-        g.bahan += qb; g.hasil += qh; g.kotor += kt; g.simpan += sp; kats.forEach((k) => g.kats.add(k));
+        g.bahan += qb; g.hasil += qh; g.kotor += kt; g.simpan += sp; g.ex = (g.ex || 0) + ex; kats.forEach((k) => g.kats.add(k));
         const kg = toNum(b.KgSak) || 25, sk = P + '|' + kg, s = sak[sk] = sak[sk] || { produk: P, bb, kg, hasil: 0 };
         s.hasil += qh;
         if (String(b.PesananKhusus || '').trim()) pesanan.push(`${P} (${lblTim(tm.NamaTim)}): ${b.PesananKhusus}`);
@@ -129,11 +130,11 @@ const Pdf = (() => {
     const kpi = (lab, val) => td(`<span style="font-size:7pt;color:${GR}">${lab}</span><br><b style="font-size:11pt">${val}</b>`, `background:${ABU}`);
     const ringkas = (kode, nama, warna, j) => `<tr>${td(`<b style="font-size:14pt;color:#fff">${kode}</b><br><span style="font-size:7pt;color:#fff">${nama}</span>`, `background:${warna};text-align:center;width:12%`)}
       ${kpi('TOTAL BAHAN', n(j.bahan) + ' Kg')}${kpi('TOTAL HASIL', n(j.hasil) + ' Kg')}${kpi('HASIL KOTOR', n(j.kotor) + ' Kg')}
-      ${kpi('LOSSES', ((l) => n(l) + ' Kg · ' + pct(l, j.bahan - j.simpan))(j.bahan - j.hasil - j.simpan))}${kpi('TIM · ORANG', j.tim.size + ' · ' + j.orang.size)}</tr>`;
+      ${kpi('LOSSES', ((l) => n(l) + ' Kg · ' + pct(l, j.bahan - j.simpan))(j.bahan - j.hasil - j.simpan + (j.ex || 0)))}${kpi('TIM · ORANG', j.tim.size + ' · ' + j.orang.size)}</tr>`;
 
     // ---- Gudang: satu kartu per blok
     const kartuBlok = R.blok.map((k, i) => {
-      const ls = k.bahan - k.hasil - k.simpan;
+      const ls = k.bahan - k.hasil - k.simpan + k.ex;
       const kh = (x, al = 'left') => td(x, `font-size:7.5pt;color:${GR};background:#fafafa;text-align:${al}`);
       let isi;
       if (k.bb && k.tier.length) {
@@ -151,13 +152,14 @@ const Pdf = (() => {
       if (k.kotor > 0) isi.push(`${td('Hasil kotor')}${td('')}${td(n(k.kotor), 'text-align:right')}`);
       if (k.simpan > 0) isi.push(`${td('Sisa disimpan')}${td('')}${td(n(k.simpan), 'text-align:right')}`);
       isi.push(`${td('Losses')}${td('')}${td(n(ls) + ' · ' + pct(ls, k.bahan - k.simpan), 'text-align:right')}`);
+      if (k.ex) isi.push(`${td('Excess')}${td(esc(k.ketEx))}${td(n(k.ex), 'text-align:right')}`);   // 3.13.1
       return tbl([`${td(`<b>${kat('Blok ' + (i + 1) + ' · ' + k.produk, k.kats)}</b>${k.hasilProduk ? `<br><span style="font-size:7pt">→ ${esc(k.hasilProduk)}</span>` : ''}`, `background:${ABU}`)}${td(esc(lblTim(k.tim)) + ' · ' + (k.bb ? 'BB' : 'FG'), `background:${ABU};text-align:right;color:${GR};font-size:7.5pt;width:38%`)}`])
         + tbl(isi);
     });
     const tBlok = R.blok.map((k) => (k.bb && k.tier.length ? k.tier.length : Math.max(1, k.batch.length)) + 6 + (k.kotor > 0) + (k.masuk > 0) + (k.simpan > 0));
     const ringProduk = [];
     for (let i = 0; i < R.gudang.length; i += 2) ringProduk.push([R.gudang[i], R.gudang[i + 1]].map((g) => { if (!g) return td('', 'border:0');
-      const ls = g.bahan - g.hasil - g.simpan;
+      const ls = g.bahan - g.hasil - g.simpan + (g.ex || 0);
       return td(`<b>${kat(g.produk, [...g.kats])} (${g.bb ? 'BB' : 'FG'})</b>&nbsp;&nbsp; Bahan ${n(g.bahan)} · Hasil ${n(g.hasil)}${g.kotor > 0 ? ' · Kotor ' + n(g.kotor) : ''}${g.simpan > 0 ? ' · Disimpan ' + n(g.simpan) : ''} · Losses ${n(ls)} (${pct(ls, g.bahan - g.simpan)})`, `background:${ABU};width:50%`); }).join(''));
 
     // ---- HC: satu kartu per tim

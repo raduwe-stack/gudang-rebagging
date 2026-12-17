@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.13.1', tgl: '2026-12-17', jenis: 'Perbaikan', isi: [
+    'Hasil rebagging boleh lebih dari bahan (excess), misalnya bahan baku 12.423 kg menjadi 13.000 kg. Form meminta Keterangan excess (wajib) dan saat excess tidak boleh ada bahan disimpan.',
+    'Excess dicatat dan tampil di form, detail laporan, PDF laporan harian, Dashboard dan detail KPI. Losses blok itu dihitung 0, jadi excess tidak menutupi losses tim atau produk lain.',
+    'Stok tetap mengikuti angka yang dilaporkan: bahan berkurang sebesar bahan, hasil bertambah sebesar hasil.'] },
   { v: '3.13', tgl: '2026-12-17', jenis: 'Fitur', isi: [
     'Form laporan dibuat mirip aplikasi B: tim ditambah lewat satu lembar (nama tim, jam mulai & selesai, centang anggota). Nama yang sudah dipakai tim lain diberi tanda "di Tim X". Jam dipilih per 30 menit.',
     'Setiap blok punya pilihan Produk jadi | Bahan baku. Bahan baku memilih kedatangan yang Ready, lalu tier dipilih lewat kotak-kotak per kedatangan (tier yang sudah dipakai tim lain atau laporan lain diberi tanda).',

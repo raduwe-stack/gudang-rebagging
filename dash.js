@@ -90,7 +90,7 @@ const Dash = (() => {
       <div class="stats">
         <div class="stat"><div class="lbl">Hasil rebagging</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">${fmt.kg(S.h)}${belumFinal ? ` · <span class="badge warn">${fmt.kg(belumFinal)} belum Final</span>` : ''}</div></div>
         <div class="stat"><div class="lbl">Total bahan</div><div class="val">${fmt.ton(S.b)}</div><div class="sub">${S.n} catatan</div></div>
-        <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · batas 0,1%</div></div>
+        <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · batas 0,1%${S.ex ? ` · excess ${fmt.kg(S.ex)} (tidak mengurangi losses)` : ''}</div></div>
         ${isMaster ? `<div class="stat ${pctAch === null ? '' : pctAch >= 1 ? 'good' : 'warn'}"><div class="lbl">Pencapaian target</div><div class="val">${pctAch === null ? '–' : fmt.pct(pctAch, 1)}</div><div class="sub">${T.target ? fmt.ton(T.hasil) + ' dari target ' + fmt.ton(T.target) : 'belum ada data kehadiran'}</div></div>` : ''}
         <div class="stat"><div class="lbl">Bahan masuk</div><div class="val">${fmt.ton(masuk)}</div><div class="sub">${kedIn.length} truk</div></div>
       </div>
@@ -168,7 +168,7 @@ const Dash = (() => {
   function downloadCSV(rows, f) {
     const head = ['Tanggal', 'Produk', 'Tim', 'Bahan (kg)', 'Hasil (kg)', 'Losses (kg)', 'Sumber'];
     const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
-    const lines = [head.join(';')].concat(rows.map((r) => [r.Tanggal, q(r.Produk), q(r.NamaTim), r.bahan, r.hasil, r.bahan - r.hasil, r.src].join(';')));
+    const lines = [head.join(';')].concat(rows.map((r) => [r.Tanggal, q(r.Produk), q(r.NamaTim), r.bahan, r.hasil, r.bahan - r.hasil + (r.excess || 0), r.src].join(';')));
     const blob = new Blob(['﻿' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `rebagging_${f.dari}_${f.sampai}.csv`; a.click();

@@ -471,3 +471,21 @@ tr[hidden] { display: none; }
 .tbox-mini.on { background: #F39A1E; border-color: #F39A1E; }
 .tbox-mini.used { background: var(--line); opacity: .6; }
 .tbox-mini.form { border-style: dashed; }
+
+/* 3.14: form laporan ringkas seperti aplikasi B */
+.tim-card .tim-hd { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.tim-card .tim-nm { font-size: 19px; }
+.tim-card .row2 { gap: 8px 10px; }
+.tim-card .field { margin-bottom: 8px; }
+.bag-card { padding: 10px 12px; }
+.orang-chips .chip { padding: 5px 10px; font-size: 13px; }
+.blok-card { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin: 10px 0; background: var(--card, #fff); }
+.blok-card .blok-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+.blok-card .blok-hd .seg { flex: 1; max-width: 300px; margin: 0; }
+.seg-jenis.sm button { padding: 7px 6px; font-size: 13px; }
+.blok-card .sumber { margin: 8px 0; line-height: 1.6; }
+.blok-card .row3 .field label { font-size: 12px; white-space: nowrap; }
+.blok-card .calc { margin: 0 0 8px; padding: 6px 10px; }
+.blok-card .blok-ft { margin: -2px 0 4px; }
+.set-card { margin-top: 12px; padding: 10px 12px; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }

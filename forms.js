@@ -159,7 +159,7 @@ const Forms = (() => {
         <div class="view-head"><h1>${st._editId ? 'Edit Laporan' : 'Laporan Harian'}</h1><p>${st._editId ? `Mengganti ${esc(st._editId)} · foreman ${esc(st._foreman || '-')} · versi lama tetap tersimpan` : 'Rebagging per tim · tersimpan otomatis sebagai draf'}</p></div>
         ${st._catatan ? `<div class="card" style="border:1px solid var(--bad)"><b>Catatan Master:</b> ${esc(st._catatan)}</div>` : ''}
         ${st._editId ? `<div class="card" style="border:1px solid var(--warn)"><div class="field" style="margin:0"><label>${st._final ? 'Keterangan edit (wajib, laporan Final)' : 'Keterangan perbaikan (opsional)'}</label><input class="input" data-path="_alasan" value="${esc(st._alasan || '')}" placeholder="mis. hasil tim B salah ketik"></div></div>` : ''}
-        ${datalist('dl-produk', prodList().map((p) => p.Produk))}${datalist('dl-forklift', pilihanLalu.Forklift)}${datalist('dl-sakpolos', pilihanLalu.SakPolos)}
+        ${datalist('dl-produk', prodList().map((p) => p.Produk))}
         <div class="card">
           <div class="row2">
             <div class="field"><label>Tanggal</label><input class="input" type="date" data-path="Tanggal" value="${esc(st.Tanggal)}" max="${todayISO()}"></div>
@@ -169,7 +169,7 @@ const Forms = (() => {
         <div class="tim-tabs">${st.tim.map((t, ti) => { const c = timTot(t);
           return `<button type="button" class="${ti === aktif ? 'on' : ''}" data-ttab="${ti}"><b>Tim ${esc(t.NamaTim || ti + 1)}</b><span>${isLainTim(t) ? esc(t.PekerjaanTim || 'pekerjaan lain') : c.h ? fmt.ton(c.h) : 'kosong'}</span></button>`; }).join('')}
           <button type="button" class="add" data-act="addTim">${icon('plus')} Tim</button></div>
-        ${timHtml(st.tim[aktif], aktif, timOpts)}
+        ${timHtml(st.tim[aktif], aktif)}
         ${st.tim.length > 1 ? `<div class="tim-nav">
           <button class="btn sm" data-ttab="${aktif - 1}" ${aktif === 0 ? 'disabled' : ''}>← Tim ${esc(st.tim[aktif - 1]?.NamaTim || '')}</button>
           <span class="small muted">Tim ${aktif + 1} dari ${st.tim.length}</span>
@@ -199,34 +199,39 @@ const Forms = (() => {
         <div><div class="muted">Losses</div><b class="num">${fmt.kg(T.loss)}</b> <span class="${T.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(T.pct, 3)}</span></div>
       </div><div class="small muted" style="margin-top:8px">${T.orang} orang hadir · target KPI losses maks. 0,1%</div>`;
 
-    function timHtml(t, ti, opts) {
-      const p = `tim.${ti}`;
-      return `<div class="card">
-        <div class="sub-card" style="border:0;padding:0;background:none;margin:0">
-          <div class="hd"><span>${icon('users')} Tim ${esc(t.NamaTim || ti + 1)}</span>
-            ${st.tim.length > 1 ? `<button class="icon-btn" data-act="delTim" data-i="${ti}" aria-label="Hapus tim">${icon('trash')}</button>` : ''}</div>
+    // 3.14: pilihan tetap seperti aplikasi B
+    const FORKLIFT = ['D1', 'D2', 'L1', 'L2', 'L3', 'L4', 'L5'], ISI = ['25', '50'];
+    const selOpsi = (opsi, cur, kosong = '—') => { const c = String(cur ?? '').trim(); const l = c && !opsi.includes(c) ? [c, ...opsi] : opsi;
+      return `<option value="">${kosong}</option>` + l.map((o) => `<option value="${esc(o)}" ${o === c ? 'selected' : ''}>${esc(o)}</option>`).join(''); };
+    /** 3.14: kartu tim ringkas: judul + ringkasan, Jenis kerja | Skema | Divisi (pilihan), bagian, lalu kotak Target/Forklift/Inner/Sak polos. */
+    function timHtml(t, ti) {
+      const p = `tim.${ti}`, c = timTot(t), lain = isLainTim(t);
+      const nOrang = new Set(t.bagian.flatMap((g) => g.orang.map((o) => o.Nama))).size;
+      const skemaOk = !(Data.targetTon(t) < 4 && !lain);
+      const div = Data.divisiOf(t);
+      return `<div class="card tim-card">
+        <div class="tim-hd"><div><b class="tim-nm">Tim ${esc(t.NamaTim || ti + 1)}</b> <span class="small muted">· ${esc(div)} · ${nOrang} orang${lain ? '' : ` · bahan ${fmt.kg(c.b)}`}</span></div>
+          ${st.tim.length > 1 ? `<button class="icon-btn" data-act="delTim" data-i="${ti}" aria-label="Hapus tim">${icon('trash')}</button>` : ''}</div>
+        <div class="row2">
+          <div class="field"><label>Jenis kerja</label><select class="input" data-sel="mode" data-t="${ti}"><option value="produk" ${lain ? '' : 'selected'}>Rebagging produk</option><option value="lain" ${lain ? 'selected' : ''}>Pekerjaan lain</option></select></div>
+          ${skemaOk ? `<div class="field"><label>Skema</label><select class="input" data-sel="skema" data-t="${ti}">${selOpsi(SKEMA, SKEMA.find((x) => x.toLowerCase() === String(t.Skema || '').toLowerCase()) || '', '— pilih —')}</select></div>` : ''}
+          ${isMaster ? `<div class="field"><label>Divisi <span class="small muted">(Master)</span></label><select class="input" data-sel="divisi" data-t="${ti}">${divisiList.map((d) => `<option value="${esc(d)}" ${div.toLowerCase() === d.toLowerCase() ? 'selected' : ''}>${esc(d)}</option>`).join('')}<option value="__baru">+ Divisi lain…</option></select></div>` : ''}
         </div>
-        <div class="field"><label>Nama tim</label>
-          <div class="chips">${opts.map((o) => `<button type="button" class="chip ${t.NamaTim === o ? 'on' : ''}" data-tim="${ti}" data-val="${esc(o)}">${esc(o)}</button>`).join('')}</div>
-        </div>
-        <div class="field"><label>Jenis kerja</label>
-          <div class="seg"><button type="button" data-mode="produk" data-t="${ti}" class="${isLainTim(t) ? '' : 'on'}">Rebagging produk</button><button type="button" data-mode="lain" data-t="${ti}" class="${isLainTim(t) ? 'on' : ''}">Pekerjaan lain</button></div></div>
-        ${isLainTim(t) ? `<div class="field"><label>Pekerjaan (wajib)</label><input class="input" data-path="tim.${ti}.PekerjaanTim" value="${esc(t.PekerjaanTim || '')}" placeholder="mis. sortir sak, bersih gudang"></div>
+        ${div !== Data.UTAMA ? `<div class="small muted" style="margin:-4px 0 10px">Divisi ${esc(div)}: tidak masuk KPI &amp; target, stok tetap berkurang.</div>` : ''}
+        ${lain ? `<div class="field"><label>Pekerjaan (wajib)</label><input class="input" data-path="tim.${ti}.PekerjaanTim" value="${esc(t.PekerjaanTim || '')}" placeholder="mis. sortir sak, bersih gudang"></div>
           <div class="small muted" style="margin:-4px 0 10px">Tanpa baris produk. Personel tercatat hadir sesuai skema, tidak masuk target &amp; KPI.</div>` : ''}
-        ${divisiHtml(t, ti)}
-        ${isLainTim(t) ? '' : targetHtml(t, ti)}
-        ${Data.targetTon(t) < 4 && !isLainTim(t) ? '' : `<div class="field"><label>Skema</label>
-          <div class="seg">${SKEMA.map((s) => `<button type="button" data-skema="${s}" data-t="${ti}" class="${String(t.Skema || '').toLowerCase() === s.toLowerCase() ? 'on' : ''}">${s}</button>`).join('')}</div></div>`}
         ${t.bagian.map((g, gi) => bagianHtml(g, `${p}.bagian.${gi}`, ti, gi, t.bagian.length)).join('')}
-        <button class="btn sm ghost" data-act="addBagian" data-t="${ti}">${icon('plus')} Tambah bagian (ganti jam/shift)</button>
-        ${isLainTim(t) ? '' : `<div class="sub-card"><div class="hd"><span>Forklift, inner &amp; sak polos</span></div>
+        <div class="btn-row"><button class="btn sm ghost" data-act="addBagian" data-t="${ti}">${icon('plus')} Bagian (ganti jam/shift)</button></div>
+        ${lain ? '' : `<div class="sub-card set-card">
           <div class="row2">
-            <div class="field"><label>Forklift</label><input class="input" list="dl-forklift" data-path="${p}.Forklift" value="${esc(t.Forklift)}" placeholder="mis. L4" autocomplete="off"></div>
-            <div class="field"><label>Inner (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.Inner" value="${esc(t.Inner)}"></div>
+            ${targetSel(t, ti)}
+            <div class="field"><label>Forklift</label><select class="input" data-path="${p}.Forklift">${selOpsi(FORKLIFT, t.Forklift)}</select></div>
+            <div class="field"><label>Inner (kg)</label><select class="input" data-path="${p}.Inner">${selOpsi(ISI, t.Inner)}</select></div>
             <div class="field"><label>Jumlah inner (ball)</label><input class="input" type="number" inputmode="numeric" data-path="${p}.InnerJumlah" value="${esc(t.InnerJumlah)}"></div>
-            <div class="field"><label>Sak polos</label><input class="input" list="dl-sakpolos" data-path="${p}.SakPolos" value="${esc(t.SakPolos)}" autocomplete="off"></div>
+            <div class="field"><label>Sak polos (kg)</label><select class="input" data-path="${p}.SakPolos">${selOpsi(ISI, t.SakPolos)}</select></div>
             <div class="field"><label>Jumlah sak polos</label><input class="input" type="number" inputmode="numeric" data-path="${p}.SakPolosJumlah" value="${esc(t.SakPolosJumlah)}"></div>
-          </div></div>`}
+          </div>
+          ${targetHtml(t, ti)}</div>`}
         ${Data.targetTon(t) < 4 && !hasBahanBaku(t) ? '' : `<details class="more"><summary>Alasan skema</summary><div class="field"><label>Alasan skema</label><input class="input" data-path="${p}.AlasanSkema" value="${esc(t.AlasanSkema)}"></div></details>`}
       </div>`;
     }
@@ -240,76 +245,75 @@ const Forms = (() => {
         <div class="chips">${divisiList.map((d) => `<button type="button" class="chip ${cur.toLowerCase() === d.toLowerCase() ? 'on' : ''}" data-divisi="${esc(d)}" data-t="${ti}">${esc(d)}</button>`).join('')}
           <button type="button" class="chip" data-act="addDivisi" data-t="${ti}">${icon('plus')} Divisi lain</button></div>${note}</div>`;
     }
-    /** 3.7.0: target ton/orang/hari. Produk: 4 (bawaan), bisa diturunkan ke 2/1 dengan keterangan. Bahan baku: wajib 2 atau 1. */
+    /** 3.7.0: target ton/orang/hari. Produk: 4 (bawaan), bisa diturunkan ke 2/1 dengan keterangan. Bahan baku: wajib 2 atau 1. 3.14: berupa pilihan. */
+    function targetSel(t, ti) {
+      const bb = hasBahanBaku(t), ton = Data.targetTon(t), dipilih = String(t.Target || '') !== '';
+      const opsi = (bb ? [2, 1] : [4, 2, 1]);
+      const cur = bb ? (dipilih ? ton : '') : ton;
+      return `<div class="field"><label>Target per orang</label><select class="input" data-sel="target" data-t="${ti}">${bb && !dipilih ? '<option value="">— pilih —</option>' : ''}${opsi.map((v) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v} ton</option>`).join('')}</select></div>`;
+    }
     function targetHtml(t, ti) {
       const bb = hasBahanBaku(t), ton = Data.targetTon(t), dipilih = String(t.Target || '') !== '';
       const x = timTargetInfo(t, st.Tanggal);
-      const opsi = (bb ? [2, 1] : [4, 2, 1]);
-      const on = (v) => (bb ? dipilih && ton === v : ton === v);
       let info = '';
       if (x.orang) {
-        info = `Target tim <b>${fmt.kg(x.kg)}</b> (${x.orang} orang × ${fmt.num(x.kgOrang)} kg${x.lembur ? ` + lembur ${fmt.num(x.lembur)} orang·jam` : ''}) · hasil <b>${fmt.kg(x.hasil)}</b>`;
+        info = `Target tim <b>${fmt.kg(x.kg)}</b> (${x.orang} × ${fmt.num(x.kgOrang)} kg${x.lembur ? ` + lembur ${fmt.num(x.lembur)} orang·jam` : ''}) · hasil <b>${fmt.kg(x.hasil)}</b>`;
         if (ton < 4) info += ` · ${x.capai ? '<span class="badge ok">tercapai → Harian</span>' : '<span class="badge warn">belum tercapai → Training</span>'}`;
         if (x.training || x.lain) info += `<div class="muted">${x.training ? `${x.training} training` : ''}${x.training && x.lain ? ' · ' : ''}${x.lain ? `${x.lain} pekerjaan lain` : ''} tidak dihitung target</div>`;
       }
-      return `<div class="field"><label>Target per orang per hari ${bb ? '<span class="small muted">(bahan baku: pilih 2 atau 1 ton)</span>' : ''}</label>
-        <div class="seg">${opsi.map((v) => `<button type="button" data-target="${v}" data-t="${ti}" class="${on(v) ? 'on' : ''}">${v} ton</button>`).join('')}</div>
-        ${ton < 4 || (bb && dipilih) ? `<div class="small muted" style="margin-top:6px">Tercapai → personel dihitung Harian, tidak tercapai → Training. Tim ini tidak masuk KPI produktivitas (losses tetap dihitung).</div>` : ''}
-        ${ton < 4 && !bb ? `<div class="field" style="margin:8px 0 0"><label>Keterangan target lebih rendah (wajib)</label><input class="input" data-path="tim.${ti}.AlasanSkema" value="${esc(t.AlasanSkema || '')}" placeholder="mis. FG perlu penanganan khusus (caking)"></div>` : ''}
-        ${info ? `<div class="small" style="margin-top:6px" data-tinfo="${ti}">${info}</div>` : `<div data-tinfo="${ti}"></div>`}</div>`;
+      return `${bb && !dipilih ? '<div class="small" style="color:var(--warn)">Bahan baku: pilih target 2 atau 1 ton.</div>' : ''}
+        ${ton < 4 && !bb ? `<div class="field" style="margin:4px 0 6px"><label>Keterangan target lebih rendah (wajib)</label><input class="input" data-path="tim.${ti}.AlasanSkema" value="${esc(t.AlasanSkema || '')}" placeholder="mis. FG perlu penanganan khusus (caking)"></div>` : ''}
+        ${info ? `<div class="small" data-tinfo="${ti}">${info}</div>` : `<div data-tinfo="${ti}"></div>`}
+        ${ton < 4 || (bb && dipilih) ? `<div class="small muted" style="margin-top:4px">Target 2/1 ton: tercapai → Harian, tidak → Training; tidak masuk KPI produktivitas.</div>` : ''}`;
     }
 
     function bagianHtml(g, p, ti, gi, n) {
-      return `<div class="sub-card">
-        <div class="hd"><span>Bagian ${gi + 1}</span>${n > 1 ? `<button class="icon-btn" data-act="delBagian" data-t="${ti}" data-g="${gi}">${icon('x')}</button>` : ''}</div>
-        <div class="row2">
-          <div class="field"><label>Jam mulai</label>${jamSelect(`${p}.JamMulai`, g.JamMulai)}</div>
-          <div class="field"><label>Jam selesai</label>${jamSelect(`${p}.JamSelesai`, g.JamSelesai)}</div>
-        </div>
+      return `<div class="sub-card bag-card">
+        <div class="hd"><span>Bagian ${gi + 1} · ${esc(g.JamMulai || '?')}–${esc(g.JamSelesai || '?')}</span>
+          <span class="small muted" style="font-weight:400">${g.orang.length} orang${n > 1 ? ` <button class="icon-btn" data-act="delBagian" data-t="${ti}" data-g="${gi}" aria-label="Hapus bagian">${icon('x')}</button>` : ''}</span></div>
         ${Data.jamLuar(g.JamMulai, g.JamSelesai) ? `<div class="row2">
           <div class="field"><label>Istirahat lembur (jam)</label><input class="input" type="number" inputmode="decimal" step="0.25" min="0" data-path="${p}.IstirahatLembur" value="${esc(g.IstirahatLembur ?? '')}" placeholder="1"></div>
           <div class="field"><label>Lembur efektif</label><div style="padding-top:10px"><b data-lembur="${p}">${fmt.num(Data.jamLembur(g))} jam</b> <span class="small muted">/ orang</span></div></div>
         </div>` : ''}
-        <div class="field"><label>Personel hadir (${g.orang.length})${Data.divisiOf(st.tim[ti]) === Data.UTAMA ? '' : ' <span class="small muted">(opsional untuk divisi lain)</span>'} <span class="small muted">· ketuk nama untuk Training / pekerjaan lain</span></label>
-          <div class="chips">
-            ${g.orang.map((o, oi) => `<button type="button" class="chip on" data-act="orang" data-t="${ti}" data-g="${gi}" data-o="${oi}">${esc(o.Nama)}${String(o.Pekerjaan || '').trim() ? ` <small>(${esc(o.Pekerjaan)})</small>` : String(o.Tipe || '').toLowerCase() === 'training' ? ' <small>(Training)</small>' : ''} <span class="x" data-act="delOrang" data-t="${ti}" data-g="${gi}" data-o="${oi}">✕</span></button>`).join('')}
-            <button type="button" class="chip" data-act="pickOrang" data-t="${ti}" data-g="${gi}">${icon('users')} Ubah anggota &amp; jam</button>
-          </div>
+        <div class="chips orang-chips">
+          ${g.orang.map((o, oi) => `<button type="button" class="chip on" data-act="orang" data-t="${ti}" data-g="${gi}" data-o="${oi}">${esc(o.Nama)}${String(o.Pekerjaan || '').trim() ? ` <small>(${esc(o.Pekerjaan)})</small>` : String(o.Tipe || '').toLowerCase() === 'training' ? ' <small>(Training)</small>' : ''} <span class="x" data-act="delOrang" data-t="${ti}" data-g="${gi}" data-o="${oi}">✕</span></button>`).join('')}
+          ${g.orang.length ? '' : `<span class="small muted">${Data.divisiOf(st.tim[ti]) === Data.UTAMA ? 'Belum ada anggota.' : 'Anggota opsional untuk divisi lain.'}</span>`}
         </div>
+        <button type="button" class="btn sm" data-act="pickOrang" data-t="${ti}" data-g="${gi}" style="margin-top:6px">${icon('users')} Ubah anggota &amp; jam</button>
         ${isLainTim(st.tim[ti]) ? '' : `${g.blok.map((k, ki) => blokHtml(k, `${p}.blok.${ki}`, ti, gi, ki, g.blok.length)).join('')}
-        <button class="btn sm ghost" data-act="addBlok" data-t="${ti}" data-g="${gi}">${icon('plus')} Tambah produk</button>`}
+        <button class="btn sm ghost" data-act="addBlok" data-t="${ti}" data-g="${gi}">${icon('plus')} Produk atau bahan</button>`}
       </div>`;
     }
 
     function blokHtml(k, p, ti, gi, ki, n) {
-      return `<div style="border-top:1px solid var(--line);padding-top:12px;margin-top:4px">
-        <div class="field"><label style="display:flex;justify-content:space-between">Baris ${ki + 1}
-          ${n > 1 ? `<a href="#" data-act="delBlok" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small" style="color:var(--bad)">hapus</a>` : ''}</label>
-          <div class="seg seg-jenis"><button type="button" data-jenis="Produk jadi" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? 'on' : ''}">Produk jadi</button><button type="button" data-jenis="Bahan baku" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? '' : 'on'}">Bahan baku</button></div></div>
-        ${isProdukJadi(k) ? `<div class="field"><label>Produk</label><input class="input" list="dl-produk" data-path="${p}.Produk" value="${esc(k.Produk)}" placeholder="mis. 10/15 ASP" autocomplete="off"></div>`
-          : `<div class="field"><label>Bahan baku</label><select class="input" data-path="${p}.Produk"><option value="">— pilih bahan —</option>
-            ${bahanOpsi(k.Produk).map((b) => `<option value="${esc(b.nama)}" ${prodKey(k.Produk) === b.nama ? 'selected' : ''}>${esc(b.nama)}${b.ked ? ` — ${b.ked} kedatangan · ${b.tier} tier (${fmt.num(b.kg)} kg)` : ''}</option>`).join('')}</select></div>`}
-        ${isProdukJadi(k) ? `<div class="field"><label>Jadi produk <span class="small muted">(isi hanya jika nama hasil beda, mis. INABOR10 BGA)</span></label>
-          <input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="sama dengan produk di atas" autocomplete="off"></div>` : ''}
-        <div class="row2">
+      const kc = blokCalc(k);
+      const stok = isProdukJadi(k) && k.Produk.trim() ? (() => { const s0 = stokProduk(prodKey(k.Produk)); const auto = (k.batchDiambil || []).length && k.batchDiambil.every((x) => x._auto);
+        return ` · stok akhir ${fmt.kg(s0.total)}${s0.crh ? ` (curah ${fmt.kg(s0.crh)}, <span class="badge ok">FIFO</span>)` : ''}${auto ? ' · diambil otomatis saat kirim' : ''}`; })() : '';
+      return `<div class="blok-card">
+        <div class="blok-hd"><div class="seg seg-jenis sm"><button type="button" data-jenis="Produk jadi" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? 'on' : ''}">Produk jadi</button><button type="button" data-jenis="Bahan baku" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? '' : 'on'}">Bahan baku</button></div>
+          ${n > 1 ? `<a href="#" data-act="delBlok" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small" style="color:var(--bad)">hapus</a>` : ''}</div>
+        ${isProdukJadi(k) ? `<input class="input" list="dl-produk" data-path="${p}.Produk" value="${esc(k.Produk)}" placeholder="Produk, mis. 10/15 ASP" autocomplete="off" aria-label="Produk">`
+          : `<select class="input" data-path="${p}.Produk" aria-label="Bahan baku"><option value="">— pilih bahan baku —</option>
+            ${bahanOpsi(k.Produk).map((b) => `<option value="${esc(b.nama)}" ${prodKey(k.Produk) === b.nama ? 'selected' : ''}>${esc(b.nama)}${b.ked ? ` — ${b.ked} kedatangan · ${b.tier} tier (${fmt.num(b.kg)} kg)` : ''}</option>`).join('')}</select>`}
+        ${sumberHtml(k, ti, gi, ki)}
+        <div class="row3">
           <div class="field"><label>Bahan (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.QttBahan" value="${esc(k.QttBahan)}"></div>
           <div class="field"><label>Hasil (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.QttHasil" value="${esc(k.QttHasil)}"></div>
+          <div class="field"><label>Disimpan (kg)</label><input class="input" type="number" inputmode="decimal" data-path="${p}.SisaSimpan" value="${esc(k.SisaSimpan || '')}" placeholder="0"></div>
         </div>
-        <div class="field"><label>Disimpan (kg) <span class="small muted">sisa &lt; 1 sak untuk dipakai besok</span></label><input class="input" type="number" inputmode="decimal" data-path="${p}.SisaSimpan" value="${esc(k.SisaSimpan || '')}" placeholder="0"></div>
-        <div class="calc" data-calc="${p}">${calcHtml(blokCalc(k))}</div>
-        <div class="field" data-exc="${p}" style="${blokCalc(k).ex ? '' : 'display:none'}"><label>Keterangan excess <span class="small muted">(wajib: hasil lebih dari bahan)</span></label>
+        <div class="calc" data-calc="${p}">${calcHtml(kc)}</div>
+        <div class="field" data-exc="${p}" style="${kc.ex ? '' : 'display:none'}"><label>Keterangan excess <span class="small muted">(wajib: hasil lebih dari bahan)</span></label>
           <input class="input" data-path="${p}.KetExcess" value="${esc(k.KetExcess || '')}" placeholder="mis. berat tier lebih ringan dari isi sak" autocomplete="off"></div>
         ${simpananHtml(k, ti, gi, ki)}
-        ${isProdukJadi(k) && k.Produk.trim() ? (() => { const s = stokProduk(prodKey(k.Produk)); const auto = (k.batchDiambil || []).length && k.batchDiambil.every((x) => x._auto);
-          return `<div class="small" style="margin:-2px 0 8px;color:var(--muted)">Stok akhir ${esc(prodKey(k.Produk))}: <b style="color:var(--text)">${fmt.kg(s.total)}</b> · ${s.n} batch${s.crh ? ` · curah ${fmt.kg(s.crh)} <span class="badge ok">otomatis FIFO</span>` : ''}${auto ? ' · diambil otomatis saat kirim' : ''}</div>`; })() : ''}
-        ${sumberHtml(k, ti, gi, ki)}
         ${isProdukJadi(k) && kerjaBuka.length ? `<div class="field"><label>Karung dari pekerjaan</label><select class="input" data-path="${p}.IDKerja" data-kerja="1">
           <option value="">— tidak pakai karung baru —</option>
           ${kerjaBuka.map((x) => `<option value="${esc(x.id)}" ${k.IDKerja === x.id ? 'selected' : ''}>${esc(x.nama)} · ${x.isi} kg/sak</option>`).join('')}</select>
           ${k.IDKerja && toNum(k.QttHasil) ? `<div class="small muted" style="margin-top:4px">≈ ${fmt.num(Math.round(toNum(k.QttHasil) / (kerjaBuka.find((x) => x.id === k.IDKerja) || { isi: 25 }).isi * 100) / 100)} lembar terpakai</div>` : ''}</div>` : ''}
-        <details class="more"><summary>Kg/sak, pesanan khusus</summary>
+        <div class="small muted blok-ft">${k.KgSak ? `${esc(k.KgSak)} kg/sak` : 'kg/sak belum diisi'}${k.ProdukHasil ? ` · jadi <b>${esc(prodKey(k.ProdukHasil))}</b>` : ''}${k.PesananKhusus ? ` · pesanan: ${esc(k.PesananKhusus)}` : ''}${stok}</div>
+        <details class="more"><summary>Kg/sak${isProdukJadi(k) ? ', jadi produk' : ''}, pesanan khusus</summary>
           <div class="row2">
             <div class="field"><label>Kg per sak</label><input class="input" type="number" inputmode="decimal" data-path="${p}.KgSak" value="${esc(k.KgSak)}"></div>
+            ${isProdukJadi(k) ? `<div class="field"><label>Jadi produk <span class="small muted">(jika beda)</span></label><input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="mis. INABOR10 BGA" autocomplete="off"></div>` : ''}
           </div>
           <div class="field"><label>Pesanan khusus</label><input class="input" data-path="${p}.PesananKhusus" value="${esc(k.PesananKhusus)}"></div>
         </details>
@@ -387,18 +391,18 @@ const Forms = (() => {
 
     // ---- sumber bahan: batch produksi (Produk jadi) atau JB/tier kedatangan (Bahan baku)
     const isBahanBaku = (k) => String(k.Jenis || '').toLowerCase() === 'bahan baku';
-    function sumberHtml(k, ti, gi, ki) {
+    function sumberHtml(k, ti, gi, ki) {   // 3.14: satu-dua baris seperti aplikasi B
       const bb = isBahanBaku(k);
       const list = bb ? (k.tierDiambil || []) : (k.batchDiambil || []);
       const tot = bb ? list.reduce((s, x) => s + toNum(x.Berat), 0) : list.reduce((s, x) => s + toNum(x.QttDiambil), 0);
-      const label = bb ? 'JB bahan yang dipakai' : 'Batch produksi yang diambil';
-      const chips = list.map((x) => bb
-        ? `<span class="chip">${esc(x.IDKedatangan)} · ${esc(x.KodeTier)} · ${fmt.num(toNum(x.Berat))}</span>`
-        : `<span class="chip">${fmt.date(x.Tanggal)} · ${esc(x.Line)} · ${fmt.num(toNum(x.QttDiambil))}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}</span>`).join('');
-      return `<div class="field"><label style="display:flex;justify-content:space-between;align-items:center">${label}
-          <a href="#" data-act="pickSumber" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small">${list.length ? 'ubah' : 'pilih'}</a></label>
-        ${list.length ? `<div class="chips">${chips}</div><div class="small muted" style="margin-top:6px">${list.length} ${bb ? 'JB' : 'batch'} · total ${fmt.kg(tot)}</div>`
-          : `<div class="small muted">Belum dipilih. Pilih agar stok ${bb ? 'bahan' : 'produksi'} berkurang otomatis.</div>`}</div>`;
+      const link = `<a href="#" data-act="pickSumber" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small">${list.length ? 'ubah' : bb ? 'pilih tier' : 'pilih batch'}</a>`;
+      if (!list.length) return `<div class="sumber small muted">${bb ? 'Tier' : 'Batch'} belum dipilih, stok ${bb ? 'bahan' : 'produksi'} berkurang otomatis setelah dipilih. ${link}</div>`;
+      let isi;
+      if (bb) {
+        const per = new Map(); list.forEach((x) => { const a = per.get(x.IDKedatangan) || { plat: x.Plat || x.IDKedatangan, tgl: x.TglDatang, t: [] }; a.t.push(x); per.set(x.IDKedatangan, a); });
+        isi = [...per.values()].map((a) => `<div><span class="muted">${esc(a.plat)}${a.tgl ? ' · ' + fmt.date(a.tgl) : ''} (${a.t.length} tier · ${fmt.num(a.t.reduce((s, x) => s + toNum(x.Berat), 0))} kg)</span><br>${a.t.map((x) => `<b>${esc(x.KodeTier)}</b> ${fmt.num(toNum(x.Berat))}`).join(' · ')}</div>`).join('');
+      } else isi = list.map((x) => `${fmt.date(x.Tanggal)} <b>${esc(x.Line)}</b> ${fmt.num(toNum(x.QttDiambil))}${x.Kategori ? ' ' + esc(x.Kategori) : ''}`).join(' · ');
+      return `<div class="sumber small"><div style="display:flex;justify-content:space-between;gap:8px"><span class="muted">${list.length} ${bb ? 'tier' : 'batch'} · ${fmt.kg(tot)}</span>${link}</div>${isi}</div>`;
     }
 
     /** Jumlah yang sudah terpakai: data di sheet + antrean HP + isian lain di form ini. */
@@ -780,6 +784,16 @@ const Forms = (() => {
       $('#lapTotals', el).innerHTML = totalsHtml(totals(st));
       saveDraft(DK, st);
     };
+    if (el._selH) el.removeEventListener('change', el._selH);
+    el.addEventListener('change', el._selH = (e) => {   // 3.14: pilihan Jenis kerja / Skema / Divisi / Target
+      const x = e.target.closest('[data-sel]'); if (!x) return;
+      const t0 = st.tim[+x.dataset.t], v = x.value;
+      if (x.dataset.sel === 'mode') { t0.Mode = v; if (v !== 'lain') t0.PekerjaanTim = ''; else if (!t0.Skema) t0.Skema = 'Harian'; }
+      if (x.dataset.sel === 'skema') t0.Skema = v;
+      if (x.dataset.sel === 'target') t0.Target = v;
+      if (x.dataset.sel === 'divisi') { if (v === '__baru') return addDivisi(+x.dataset.t); t0.Divisi = Data.isUtama(v) ? '' : v; }
+      saveDraft(DK, st); render();
+    });
     el.onclick = async (e) => {
       const s = e.target.closest('[data-status]');
       if (s) { st.Status = s.dataset.status; saveDraft(DK, st); return render(); }

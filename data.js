@@ -327,6 +327,7 @@ const Data = (() => {
    *   masuk  = Σ berat Tier dari Kedatangan (yang tidak dihapus)
    *   keluar = Σ TierDiambil.Berat  +  Σ Tier yang kolom "Dikerjakan" terisi (jika tidak ada di TierDiambil)
    *            + Σ Blok berjenis "Bahan baku" yang nama produknya sama dengan nama bahan
+   *              (hanya blok yang TIDAK memilih tier; yang memilih tier sudah masuk lewat TierDiambil)
    */
   function stokBahan(t) {
     const ked = {}; t.kedatangan.forEach((k) => { if (!isDel(k)) ked[k.ID] = k; });
@@ -343,8 +344,11 @@ const Data = (() => {
       if (String(x.Dikerjakan || '').trim() && !taken.has(k.ID + '|' + x['Kode tier'])) { s.keluar += w; s.jbKeluar++; }
     });
     (t.tierDiambil || []).forEach((x) => { const s = get(prodKey(x.Bahan) || '-'); s.keluar += toNum(x.Berat); s.jbKeluar++; });
+    // 3.16.1: blok yang sudah memilih tier (TierDiambil) jangan dihitung lagi — dulu terhitung dua kali
+    const blokTier = new Set((t.tierDiambil || []).map((x) => x.IDBlok));
     t.blok.forEach((b) => {
       if (String(b.Jenis || '').toLowerCase() !== 'bahan baku') return;
+      if (blokTier.has(b.IDBlok)) return;
       const name = prodKey(b.Produk);
       if (m[name]) m[name].keluar += toNum(b.QttBahan);
     });

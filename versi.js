@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.16.1', tgl: '2026-12-18', jenis: 'Perbaikan', isi: [
+    'Stok bahan baku: pemakaian bahan dulu terhitung dua kali (dari tier yang dipilih dan dari isian bahan baku di blok yang sama), sehingga saldo tampak minus, mis. ZnCu 15/4. Sekarang isian bahan baku hanya dihitung bila blok tidak memilih tier.',
+    'Kotak pilihan kecil (Kategori, sisa kg) tidak lagi tertimpa panah ▼.',
+    'Kolom Produk (bahan), Jadi produk, Bahan kedatangan, dan Produk di input produksi kini dibuka dengan ketuk: muncul daftar dengan kotak cari (dulu tombol ▼ tidak berfungsi di HP Android). Nama baru tetap bisa diketik di kotak cari.'] },
   { v: '3.16', tgl: '2026-12-18', jenis: 'Fitur', isi: [
     'Beranda jadi pintasan (menu ubin) sesuai peran. Master 12 ubin, Captain 9 ubin (lihat saja), Admin kini punya Beranda: kartu laporan hari ini + 5 ubin, menu bawah Beranda | Laporan | + | Data | Menu.',
     'Laporan yang baru dikirim langsung tampil di Beranda sebagai "sedang dikirim" (garis putus-putus); tombol Final aktif setelah tersimpan di server.',

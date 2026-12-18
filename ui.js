@@ -207,8 +207,55 @@ function perBulanHtml(items, tglFn, itemHtml, ringkas) {
 /** Pasang "Tampilkan lagi" di setiap bulan (5 baris pertama). */
 function perBulanMore(root, sel, per = 5) { root.querySelectorAll('[data-bln]').forEach((b) => moreDom(b, `:scope > ${sel}`, per, 10)); }
 /** 3.16: pasang pola A (data-more) dan pola B (data-bln, 5 baris per bulan) di semua daftar dalam root. */
+/** 3.16.1: kolom dengan saran (datalist) → ketuk membuka lembar pilihan + kotak cari.
+ *  Alasan: tombol ▼ datalist tidak berfungsi di Chrome Android. Nilai baru tetap bisa diketik di kotak cari. */
+function pilihAll(root) {
+  root.querySelectorAll('input[list]').forEach((inp) => {
+    inp.dataset.pilih = inp.getAttribute('list'); inp.removeAttribute('list');
+    inp.readOnly = true; inp.classList.add('pilih-in'); inp.setAttribute('inputmode', 'none');
+    inp.addEventListener('click', () => pilihSheet(inp));
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') { e.preventDefault(); pilihSheet(inp); } });
+  });
+}
+function pilihTutup() { $('#pilSh')?.remove(); $('#pilBd')?.remove(); }
+function pilihSheet(inp) {
+  pilihTutup();
+  const dl = document.getElementById(inp.dataset.pilih);
+  const opsi = dl ? [...new Set([...dl.options].map((o) => o.value).filter(Boolean))] : [];
+  const lbl = (inp.closest('.field')?.querySelector('label')?.textContent || 'Pilih').trim();
+  const cur = inp.value || '';
+  const bd = document.createElement('div'); bd.className = 'backdrop'; bd.id = 'pilBd'; bd.onclick = pilihTutup;
+  const sh = document.createElement('div'); sh.className = 'sheet pilih-sheet'; sh.id = 'pilSh'; sh.setAttribute('role', 'dialog');
+  sh.innerHTML = `<div class="grab"></div><h3>${esc(lbl)}</h3>
+    <input class="input" id="pilQ" placeholder="Cari atau ketik nama…" autocomplete="off" value="">
+    <div class="pilih-list" id="pilL"></div>
+    <div class="row2" style="margin-top:12px"><button class="btn" data-pa="tutup">Batal</button><button class="btn" data-pa="kosong" ${cur ? '' : 'disabled'}>Kosongkan</button></div>`;
+  document.body.append(bd, sh);
+  const q = sh.querySelector('#pilQ'), L = sh.querySelector('#pilL');
+  const draw = () => {
+    const k = q.value.trim().toLowerCase();
+    const cocok = opsi.filter((v) => !k || v.toLowerCase().includes(k));
+    const persis = opsi.some((v) => v.toLowerCase() === k);
+    L.innerHTML = (k && !persis ? `<button data-v="${esc(q.value.trim())}">Pakai “<b>${esc(q.value.trim())}</b>”</button>` : '')
+      + cocok.map((v) => `<button data-v="${esc(v)}" class="${v.toLowerCase() === cur.toLowerCase() ? 'on' : ''}">${esc(v)}</button>`).join('')
+      + (!cocok.length && !k ? '<p class="small muted">Belum ada daftar. Ketik nama di kotak cari.</p>' : '');
+  };
+  const pilih = (v) => {
+    pilihTutup(); inp.value = v;
+    inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  q.oninput = draw;
+  q.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const b = L.querySelector('button'); if (b) pilih(b.dataset.v); } else if (e.key === 'Escape') pilihTutup(); };
+  L.onclick = (e) => { const b = e.target.closest('button[data-v]'); if (b) pilih(b.dataset.v); };
+  sh.querySelector('[data-pa=tutup]').onclick = pilihTutup;
+  sh.querySelector('[data-pa=kosong]').onclick = () => pilih('');
+  draw();
+  if (!matchMedia('(pointer: coarse)').matches) q.focus();
+}
+
 function moreAll(root) {
   if (!root) return;
+  pilihAll(root);   // 3.16.1
   root.querySelectorAll('[data-more]:not([data-more-on])').forEach((b) => { b.dataset.moreOn = '1'; moreDom(b, ':scope > ' + (b.dataset.more || '.item'), +b.dataset.per || 10); });
   root.querySelectorAll('[data-bln]:not([data-more-on])').forEach((b) => { b.dataset.moreOn = '1'; moreDom(b, ':scope > ' + (b.dataset.bln || '.item'), 5, 10); });
 }

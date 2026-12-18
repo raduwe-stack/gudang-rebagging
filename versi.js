@@ -8,6 +8,15 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.16', tgl: '2026-12-18', jenis: 'Fitur', isi: [
+    'Beranda jadi pintasan (menu ubin) sesuai peran. Master 12 ubin, Captain 9 ubin (lihat saja), Admin kini punya Beranda: kartu laporan hari ini + 5 ubin, menu bawah Beranda | Laporan | + | Data | Menu.',
+    'Laporan yang baru dikirim langsung tampil di Beranda sebagai "sedang dikirim" (garis putus-putus); tombol Final aktif setelah tersimpan di server.',
+    'Jam laporan 00:00–23:30 dan boleh lewat tengah malam (Shift 2 16:00–01:00). Jam normal per shift 9 jam termasuk istirahat 1 jam: Shift 1 07:00–16:00, Shift 2 16:00–01:00; lembur dihitung di luar itu.',
+    'Pilih tier di laporan dan rincian kedatangan memakai kotak per baris seperti aplikasi lama (1A 1B 1C / 2A 2B 2C …); ketuk nomor baris untuk memilih satu baris. Riwayat kedatangan dikelompokkan per tanggal & kejadian.',
+    'Tampilan panjang: Dashboard rekap 10 baris per halaman ("1 dari 2") dengan Total di atas, chart tetap; Laporan, Histori, Antrean, Sortir, Persetujuan, Simpanan "Tampilkan 10 lagi"; riwayat Stok dan Kedatangan per bulan; Roster cari + saring skema.',
+    'Catatan per divisi (Gudang, HC, Sak, Transportasi) hanya ditulis Master, juga lewat tombol "+ Catatan" di rincian laporan; tercetak di PDF di bawah divisinya.',
+    'Karung & sortir: tab Riwayat per tanggal, ketuk tanggal untuk semua kejadian hari itu (pakai, rusak, tambahan, BAST, sortir). Stok → produk curah: tab Kedatangan curah per tanggal (batch CRH masuk, sisa, laporan yang memakai).',
+    'Laptop: rincian laporan tampil di samping daftar, pilih tier tampil sebagai panel di samping form. Perbaikan menu kiri yang susah diklik (hiasan tema menutupi menu bagian bawah).'] },
   { v: '3.15', tgl: '2026-12-17', jenis: 'Fitur', isi: [
     'Saldo excess bahan baku: excess (hasil lebih dari bahan) disimpan sebagai saldo per nama bahan (kadar sama) dan menutup losses bahan yang sama di hari berikutnya. Contoh: hari 1 excess 70, hari 2 losses 100 → tercatat 30, hari 3 losses 50 → tetap 50.',
     'Pembuat laporan cukup mengisi hasil nyata. Losses setelah ditutup saldo hanya terlihat oleh Master dan Captain (Beranda, Dashboard, KPI, daftar dan detail laporan); Admin tetap melihat angka nyata.',

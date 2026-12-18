@@ -127,10 +127,12 @@ const Dash = (() => {
       if (e.target.closest('[data-act=rekappdf]')) return Pdf.rekap({ f, all, rows, hd, S, T, byProd, byTim, belumFinal, periodLabel });   // 3.9.0
     };
     el.onchange = (e) => { const k = e.target.dataset.f; if (k) save({ [k]: e.target.value }); };
+    const rkPg = pageDom(el.querySelector('#rkWrap'), '.rk-row', 10, '.rk-sub');   // 3.16: 10 baris per halaman, Total di atas
     const rq = el.querySelector('[data-rkq]');
     if (rq) rq.oninput = () => {                  // cari produk/tanggal tanpa memuat ulang halaman
       const q = rq.value.trim().toUpperCase();
-      el.querySelectorAll('.rk-row').forEach((r) => { r.hidden = q && !r.dataset.rk.toUpperCase().includes(q) && !(r.dataset.lbl || '').toUpperCase().includes(q); });
+      el.querySelectorAll('.rk-row').forEach((r) => { if (q && !r.dataset.rk.toUpperCase().includes(q) && !(r.dataset.lbl || '').toUpperCase().includes(q)) r.dataset.fx = '1'; else delete r.dataset.fx; });
+      rkPg.reset();
       el.querySelectorAll('.rk-sub').forEach((x) => { x.hidden = true; });
       el.querySelectorAll('.rk-row.open').forEach((x) => x.classList.remove('open'));
     };
@@ -155,13 +157,13 @@ const Dash = (() => {
         <div class="seg sm"><button class="${mode === 'produk' ? 'on' : ''}" data-rkmode="produk">Per produk</button><button class="${mode === 'tanggal' ? 'on' : ''}" data-rkmode="tanggal">Per tanggal</button></div></div>
       <input class="input" data-rkq placeholder="${mode === 'produk' ? 'Cari produk, mis. 10/15' : 'Cari tanggal, mis. 2026-12-0 atau 10 Des'}" style="margin-bottom:8px">
       <p class="small muted" style="margin:0 0 8px">Ketuk baris untuk melihat rincian ${mode === 'produk' ? 'tanggal rebagging' : 'produk'}.</p>
-      <div class="table-wrap"><table class="tbl rk"><thead><tr><th>${mode === 'produk' ? 'Produk' : 'Tanggal'}</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
+      <div class="table-wrap" id="rkWrap"><table class="tbl rk"><thead><tr><th>${mode === 'produk' ? 'Produk' : 'Tanggal'}</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
+      <tr class="tot tot-top"><td><b>Total</b><div class="small muted">${groups.length} ${mode === 'produk' ? 'produk' : 'hari'}</div></td><td class="n"><b>${fmt.num(S.b)}</b></td><td class="n"><b>${fmt.num(S.h)}</b></td><td class="n"><b>${fmt.pct(S.pct, 3)}</b><div class="small muted">${fmt.num(S.loss)} kg</div></td></tr>
       ${groups.map((g) => `<tr class="rk-row" data-rk="${esc(g.k)}" data-lbl="${esc(mode === 'tanggal' ? fmt.date(g.k) : '')}"><td><b>${lbl(g.k)}</b>
             <div class="small muted">${mode === 'produk' ? `${g.subs.length} hari · terakhir ${fmt.date(g.terakhir)}` : `${g.subs.length} produk`}</div></td>
           <td class="n">${fmt.num(g.b)}</td><td class="n">${fmt.num(g.h)}</td><td class="n">${badge(g)}<div class="small muted">${fmt.num(g.loss)} kg</div></td></tr>
         ${g.subs.map((x) => `<tr class="rk-sub" data-of="${esc(g.k)}" hidden><td>${subLbl(x.k)}</td>
           <td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n">${badge(x)}</td></tr>`).join('')}`).join('')}
-      <tr class="tot"><td><b>Total</b></td><td class="n"><b>${fmt.num(S.b)}</b></td><td class="n"><b>${fmt.num(S.h)}</b></td><td class="n"><b>${fmt.pct(S.pct, 3)}</b><div class="small muted">${fmt.num(S.loss)} kg</div></td></tr>
       </tbody></table></div>`;
   }
 
@@ -200,12 +202,12 @@ const Dash = (() => {
         <button class="${tab === 'simpanan' ? 'on' : ''}" data-tab="simpanan">Simpanan${simp.length + saldoEx.length ? ` (${simp.length + saldoEx.length})` : ''}</button>
       </div>
       ${tab === 'simpanan' ? `<div class="card">
-        ${simp.length ? `<div class="list">${simp.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
+        ${simp.length ? `<div class="list" data-more>${simp.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
           <div class="body"><div class="t">${esc(x.produk)} · <b>${fmt.kg(x.sisa)}</b></div><div class="s">disimpan ${fmt.date(x.tanggal)} · Tim ${esc(x.tim)}${x.sisa < x.simpan ? ` · awal ${fmt.kg(x.simpan)}` : ''}</div></div>
           ${isMaster ? `<div class="r"><button class="btn sm" data-hapus="${esc(x.id)}" data-lbl="${esc(x.produk + ' ' + fmt.kg(x.sisa))}">${icon('trash')} Hapus</button></div>` : ''}</div>`).join('')}</div>`
           : emptyState('box', 'Tidak ada simpanan', 'Sisa bahan di bawah 1 sak yang ditulis "Disimpan" di laporan akan muncul di sini.')}
         ${Data.pakaiSaldo() ? `<h3 style="margin:16px 0 6px">Saldo excess bahan baku</h3>
-          ${saldoEx.length ? `<div class="list">${saldoEx.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
+          ${saldoEx.length ? `<div class="list" data-more>${saldoEx.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
             <div class="body"><div class="t">${esc(x.bahan)} · <b>${fmt.kg(x.saldo)}</b></div><div class="s">sejak ${fmt.date(x.sejak)} · menutup losses ${esc(x.bahan)} berikutnya</div></div>
             ${isMaster ? `<div class="r"><button class="btn sm" data-hapusex="${esc(x.bahan)}" data-lbl="${esc(x.bahan + ' ' + fmt.kg(x.saldo))}">${icon('trash')} Hapus</button></div>` : ''}</div>`).join('')}</div>`
             : '<p class="small muted">Tidak ada saldo excess.</p>'}
@@ -259,15 +261,16 @@ const Dash = (() => {
       <div class="body"><div class="t">${r.tanggal ? fmt.date(r.tanggal) : '<span class="muted">tanpa tanggal</span>'} · ${esc(r.judul)}</div><div class="s">${r.sub}</div></div>
       <div class="r"><b class="num">${fmt.num(r.qtt)}</b>${r.badge || ''}</div></div>`;
   /** 3.8.1: riwayat dikelompokkan per tanggal; ketuk tanggal untuk membuka rinciannya. */
-  function perTanggal(rows) {
+  function perTanggal(rows) {   // 3.16: dikelompokkan per bulan (bulan terbaru terbuka, 5 hari + Tampilkan lagi)
     const g = Data.groupBy(rows, (r) => r.tanggal || '');
     const keys = [...g.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : b.localeCompare(a)));
-    return `<div class="list">${keys.map((k, i) => { const rr = g.get(k);
-      const tim = new Set(rr.filter((r) => r.id).map((r) => r.judul)).size;
+    const days = keys.map((k, i) => ({ k, i, rr: g.get(k) }));
+    const dayHtml = ({ k, i, rr }) => { const tim = new Set(rr.filter((r) => r.id).map((r) => r.judul)).size;
       return `<div class="item tap" data-tgl="${i}"><div class="body"><div class="t">${k ? fmt.date(k) : '<span class="muted">tanpa tanggal</span>'}</div>
           <div class="s">${tim ? tim + ' tim · ' : ''}${rr.length} catatan</div></div>
           <div class="r"><b class="num">${fmt.num(rr.reduce((a, r) => a + r.qtt, 0))}</b> <span class="small muted" data-pan="${i}">›</span></div></div>
-        <div data-tgld="${i}" hidden style="padding-left:12px;border-left:3px solid var(--line)">${rr.map(riwayatRow).join('')}</div>`; }).join('')}</div>`;
+        <div data-tgld="${i}" hidden style="padding-left:12px;border-left:3px solid var(--line)">${rr.map(riwayatRow).join('')}</div>`; };
+    return perBulanHtml(days, (d) => d.k, dayHtml, (xs) => `${xs.length} hari · ${fmt.num(xs.reduce((a, d) => a + d.rr.reduce((b, r) => b + r.qtt, 0), 0))} kg`);
   }
   function bukaRiwayat(html) {
     openSheet(html, (sh) => {
@@ -289,16 +292,28 @@ const Dash = (() => {
     const rows = (t.batchDiambil || []).filter((x) => byId[x.IDBatch] && String(x.Hitung).toUpperCase() !== 'TIDAK').map((x) => {
       const b = byId[x.IDBatch], a = asal[x.IDBlok];
       const bl = `batch ${fmt.date(b.tanggal)} ${esc(b.sl || b.line)}`;
-      if (!a) return { tanggal: '', judul: 'data lama aplikasi A', sub: bl, qtt: toNum(x.QttDiambil), sort: b.tanggal };
-      return { tanggal: a.tanggal, sort: a.tanggal, id: a.IDLaporan, judul: `Tim ${a.tim}${a.divisi !== Data.UTAMA ? ' · ' + a.divisi : ''}`, qtt: toNum(x.QttDiambil),
+      if (!a) return { bid: x.IDBatch, tanggal: '', judul: 'data lama aplikasi A', sub: bl, qtt: toNum(x.QttDiambil), sort: b.tanggal };
+      return { bid: x.IDBatch, tanggal: a.tanggal, sort: a.tanggal, id: a.IDLaporan, judul: `Tim ${a.tim}${a.divisi !== Data.UTAMA ? ' · ' + a.divisi : ''}`, qtt: toNum(x.QttDiambil),
         sub: `${bl}${a.hasil ? ` · jadi <b>${esc(a.hasil)}</b>` : ''}`, badge: `<div>${Views.statusBadge(a.l)}</div>` };
     }).sort((a, b) => b.sort.localeCompare(a.sort));
     const masuk = bs.reduce((s, b) => s + b.qtt, 0), keluar = bs.reduce((s, b) => s + Math.min(b.ambil, b.qtt), 0);
+    // 3.16: riwayat kedatangan curah (batch CRH) per tanggal: berapa masuk, sisa, dan laporan yang memakainya
+    const crh = bs.filter((b) => /^CRH/i.test(String(b.sl || b.line || '')));
+    const gK = Data.groupBy(crh, (b) => b.tanggal || '');
+    const pakaiDari = {}; rows.forEach((x) => { (pakaiDari[x.bid] = pakaiDari[x.bid] || []).push(x); });
+    const kDays = [...gK.keys()].sort((a, b) => b.localeCompare(a)).map((k, j) => ({ k, i: 1000 + j, bb: gK.get(k) }));
+    const kDay = ({ k, i, bb }) => { const sisa = bb.reduce((a, b) => a + b.sisa, 0), pk = bb.flatMap((b) => pakaiDari[b.id] || []);
+      return `<div class="item tap" data-tgl="${i}"><div class="body"><div class="t">${fmt.date(k)}</div><div class="s">CRH · ${bb.length} batch${bb.some((b) => b.status === 'Menunggu QC') ? ' · ada yang menunggu QC' : ''}</div></div>
+        <div class="r"><b class="num">${fmt.num(bb.reduce((a, b) => a + b.qtt, 0))}</b><div class="small muted">${sisa > 0.0001 ? 'sisa ' + fmt.num(sisa) : 'habis'}</div> <span class="small muted" data-pan="${i}">›</span></div></div>
+        <div data-tgld="${i}" hidden style="padding-left:12px;border-left:3px solid var(--line)">
+          ${bb.map((b) => `<div class="item"><div class="body"><div class="t">${esc(b.sl || b.line)}</div><div class="s">${esc(b.status)}</div></div><div class="r"><b class="num">${fmt.num(b.qtt)}</b><div class="small muted">sisa ${fmt.num(b.sisa)}</div></div></div>`).join('')}
+          ${pk.length ? `<div class="small" style="font-weight:700;color:#B07A1F;margin:8px 0 2px">DIPAKAI DARI KEDATANGAN INI</div>${pk.map(riwayatRow).join('')}` : ''}</div>`; };
     bukaRiwayat(`<h3>${esc(P)}</h3>
       <div class="row3 small" style="margin-bottom:10px"><div><div class="muted">Masuk</div><b class="num">${fmt.kg(masuk)}</b></div><div><div class="muted">Direbagging</div><b class="num">${fmt.kg(keluar)}</b></div><div><div class="muted">Sisa</div><b class="num">${fmt.kg(masuk - keluar)}</b></div></div>
-      <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Riwayat rebagging (${rows.length})</button><button data-rtab="b">Batch (${bs.length})</button></div>
+      <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Rebagging (${rows.length})</button>${crh.length ? `<button data-rtab="k">Kedatangan curah (${kDays.length})</button>` : ''}<button data-rtab="b">Batch (${bs.length})</button></div>
       <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? perTanggal(rows) : '<p class="small muted">Belum ada rebagging.</p>'}</div>
-      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list">${bs.map((b) => `<div class="item"><div class="body"><div class="t">${fmt.date(b.tanggal)} · ${esc(b.sl || b.line)}</div>
+      ${crh.length ? `<div data-rpane="k" hidden style="max-height:55vh;overflow:auto">${perBulanHtml(kDays, (d) => d.k, kDay, (xs) => `${xs.length} hari masuk · ${fmt.num(xs.reduce((a, d) => a + d.bb.reduce((b, x) => b + x.qtt, 0), 0))} kg`)}</div>` : ''}
+      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list" data-more>${bs.map((b) => `<div class="item"><div class="body"><div class="t">${fmt.date(b.tanggal)} · ${esc(b.sl || b.line)}</div>
         <div class="s">${esc(b.jenisLabel)} · qtt ${fmt.num(b.qtt)} · diambil ${fmt.num(b.ambil)}</div></div><div class="r"><b class="num">${fmt.num(b.sisa)}</b><div><span class="badge ${b.sisa > 0.0001 ? 'warn' : 'ok'}">${esc(b.status)}</span></div></div></div>`).join('')}</div></div>
       <p class="small muted">Ketuk tanggal untuk melihat rinciannya, lalu ketuk rincian untuk membuka laporannya.</p>
       <button class="btn block" data-a="close">Tutup</button>`);
@@ -330,7 +345,7 @@ const Dash = (() => {
       <div class="row3 small" style="margin-bottom:10px"><div><div class="muted">Masuk</div><b class="num">${fmt.kg(s.masuk)}</b></div><div><div class="muted">Keluar</div><b class="num">${fmt.kg(s.keluar)}</b></div><div><div class="muted">Saldo</div><b class="num">${fmt.kg(s.saldo)}</b></div></div>
       <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Riwayat pemakaian (${rows.length})</button><button data-rtab="b">Kedatangan (${ked.length})</button></div>
       <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? perTanggal(rows) : '<p class="small muted">Belum ada pemakaian.</p>'}</div>
-      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list">${ked.map(kedRow).join('') || '<p class="small muted">Tidak ada kedatangan.</p>'}</div></div>
+      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list" data-more>${ked.map(kedRow).join('') || '<p class="small muted">Tidak ada kedatangan.</p>'}</div></div>
       <p class="small muted">Ketuk tanggal untuk melihat rinciannya, lalu ketuk rincian untuk membuka laporannya.</p>
       <button class="btn block" data-a="close">Tutup</button>`);
   }

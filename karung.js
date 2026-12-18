@@ -107,20 +107,22 @@ const Karung = (() => {
       <div class="view-head"><h1>Karung &amp; sortir</h1><p>Pekerjaan karung per jenis karung · ${M ? 'Master' : 'hanya lihat'}</p></div>
       <div class="seg" style="margin-bottom:12px">
         <button data-tab="kerja" class="${tab === 'kerja' ? 'on' : ''}">Pekerjaan (${buka.length})</button>
+        <button data-tab="riwayat" class="${tab === 'riwayat' ? 'on' : ''}">Riwayat</button>
         <button data-tab="sortir" class="${tab === 'sortir' ? 'on' : ''}">Sortir</button>
         <button data-tab="opname" class="${tab === 'opname' ? 'on' : ''}">Opname</button></div>
       ${tab === 'kerja' ? `
         ${M ? `<button class="btn primary" data-act="buka" style="margin-bottom:12px">${icon('plus')} Buka pekerjaan karung</button>` : ''}
         ${buka.length ? buka.map((k) => kartu(k, M)).join('') : emptyState('box', 'Tidak ada pekerjaan terbuka', M ? 'Buka pekerjaan saat karung diambil dari gudang sablon.' : '')}
         ${tutup.length ? `<h3 style="margin:18px 0 8px">Sudah ditutup (BAST)</h3>${tutup.map((k) => kartu(k, false)).join('')}` : ''}`
+      : tab === 'riwayat' ? await riwayatHtml(c)
       : tab === 'sortir' ? `
         <div class="stats">
           <div class="stat"><div class="lbl">BAST sortir ke sablon ${y}</div><div class="val">${n(bastY)}</div><div class="sub">lembar layak · KPI 5 (target 1.000)</div></div>
           <div class="stat"><div class="lbl">Sortir sak FG → sablon ${y}</div><div class="val">${n(fgSortir)}</div><div class="sub">dari laporan foreman</div></div>
           <div class="stat"><div class="lbl">Sortir sak bekas → produksi ${y}</div><div class="val">${n(sbSortir)}</div><div class="sub">tidak masuk KPI foreman</div></div></div>
         ${M ? `<button class="btn primary" data-act="bast" style="margin:12px 0">${icon('plus')} Input BAST sortir ke sablon</button>` : ''}
-        <div class="card"><h3>BAST sortir</h3>${c.bast.length ? [...c.bast].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}${x.NoBAST ? ' · ' + esc(x.NoBAST) : ''}</div><div class="s">${esc(x.Keterangan || '')}${x._pending ? ' · antrean' : ''}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada.</p>'}</div>
-        <div class="card"><h3>Sortir dari laporan</h3>${c.sortir.length ? [...c.sortir].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).slice(0, 60).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}</div><div class="s">${esc(SORTIR[x.Jenis] || x.Jenis)}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada. Foreman mengisi sortir di laporan harian.</p>'}</div>`
+        <div class="card" data-more><h3>BAST sortir</h3>${c.bast.length ? [...c.bast].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}${x.NoBAST ? ' · ' + esc(x.NoBAST) : ''}</div><div class="s">${esc(x.Keterangan || '')}${x._pending ? ' · antrean' : ''}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada.</p>'}</div>
+        <div class="card" data-more><h3>Sortir dari laporan</h3>${c.sortir.length ? [...c.sortir].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}</div><div class="s">${esc(SORTIR[x.Jenis] || x.Jenis)}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada. Foreman mengisi sortir di laporan harian.</p>'}</div>`
       : `
         <p class="small muted" style="margin:0 0 8px">KPI 6 · Akurasi stok karung dan FG menunggu rebagging di area Opersak. FG siap kirim tidak termasuk.</p>
         ${M ? `<button class="btn primary" data-act="opname" style="margin:12px 0">${icon('plus')} Input opname bulanan</button>` : ''}
@@ -129,6 +131,7 @@ const Karung = (() => {
 
     el.onclick = (e) => {
       const tb = e.target.closest('[data-tab]'); if (tb) { tab = tb.dataset.tab; return page(el); }
+      const hr = e.target.closest('[data-hari]'); if (hr) return hariSheet(hr.dataset.hari);
       const a = e.target.closest('[data-act]'); if (!a) return;
       const k = c.kerja.find((x) => x.id === a.dataset.id);
       if (a.dataset.act === 'buka') return formBuka();
@@ -139,6 +142,54 @@ const Karung = (() => {
       if (a.dataset.act === 'bast') return formBast();
       if (a.dataset.act === 'opname') return formOpname(c);
     };
+  }
+
+  // ---------------------------------------------------------------- 3.16 Riwayat per tanggal
+  let RW = null;   // data hari → kejadian (dipakai sheet rincian)
+  async function riwayatHtml(c) {
+    const tb = await DB.tables(['blok', 'tim', 'laporan']).catch(() => ({ blok: [], tim: [], laporan: [] }));
+    const timById = {}; tb.tim.forEach((x) => { timById[x.IDTim] = x.NamaTim; });
+    const timByBlok = {}; tb.blok.forEach((x) => { timByBlok[x.IDBlok] = timById[x.IDTim]; });
+    const lapAda = new Set(tb.laporan.map((l) => l.IDLaporan));
+    const kerja = {}; c.kerja.forEach((k) => { kerja[k.id] = k; });
+    const H = new Map(); const hari = (d) => { if (!H.has(d)) H.set(d, { tgl: d, ev: [], pakai: 0, rusak: 0, ambil: 0, bast: 0, sortir: 0, karung: new Set(), lap: new Set() }); return H.get(d); };
+    c.mut.forEach((m) => { const k = kerja[m.IDKerja]; if (!k) return; const h = hari(d10(m.Tanggal)), q = toNum(m.Lembar);
+      h.karung.add(k.nama); if (m.IDLaporan) h.lap.add(m.IDLaporan);
+      if (m.Jenis === 'PAKAI') h.pakai += q; else if (m.Jenis === 'RUSAK') h.rusak += q; else h.ambil += q;
+      h.ev.push({ grp: k.nama, jenis: m.Jenis, judul: m.Jenis === 'PAKAI' ? `Tim ${timByBlok[m.IDBlok] || '-'} · ${m.Keterangan || ''}` : m.Jenis === 'RUSAK' ? 'dicatat foreman' : m.Jenis === 'AMBIL' ? 'buka pekerjaan · diambil dari sablon' : m.Jenis === 'TAMBAH' ? 'tambahan dari sablon' : 'koreksi Master',
+        sub: [m.Input, m.Keterangan && m.Jenis !== 'PAKAI' ? m.Keterangan : '', m.Oleh].filter(Boolean).join(' · '), q, lap: m.IDLaporan && lapAda.has(m.IDLaporan) ? m.IDLaporan : '' }); });
+    c.kerja.filter((k) => k.tutup).forEach((k) => { const h = hari(k.ditutup); h.karung.add(k.nama); h.bast++;
+      h.ev.push({ grp: k.nama + ' (ditutup)', jenis: 'BAST', judul: 'dikembalikan ke sablon', sub: `sisa sistem ${fmt.num(r2(k.sisa))} · fisik ${fmt.num(k.bast)} · selisih ${fmt.num(-k.selisih)}${k.noBast ? ' · ' + k.noBast : ''}`, q: k.bast }); });
+    c.sortir.forEach((x) => { const h = hari(d10(x.Tanggal)), q = toNum(x.Lembar); h.sortir += x.Jenis === 'SAK_FG_SABLON' ? q : 0;
+      h.ev.push({ grp: 'Sortir', jenis: 'SORTIR', judul: SORTIR[x.Jenis] || x.Jenis, sub: [x.Keterangan, x.Oleh].filter(Boolean).join(' · '), q, lap: x.IDLaporan && lapAda.has(x.IDLaporan) ? x.IDLaporan : '' }); });
+    c.bast.forEach((x) => { const h = hari(d10(x.Tanggal)), q = toNum(x.Lembar); h.bast++;
+      h.ev.push({ grp: 'BAST sortir ke sablon', jenis: 'BAST', judul: 'layak diserahkan ke sablon', sub: [x.NoBAST, x.Keterangan, x.Oleh].filter(Boolean).join(' · '), q }); });
+    RW = H;
+    const days = [...H.values()].filter((h) => h.tgl).sort((a, b) => b.tgl.localeCompare(a.tgl));
+    if (!days.length) return emptyState('box', 'Belum ada riwayat', 'Riwayat muncul setelah ada pekerjaan karung, laporan, atau sortir.');
+    const n = (v) => fmt.num(r2(v));
+    const ket = (h) => [...h.karung].slice(0, 2).join(', ') + (h.karung.size > 2 ? ' …' : '') + (h.lap.size ? ` · ${h.lap.size} laporan` : '') + (h.bast ? ' · BAST' : '') + (h.sortir ? ' · sortir' : '');
+    return `<p class="small muted" style="margin:0 0 8px">Satu baris per tanggal. Ketuk tanggal untuk melihat semua kejadian karung &amp; sortir di hari itu.</p>` +
+      perBulanHtml(days, (h) => h.tgl, (h) => `<div class="item tap" data-hari="${h.tgl}"><div class="body"><div class="t">${fmt.date(h.tgl)}</div><div class="s">${esc(ket(h) || '-')}</div></div>
+        <div class="r"><b class="num">${h.pakai ? n(h.pakai) + ' lbr' : h.ambil ? n(h.ambil) + ' lbr' : ''}</b><div class="small muted">${h.pakai ? 'pakai' : h.ambil ? 'diambil' : ''}${h.rusak ? ' · rusak ' + n(h.rusak) : ''}</div></div></div>`,
+      (xs) => `pakai ${n(xs.reduce((a, h) => a + h.pakai, 0))} lembar · rusak ${n(xs.reduce((a, h) => a + h.rusak, 0))}${xs.some((h) => h.bast) ? ' · ' + xs.reduce((a, h) => a + h.bast, 0) + ' BAST' : ''}`);
+  }
+  function hariSheet(tgl) {
+    const h = RW && RW.get(tgl); if (!h) return;
+    const n = (v) => fmt.num(r2(v));
+    const PILL = { PAKAI: 'out', RUSAK: 'rs', BAST: 'bs', SORTIR: 'in', AMBIL: 'in', TAMBAH: 'in', KOREKSI: 'bs' };
+    const grp = new Map(); h.ev.forEach((e) => { if (!grp.has(e.grp)) grp.set(e.grp, []); grp.get(e.grp).push(e); });
+    openSheet(`<h3>${fmt.dateLong(tgl)}</h3><p class="small muted" style="margin-top:-6px">Semua kejadian karung &amp; sortir di hari ini</p>
+      ${[...grp.entries()].map(([g, es]) => `<div class="kr-sec">${esc(g)}</div><div class="list">${es.map((e) => `<div class="item ${e.lap ? 'tap' : ''}" ${e.lap ? `data-lap="${esc(e.lap)}"` : ''}>
+        <div class="body"><div class="t"><span class="pill ${PILL[e.jenis] || ''}">${esc(e.jenis)}</span>${esc(e.judul)}</div><div class="s">${esc(e.sub || '')}</div></div><div class="r"><b class="num">${n(e.q)}</b> <span class="small muted">lbr</span></div></div>`).join('')}</div>`).join('')}
+      <div class="row3 small" style="margin-top:10px"><div><div class="muted">Pakai</div><b>${n(h.pakai)}</b></div><div><div class="muted">Rusak</div><b>${n(h.rusak)}</b></div><div><div class="muted">Sortir FG → sablon</div><b>${n(h.sortir)}</b></div></div>
+      <p class="small muted">Ketuk baris yang berasal dari laporan untuk membuka laporannya.</p>
+      <button class="btn block" data-a="close">Tutup</button>`, (sh) => {
+      sh.addEventListener('click', (e) => {
+        const x = e.target.closest('[data-lap]'); if (x) { closeSheet(); setTimeout(() => Lap.detail(x.dataset.lap), 50); return; }
+        if (e.target.closest('[data-a=close]')) closeSheet();
+      });
+    });
   }
 
   function kartu(k, M) {

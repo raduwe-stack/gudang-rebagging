@@ -93,7 +93,7 @@ const Lap = (() => {
         <div class="stat"><div class="lbl">Hasil</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">bahan ${fmt.ton(S.b)}</div></div>
         <div class="stat ${pctAll > 0.001 ? 'bad' : 'good'}"><div class="lbl">Losses</div><div class="val">${fmt.pct(pctAll, 3)}</div><div class="sub">${fmt.kg(S.b - S.h)}</div></div>
       </div>
-      <div class="card">${list.length ? `<div class="list">${list.map((x) => `
+      <div class="card">${list.length ? `<div class="list" id="lapList">${list.map((x) => `
         <div class="item tap" data-id="${esc(x.l.IDLaporan)}"><div class="ic">${icon('clipboard')}</div>
           <div class="body"><div class="t">${fmt.date(x.tanggal)} · ${esc(x.l.Foreman || '-')}${x.l.Divisi ? ` · <span class="badge">${esc(x.l.Divisi)}</span>` : ''}</div>
             <div class="s">${x.tim} tim · ${x.orang} orang · ${esc(x.produk.slice(0, 3).join(', '))}${x.produk.length > 3 ? ' …' : ''}</div>
@@ -102,6 +102,7 @@ const Lap = (() => {
         : emptyState('clipboard', 'Tidak ada laporan', cari ? 'Tidak ada laporan pada tanggal ini.' : 'Belum ada laporan pada bulan ini.')}</div>
     </div>`;
 
+    moreDom($('#lapList', el), '.item', 10);   // 3.16: 10 laporan + Tampilkan 10 lagi
     el.onclick = (e) => {
       if (e.target.closest('[data-act=buka]')) return buka($('#bukaTgl', el).value);
       const it = e.target.closest('[data-id]'); if (it) return detail(it.dataset.id);
@@ -190,14 +191,16 @@ const Lap = (() => {
       ${tabs}<div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
       ${tims.length > 1 ? `<div class="tim-nav"><button class="btn sm" data-pgn="-1">← Sebelumnya</button><span class="small muted" id="pgInfo">Tim 1 dari ${tims.length}</span><button class="btn sm" data-pgn="1">Berikutnya →</button></div>` : ''}
       <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H + EX)}</b> · ${fmt.pct(B ? (B - H + EX) / B : 0, 3)}</span>${EX > 0.001 ? `<span>Excess / saldo <b>${fmt.num(EX)}</b></span>` : ''}</div>
-      ${cat.length ? `<h4 style="margin:14px 0 6px">Catatan ${fmt.date(tgl)}</h4>${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('')}` : ''}
+      ${cat.length || me.peran === 'MASTER' ? `<h4 style="margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center">Catatan per divisi ${fmt.date(tgl)}${me.peran === 'MASTER' ? ` <a class="btn sm" href="#/input/catatan?tgl=${esc(tgl)}" data-a="catat">+ Catatan</a>` : ''}</h4>
+        ${cat.map((c) => `<div class="small"><span class="badge">${esc(c.Kategori || '-')}</span> ${esc(c.Isi)} <span class="muted">· ${esc(c.Oleh || '')}</span></div>`).join('') || '<p class="small muted" style="margin:0">Belum ada catatan. Catatan tercetak di PDF di bawah divisinya.</p>'}` : ''}
       ${l.DirekapOleh ? `<p class="small muted" style="margin-top:10px">Disetujui ${esc(l.DirekapOleh)}${l.DirekapWaktu ? ' · ' + esc(l.DirekapWaktu) : ''}</p>` : ''}
       ${balik && l.CatatanMaster ? `<div class="card" style="border:1px solid var(--bad);margin-top:12px"><b>Dikembalikan Master:</b> ${esc(l.CatatanMaster)}</div>` : ''}
       ${bisaSetuju ? `<div class="row2" style="margin-top:14px"><button class="btn" data-a="kembali">${icon('refresh')} Kembalikan</button><button class="btn primary" data-a="setuju">${icon('check')} Final</button></div>` : ''}
       ${bisaEdit ? `<button class="btn block" style="margin-top:10px" data-a="edit">${icon('note')} ${me.peran === 'MASTER' ? (final ? 'Edit laporan Final (dengan keterangan)' : 'Edit laporan') : 'Perbaiki laporan'}</button>` : ''}
       ${me.peran === 'MASTER' && final ? `<button class="btn block" style="margin-top:10px" data-a="cetak">${icon('note')} Cetak PDF ${fmt.date(tgl)} (semua laporan Final)</button>` : ''}
       <button class="btn block" style="margin-top:10px" data-a="close">Tutup</button>`, (sh) => {
-      sh.querySelector('[data-a=close]').onclick = closeSheet;
+      sh.classList.add('lapside'); document.body.classList.add('lap-open');   // 3.16: di laptop rincian di samping daftar
+      sh.querySelector('[data-a=close]').onclick = closeSheet; const ct = sh.querySelector('[data-a=catat]'); if (ct) ct.onclick = () => closeSheet();
       let pg = 0;
       const show = (i) => { pg = Math.max(0, Math.min(tims.length - 1, i));
         sh.querySelectorAll('[data-pg]').forEach((x) => { x.hidden = +x.dataset.pg !== pg; });

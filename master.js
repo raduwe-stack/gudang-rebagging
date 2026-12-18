@@ -23,6 +23,13 @@ const MasterData = (() => {
   const segWire = (sh) => sh.addEventListener('click', (e) => { const b = e.target.closest('.seg button'); if (!b) return;
     $$('button', b.parentElement).forEach((x) => x.classList.toggle('on', x === b)); b.parentElement.dispatchEvent(new Event('change', { bubbles: true })); });
 
+  /** 3.16: saringan skema (Borongan / Harian / Training) */
+  const SKEMA = ['', 'Borongan', 'Harian', 'Training'];
+  const chipF = (route, ctx, extra = {}) => `<div class="chips" style="margin-top:10px">${SKEMA.map((v) => {
+    const p = new URLSearchParams({ ...extra, ...(ctx.query.q ? { q: ctx.query.q } : {}), ...(v ? { f: v } : {}) }).toString();
+    return `<a class="chip ${(ctx.query.f || '') === v ? 'on' : ''}" href="#/${route}${p ? '?' + p : ''}">${v || 'Semua'}</a>`; }).join('')}</div>`;
+  const cocokF = (r, ctx) => !ctx.query.f || String(r.Tipe || 'Borongan').toLowerCase() === String(ctx.query.f).toLowerCase();
+
   async function page(el, ctx) {
     const tab = ctx.query.tab === 'roster' ? 'roster' : 'produk';
     if (tab !== 'roster') { pilih = false; dipilih.clear(); }
@@ -54,7 +61,7 @@ const MasterData = (() => {
         Isi sekali dari data yang ada, lalu pilihan input hanya memakai daftar ini.</p>
         <button class="btn primary block" data-a="isi">${icon('list')} Isi dari data yang ada</button></div>` : ''}
       <div class="card"><div class="row2"><input class="input" id="mq" placeholder="Cari produk" value="${esc(ctx.query.q || '')}"><button class="btn" data-a="tambah">+ Tambah produk</button></div>
-        ${rows.length ? KAT.map((k) => grp(k).length ? `<h4 style="margin:14px 0 6px">${k} <span class="muted small">(${grp(k).length})</span></h4><div class="list">${grp(k).map(row).join('')}</div>` : '').join('')
+        ${rows.length ? KAT.map((k) => grp(k).length ? `<h4 style="margin:14px 0 6px">${k} <span class="muted small">(${grp(k).length})</span></h4><div class="list" data-more>${grp(k).map(row).join('')}</div>` : '').join('')
           : ''}
         ${rows.length && !list.length ? emptyState('box', 'Tidak ada yang cocok', '') : ''}
         ${rows.length ? `<p class="small muted" style="margin-top:10px">Nama produk tidak bisa diganti karena dipakai data lama. Jika salah tulis, nonaktifkan lalu tambah nama yang benar.</p>` : ''}
@@ -126,7 +133,7 @@ const MasterData = (() => {
       (hari[n] = hari[n] || new Set()).add(d); if (!akhir[n] || d > akhir[n]) akhir[n] = d; });
     const q = nk(ctx.query.q || '');
     const all = t.roster.filter((r) => nk(r.Nama)).sort((a, b) => nk(a.Nama).localeCompare(nk(b.Nama)));
-    const list = all.filter((r) => !q || nk(r.Nama).includes(q));
+    const list = all.filter((r) => (!q || nk(r.Nama).includes(q)) && cocokF(r, ctx));
     const baru = list.filter((r) => st(r) === 'baru');
     const akt = list.filter((r) => st(r) !== 'baru' && st(r) !== 'ditolak' && st(r) !== 'digabung' && aktif(r));
     const non = list.filter((r) => st(r) !== 'baru' && (st(r) === 'ditolak' || st(r) === 'digabung' || !aktif(r)));
@@ -145,10 +152,11 @@ const MasterData = (() => {
         ${baru.length > 1 ? `<button class="btn sm primary" data-a="setujuiSemua" style="margin-bottom:8px">Setujui semua (${baru.length})</button>` : ''}
         <div class="list">${baru.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${info(r)}${r.Catatan ? ' · ' + esc(r.Catatan) : ''}</div>
           <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm primary" data-ok="${esc(r.Nama)}">Setujui</button><button class="btn sm" data-gab="${esc(r.Nama)}">Gabungkan…</button><button class="btn sm danger" data-tolak="${esc(r.Nama)}">Tolak</button></div></div></div>`).join('')}</div></div>` : ''}
-      <div class="card"><h3>Aktif (${akt.length})</h3>${akt.length ? `<div class="list">${akt.map(row).join('')}</div>` : emptyState('users', 'Tidak ada nama', '')}</div>
-      ${non.length ? `<div class="card"><details${pilih ? ' open' : ''}><summary><b>Nonaktif, digabung, ditolak (${non.length})</b></summary><div class="list" style="margin-top:8px">${non.map(row).join('')}</div></details></div>` : ''}
+      <div class="card"><h3>Aktif (${akt.length})</h3>${akt.length ? `<div class="list" data-more ${pilih ? 'data-per="9999"' : ''}>${akt.map(row).join('')}</div>` : emptyState('users', 'Tidak ada nama', '')}</div>
+      ${non.length ? `<div class="card"><details${pilih ? ' open' : ''}><summary><b>Nonaktif, digabung, ditolak (${non.length})</b></summary><div class="list" data-more ${pilih ? 'data-per="9999"' : ''} style="margin-top:8px">${non.map(row).join('')}</div></details></div>` : ''}
       <p class="small muted">Nama tidak pernah dihapus agar riwayat kehadiran & KPI tetap utuh. Ganti nama dan gabung ikut mengubah nama di laporan lama.</p>`;
-    $('#rq', body).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/master?tab=roster' + (v ? '&q=' + encodeURIComponent(v) : ''); };
+    $('#rq', body).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/master?tab=roster' + (v ? '&q=' + encodeURIComponent(v) : '') + (ctx.query.f ? '&f=' + ctx.query.f : ''); };
+    $('#rq', body).closest('.card').insertAdjacentHTML('beforeend', chipF('master', ctx, { tab: 'roster' }));
     const find = (n) => all.find((r) => r.Nama === n);
     const ulang = () => rosterTab(body, t, ctx);
     body.onclick = async (e) => {
@@ -268,13 +276,13 @@ const MasterData = (() => {
     const st = (r) => String(r.Status || '').toLowerCase();
     const all = t.roster.filter((r) => nk(r.Nama) && aktif(r) && !['ditolak', 'digabung'].includes(st(r)))
       .sort((a, b) => nk(a.Nama).localeCompare(nk(b.Nama)));
-    const list = all.filter((r) => !q || nk(r.Nama).includes(q));
+    const list = all.filter((r) => (!q || nk(r.Nama).includes(q)) && cocokF(r, ctx));
     el.innerHTML = `<div class="view-head"><h1>Roster</h1><p>${all.length} nama aktif · lihat saja</p></div>
-      <div class="card"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}">
+      <div class="card"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}">${chipF('roster', ctx)}
         <p class="small muted" style="margin:8px 0 0">Nama baru cukup diketik di laporan. Master yang menyetujui.</p></div>
-      <div class="card list">${list.length ? list.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${esc(r.Tipe || 'Borongan')}</div></div>
+      <div class="card list" data-more>${list.length ? list.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${esc(r.Tipe || 'Borongan')}</div></div>
         <div class="r">${st(r) === 'baru' ? '<span class="badge warn">Menunggu Master</span>' : ''}</div></div>`).join('') : '<p class="muted">Tidak ada nama.</p>'}</div>`;
-    $('#rq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/roster' + (v ? '?q=' + encodeURIComponent(v) : ''); };
+    $('#rq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/roster' + (v ? '?q=' + encodeURIComponent(v) + (ctx.query.f ? '&f=' + ctx.query.f : '') : ctx.query.f ? '?f=' + ctx.query.f : ''); };
   }
 
   return { page, lihat };

@@ -405,11 +405,12 @@ const Prod = (() => {
         </div>
         ${M ? `<div style="display:flex;gap:8px;margin:4px 0 10px;flex-wrap:wrap"><span class="small muted" style="align-self:center">Centang lalu:</span>
           <button class="btn sm" data-st="Ready">Jadikan Ready</button><button class="btn sm" data-st="Pending">Jadikan Pending</button></div>` : ''}
-        ${list.length ? `<div class="list">${list.slice(0, 200).map((k) => `<div class="item" data-ked="${esc(k.ID)}" style="cursor:pointer">
+        ${list.length ? perBulanHtml(list, (k) => String(k['Tanggal datang'] || ''), (k) => `<div class="item" data-ked="${esc(k.ID)}" style="cursor:pointer">
           ${M ? `<input type="checkbox" class="kd-cb" value="${esc(k.ID)}" style="width:20px;height:20px" onclick="event.stopPropagation()">` : `<div class="ic">${icon('truck')}</div>`}
           <div class="body"><div class="t">${esc(k.Bahan)} · ${esc(k.Plat)}</div>
             <div class="s">${fmt.date(k['Tanggal datang'])} · ${k.tr.length} JB · ${fmt.kg(k.berat)} · dikerjakan ${k.done}/${k.tr.length}${k.kosong ? ` · <span style="color:var(--bad)">${k.kosong} tier tanpa berat</span>` : ''}</div></div>
-          <div class="r"><span class="badge ${k.Status === 'Ready' ? 'ok' : 'warn'}">${esc(k.Status || 'Pending')}</span></div></div>`).join('')}</div>`
+          <div class="r"><span class="badge ${k.Status === 'Ready' ? 'ok' : 'warn'}">${esc(k.Status || 'Pending')}</span></div></div>`,
+            (xs) => `${xs.length} truk · ${fmt.kg(xs.reduce((a, k) => a + k.berat, 0))}`)   /* 3.16: per bulan */
           : emptyState('truck', 'Tidak ada kedatangan', 'Ubah filter atau input kedatangan baru.')}
       </div></div>`;
 
@@ -446,24 +447,47 @@ const Prod = (() => {
       pakai[x.KodeTier] = `${fmt.date(l.Tanggal)} · tim ${esc(tm.NamaTim || '-')}`; });
     const hist = (t.riwayatTier || []).filter((r) => r['ID Kedatangan'] === id).sort((a, b) => String(b.Waktu || b.Tanggal).localeCompare(String(a.Waktu || a.Tanggal)));
     const M = isMaster();
+    // 3.16: tier sebagai kotak 1A 1B 1C per baris + riwayat dikelompokkan per tanggal & kejadian
+    const dk = new Set(tr.filter((x) => String(x.Dikerjakan || '').trim()).map((x) => String(x.Urutan)));
+    const nLap = tr.filter((x) => pakai[x['Kode tier']]).length, nDk = tr.filter((x) => !pakai[x['Kode tier']] && String(x.Dikerjakan || '').trim()).length;
+    const nKos = tr.filter((x) => !(toNum(x['Berat (kg)']) > 0)).length, nSisa = tr.length - nLap - nDk;
+    const items = tr.map((x) => ({ kode: x['Kode tier'], x }));
+    const cell = (y) => { const x = y.x, u = String(x.Urutan), kos = !(toNum(x['Berat (kg)']) > 0), pk = pakai[x['Kode tier']];
+      const cls = pk ? 'lap' : dk.has(u) ? 'appa' : kos ? 'used' : '';
+      const lbl = pk ? pk : dk.has(u) ? (String(x.Dikerjakan || '').trim() ? 'dikerjakan ' + fmt.date(x.Dikerjakan) : 'akan ditandai') : kos ? 'belum ditimbang' : 'sisa';
+      return `<button type="button" class="tbox ${cls}" data-u="${esc(u)}" ${!M || pk ? 'disabled' : ''}><b>${esc(x['Kode tier'])}${kos ? '' : ' · ' + fmt.num(x['Berat (kg)'])}</b><small>${lbl}</small></button>`; };
+    const drawGrid = (sh) => { $('#kdGrid', sh).innerHTML = tierGrid(items, cell, M); };
+    const ringkasKode = (arr) => arr.length <= 4 ? arr.join(', ') : arr[0] + '–' + arr[arr.length - 1];
+    const gm = new Map();
+    hist.forEach((r) => { const key = [String(r.Tanggal).slice(0, 10), r.Aksi, r.Tim || '', r.Keterangan || ''].join('|');
+      const g = gm.get(key) || { tgl: String(r.Tanggal).slice(0, 10), aksi: r.Aksi || '', tim: r.Tim || '', ket: r.Keterangan || '', oleh: r.Oleh || '', kode: [] };
+      g.kode.push(r['Kode tier']); gm.set(key, g); });
+    const grup = [...gm.values()];
     openSheet(`<h3>${esc(k.Bahan)} · ${esc(k.Plat)}</h3>
       <p class="small muted" style="margin-top:-6px">${esc(k.ID)} · datang ${fmt.date(k['Tanggal datang'])} · <span class="badge ${k.Status === 'Ready' ? 'ok' : 'warn'}">${esc(k.Status || 'Pending')}</span></p>
       ${k.Keterangan ? `<p class="small">${esc(k.Keterangan)}</p>` : ''}
-      <div class="table-wrap"><table class="tbl"><thead><tr>${M ? '<th></th>' : ''}<th>Tier</th><th class="n">Berat</th><th>Dikerjakan / dipakai</th></tr></thead><tbody>
-        ${tr.map((x) => `<tr>${M ? `<td><input type="checkbox" class="tr-cb" value="${esc(x.Urutan)}" ${String(x.Dikerjakan || '').trim() ? 'checked' : ''} ${pakai[x['Kode tier']] ? 'disabled' : ''} style="width:18px;height:18px"></td>` : ''}
-          <td><b>${esc(x['Kode tier'])}</b></td><td class="n">${toNum(x['Berat (kg)']) > 0 ? fmt.num(x['Berat (kg)']) : '<span style="color:var(--bad)">kosong</span>'}</td>
-          <td class="small">${String(x.Dikerjakan || '').trim() ? 'dikerjakan ' + fmt.date(x.Dikerjakan) : ''}${pakai[x['Kode tier']] ? (String(x.Dikerjakan || '').trim() ? ' · ' : '') + 'laporan ' + pakai[x['Kode tier']] : ''}</td></tr>`).join('')}
-      </tbody></table></div>
+      <div class="tb-legend small" style="margin:6px 0 8px"><span class="tbox-mini"></span> sisa ${nSisa} <span class="tbox-mini lap"></span> dipakai laporan ${nLap} <span class="tbox-mini appa"></span> dikerjakan ${nDk}${nKos ? ` <span class="tbox-mini used"></span> belum ditimbang ${nKos}` : ''}</div>
+      <div id="kdGrid"></div>
+      ${M ? '<p class="small muted" style="margin:6px 0 0">Ketuk tier (atau nomor baris) untuk menandai / membatalkan dikerjakan, lalu Simpan.</p>' : ''}
       ${M ? `<div class="row2" style="margin-top:10px;align-items:end"><div class="field"><label>Tanggal dikerjakan</label><input class="input" type="date" id="dkTgl" value="${todayISO()}" max="${todayISO()}"></div>
           <div class="field"><label>Tim / keterangan</label><input class="input" id="dkKet" placeholder="mis. produksi line 1"></div></div>
         <button class="btn block" id="dkSave">${icon('check')} Simpan tanda dikerjakan</button>
         <div class="row2" style="margin-top:8px"><button class="btn" id="kdUbah">${icon('note')} Ubah / berat</button><button class="btn danger" id="kdHapus">${icon('trash')} Hapus</button></div>` : ''}
-      <h4 style="margin:14px 0 6px">Riwayat pengerjaan tier</h4>
-      ${hist.length ? `<div class="list">${hist.slice(0, 60).map((r) => `<div class="item"><div class="body"><div class="t">${esc(r['Kode tier'])} · ${esc(r.Aksi)} · ${fmt.date(r.Tanggal)}</div>
-        <div class="s">${esc(r.Tim ? 'tim ' + r.Tim + ' · ' : '')}${esc(r.Oleh || '')}${r.Keterangan ? ' · ' + esc(r.Keterangan) : ''}</div></div></div>`).join('')}</div>` : '<p class="small muted">Belum ada.</p>'}`, (sh) => {
+      <h4 style="margin:14px 0 6px">Riwayat pengerjaan</h4>
+      ${grup.length ? `<div class="list">${grup.map((g, i) => `<div class="item tap" data-hg="${i}"><div class="body"><div class="t">${fmt.date(g.tgl)} · ${esc(g.aksi)}</div>
+        <div class="s">${esc(g.tim ? 'tim ' + g.tim + ' · ' : '')}${g.kode.length} tier · ${esc(ringkasKode(g.kode))}${g.ket ? ' · ' + esc(g.ket) : ''}</div></div><div class="r small muted">${esc(g.oleh)} ›</div></div>
+        <div data-hgd="${i}" hidden class="small" style="padding:4px 12px 8px;border-left:3px solid var(--line)">${esc(g.kode.join(', '))}</div>`).join('')}</div>` : '<p class="small muted">Belum ada.</p>'}`, (sh) => {
+      drawGrid(sh);
+      sh.addEventListener('click', (e) => { const h = e.target.closest('[data-hg]'); if (h) { const d = sh.querySelector(`[data-hgd="${h.dataset.hg}"]`); if (d) d.hidden = !d.hidden; } });
       if (!M) return;
+      sh.addEventListener('click', (e) => {
+        const rw = e.target.closest('[data-row]');
+        if (rw) { const us = tr.filter((x) => tierRow(x['Kode tier']) === +rw.dataset.row && !pakai[x['Kode tier']]).map((x) => String(x.Urutan));
+          const all = us.every((u) => dk.has(u)); us.forEach((u) => (all ? dk.delete(u) : dk.add(u))); return drawGrid(sh); }
+        const b = e.target.closest('[data-u]'); if (b && !b.disabled) { const u = b.dataset.u; if (dk.has(u)) dk.delete(u); else dk.add(u); drawGrid(sh); }
+      });
       $('#dkSave', sh).onclick = async () => {
-        const items = $$('.tr-cb', sh).filter((c) => !c.disabled).map((c) => ({ Urutan: c.value, Dikerjakan: c.checked }))
+        const items = tr.filter((x) => !pakai[x['Kode tier']]).map((x) => ({ Urutan: String(x.Urutan), Dikerjakan: dk.has(String(x.Urutan)) }))
           .filter((x) => { const r = tr.find((y) => String(y.Urutan) === String(x.Urutan)); return !!String(r.Dikerjakan || '').trim() !== x.Dikerjakan; });
         if (!items.length) return toast('Tidak ada perubahan', 'bad');
         const tgl = $('#dkTgl', sh).value;
@@ -527,16 +551,14 @@ const Prod = (() => {
     const rows = (await DB.table('histori')).slice().sort((a, b) => String(b.Waktu).localeCompare(String(a.Waktu)));
     const q = String(ctx.query.q || '').toLowerCase();
     const list = rows.filter((r) => !q || [r.Aksi, r.Data, r.Detail, r.Oleh].join(' ').toLowerCase().includes(q));
-    const pg = paginate(list, ctx.query.hal);   // 3.9.0: 20 per halaman
     el.innerHTML = `<div class="view"><div class="view-head"><h1>Histori</h1><p>Catatan perubahan data · disimpan 30 hari, yang lebih lama dihapus otomatis setiap malam</p></div>
       <div class="card"><div class="field"><label>Cari</label><input class="input" id="hq" value="${esc(ctx.query.q || '')}" placeholder="mis. Hapus, ZNCU, KD-261210"></div>
       <div class="small muted" style="margin-bottom:8px">${list.length} catatan</div>
-      ${list.length ? `<div class="list">${pg.rows.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Aksi)} · ${esc(r.Data)}</div>
-        <div class="s">${esc(r.Waktu)} · ${esc(r.Oleh || '')}</div>${r.Detail ? `<div class="s">${esc(r.Detail)}</div>` : ''}</div></div>`).join('')}</div>${pg.html}` : emptyState('list', 'Belum ada histori', '')}
+      ${list.length ? `<div class="list" id="hList">${list.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Aksi)} · ${esc(r.Data)}</div>
+        <div class="s">${esc(r.Waktu)} · ${esc(r.Oleh || '')}</div>${r.Detail ? `<div class="s">${esc(r.Detail)}</div>` : ''}</div></div>`).join('')}</div>` : emptyState('list', 'Belum ada histori', '')}
       </div></div>`;
-    const go = (o) => { const p = new URLSearchParams({ ...(ctx.query.q ? { q: ctx.query.q } : {}), ...o }); location.hash = '#/histori?' + p.toString(); };
+    moreDom($('#hList', el), '.item', 10);   // 3.16: 10 baris + Tampilkan 10 lagi
     $('#hq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/histori' + (v ? '?q=' + encodeURIComponent(v) : ''); };
-    el.onclick = (e) => { const h = e.target.closest('[data-hal]'); if (h && !h.disabled) go({ hal: h.dataset.hal }); };
   }
 
   return { page, detail, form, kedatanganPage, histori };

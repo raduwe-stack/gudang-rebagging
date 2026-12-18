@@ -109,9 +109,10 @@ function openSheet(html, onMount) {
   bd.onclick = closeSheet;
   document.body.append(bd, sh);
   if (onMount) onMount(sh);
+  moreAll(sh);   // 3.16
   return sh;
 }
-function closeSheet() { $('#sheet')?.remove(); $('#sheetBd')?.remove(); }
+function closeSheet() { $('#sheet')?.remove(); $('#sheetBd')?.remove(); document.body.classList.remove('lap-open'); }
 
 function confirmSheet(title, text, okLabel = 'Ya', danger = false) {
   return new Promise((resolve) => {
@@ -137,4 +138,77 @@ function paginate(list, page, per = 20) {
   const html = n > 1 ? `<div class="pager" style="justify-content:center;margin-top:12px"><button class="btn sm" data-hal="${p - 1}" ${p > 1 ? '' : 'disabled'}>‹ Sebelumnya</button>
     <span class="small muted">Hal ${p} dari ${n}</span><button class="btn sm" data-hal="${p + 1}" ${p < n ? '' : 'disabled'}>Berikutnya ›</button></div>` : '';
   return { rows: list.slice((p - 1) * per, p * per), html, page: p };
+}
+
+/** 3.16: tier dalam kotak per baris seperti aplikasi lama: 1A 1B 1C / 2A 2B 2C / …
+    items: [{ kode, ... }] · cell(item) → HTML kotak. Nomor baris = tombol [data-row] (pilih satu baris). */
+function tierGrid(items, cell, rowBtn = true) {
+  const rows = new Map(), lain = [], huruf = new Set();
+  items.forEach((x) => { const m = String(x.kode || '').trim().match(/^(\d+)\s*([A-Za-z]+)$/);
+    if (!m) { lain.push(x); return; } const n = +m[1], h = m[2].toUpperCase(); huruf.add(h);
+    if (!rows.has(n)) rows.set(n, {}); rows.get(n)[h] = x; });
+  const H = [...huruf].sort((a, b) => a.length - b.length || a.localeCompare(b));
+  const cols = Math.max(1, H.length);
+  const rn = (n) => rowBtn ? `<button type="button" class="tg-rn" data-row="${n}">${n}</button>` : `<span class="tg-rn">${n}</span>`;
+  let html = `<div class="tgrid" style="grid-template-columns:32px repeat(${cols},minmax(0,1fr))">`;
+  [...rows.keys()].sort((a, b) => a - b).forEach((n) => { html += rn(n) + H.map((h) => rows.get(n)[h] ? cell(rows.get(n)[h]) : '<span></span>').join(''); });
+  if (lain.length) { html += `<span class="tg-rn">–</span>`; lain.forEach((x, i) => { if (i && i % cols === 0) html += '<span></span>'; html += cell(x); }); }
+  return html + '</div>';
+}
+/** Nomor baris tier (untuk "pilih satu baris"). */
+function tierRow(kode) { const m = String(kode || '').trim().match(/^(\d+)\s*[A-Za-z]+$/); return m ? +m[1] : null; }
+
+/* ---------- 3.16 tampilan panjang ---------- */
+/** Pola A: tampil `per` baris pertama + tombol "Tampilkan 10 lagi (x dari n)". Baris dengan data-fx (tersaring) disembunyikan. */
+function moreDom(box, sel, per = 10, step = 10) {
+  if (!box) return { draw() {}, reset() {} };
+  let shown = per;
+  const ctl = document.createElement('button'); ctl.type = 'button'; ctl.className = 'btn block more-btn';
+  box.after(ctl);
+  const draw = () => {
+    const all = [...box.querySelectorAll(sel)];
+    const ok = all.filter((r) => !r.dataset.fx);
+    all.forEach((r) => { r.hidden = !!r.dataset.fx; });
+    ok.forEach((r, i) => { r.hidden = i >= shown; });
+    ctl.hidden = ok.length <= shown;
+    ctl.innerHTML = `Tampilkan ${Math.min(step, ok.length - shown)} lagi <span class="small muted">(${Math.min(shown, ok.length)} dari ${ok.length})</span>`;
+  };
+  ctl.onclick = (e) => { e.stopPropagation(); shown += step; draw(); };
+  draw();
+  return { draw, reset() { shown = per; draw(); } };
+}
+/** Tabel 10 baris per halaman: ‹ Sebelumnya · 1 dari 2 · Berikutnya ›. sub = baris rincian yang ikut disembunyikan saat pindah halaman. */
+function pageDom(box, sel, per = 10, sub = '') {
+  if (!box) return { draw() {}, reset() {} };
+  let p = 1;
+  const ctl = document.createElement('div'); ctl.className = 'pager pager-dom';
+  box.after(ctl);
+  const draw = () => {
+    const all = [...box.querySelectorAll(sel)], ok = all.filter((r) => !r.dataset.fx);
+    const n = Math.max(1, Math.ceil(ok.length / per)); p = Math.min(Math.max(1, p), n);
+    all.forEach((r) => { r.hidden = true; });
+    ok.slice((p - 1) * per, p * per).forEach((r) => { r.hidden = false; });
+    if (sub) box.querySelectorAll(sub).forEach((r) => { r.hidden = true; });
+    ctl.hidden = n <= 1;
+    ctl.innerHTML = `<button type="button" class="btn sm" data-pg="-1" ${p > 1 ? '' : 'disabled'}>‹ Sebelumnya</button><b class="small">${p} dari ${n}</b><button type="button" class="btn sm" data-pg="1" ${p < n ? '' : 'disabled'}>Berikutnya ›</button>`;
+  };
+  ctl.onclick = (e) => { const b = e.target.closest('[data-pg]'); if (!b) return; e.stopPropagation(); p += +b.dataset.pg; draw(); };
+  draw();
+  return { draw, reset() { p = 1; draw(); } };
+}
+const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const namaBulan = (ym) => { const m = String(ym || '').match(/^(\d{4})-(\d{2})/); return m ? `${BULAN_ID[+m[2] - 1]} ${m[1]}` : 'Tanpa tanggal'; };
+/** Pola B: kelompok per bulan (terbaru terbuka). items sudah urut terbaru dulu. ringkas(list) → teks kecil di judul bulan. */
+function perBulanHtml(items, tglFn, itemHtml, ringkas) {
+  const g = new Map(); items.forEach((x) => { const k = String(tglFn(x) || '').slice(0, 7); if (!g.has(k)) g.set(k, []); g.get(k).push(x); });
+  return [...g.entries()].map(([ym, xs], i) => `<details class="bln" ${i === 0 ? 'open' : ''}><summary><span><b>${namaBulan(ym)}</b><small>${ringkas ? ringkas(xs) : xs.length + ' catatan'}</small></span></summary>
+    <div class="bln-b" data-bln>${xs.map(itemHtml).join('')}</div></details>`).join('');
+}
+/** Pasang "Tampilkan lagi" di setiap bulan (5 baris pertama). */
+function perBulanMore(root, sel, per = 5) { root.querySelectorAll('[data-bln]').forEach((b) => moreDom(b, `:scope > ${sel}`, per, 10)); }
+/** 3.16: pasang pola A (data-more) dan pola B (data-bln, 5 baris per bulan) di semua daftar dalam root. */
+function moreAll(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-more]:not([data-more-on])').forEach((b) => { b.dataset.moreOn = '1'; moreDom(b, ':scope > ' + (b.dataset.more || '.item'), +b.dataset.per || 10); });
+  root.querySelectorAll('[data-bln]:not([data-more-on])').forEach((b) => { b.dataset.moreOn = '1'; moreDom(b, ':scope > ' + (b.dataset.bln || '.item'), 5, 10); });
 }

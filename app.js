@@ -9,11 +9,11 @@ const App = (() => {
   const MC = ['MASTER', 'CAPTAIN'], LOGIN = ['MASTER', 'ADMIN', 'CAPTAIN'], INP = ['MASTER', 'ADMIN'];
   const NAV = [
     { sec: 'UMUM' },
-    { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true, roles: MC },
+    { id: 'beranda', label: 'Beranda', icon: 'home', mobile: true, roles: LOGIN },   // 3.16: Admin juga punya Beranda
     { id: 'siap', label: 'Siap rebagging', labelPeran: { ADMIN: 'Data' }, icon: 'layers', mobile: ['ADMIN', 'VIEWER'] },
     { id: 'laporan', label: 'Laporan', icon: 'clipboard', mobile: true, roles: LOGIN },
     { id: 'dashboard', label: 'Dashboard', icon: 'chart', mobile: true, roles: MC },
-    { id: 'roster', label: 'Roster', icon: 'users', mobile: ['ADMIN'], roles: ['ADMIN', 'CAPTAIN'] },   // 3.13: lihat saja (Master memakai Master data)
+    { id: 'roster', label: 'Roster', icon: 'users', roles: ['ADMIN', 'CAPTAIN'] },   // 3.13: lihat saja (Master memakai Master data)
     { id: 'stok', label: 'Stok', icon: 'box', roles: MC },
     { sec: 'OPERASIONAL', roles: LOGIN },
     { id: 'riwayat', label: 'Antrean kirim', icon: 'list', roles: INP },
@@ -21,7 +21,7 @@ const App = (() => {
     { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck', roles: MC },
     { id: 'karung', label: 'Karung & sortir', icon: 'box', roles: MC },
     { id: 'input/laporan', label: 'Buat laporan harian', icon: 'plus', roles: INP },
-    { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: INP },
+    { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER'] },   // 3.16: catatan hanya Master (seperti aplikasi B)
     { sec: 'MASTER', roles: MC },
     { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: MC },
     { id: 'master', label: 'Master data', icon: 'list', roles: ['MASTER'] },
@@ -35,7 +35,7 @@ const App = (() => {
   const lbl = (n) => (n.labelPeran && n.labelPeran[ctx.user?.peran]) || n.label;   // 3.13: Admin melihat "Data" seperti aplikasi B
   const isMob = (n) => can(n) && (n.mobile === true || (Array.isArray(n.mobile) && n.mobile.includes(ctx.user?.peran)));
   const canInput = () => INP.includes(ctx.user?.peran);
-  const home = () => (MC.includes(ctx.user?.peran) ? 'beranda' : 'siap');
+  const home = () => (LOGIN.includes(ctx.user?.peran) ? 'beranda' : 'siap');
 
   const ROUTES = {
     beranda: (el) => Views.beranda(el, ctx),
@@ -57,7 +57,7 @@ const App = (() => {
     'input/produksi': (el) => Prod.form(el, ctx.boot || {}),
     'input/laporan': (el) => Forms.laporan(el, ctx.boot || {}, null, !!ctx.query.edit),
     'input/kedatangan': (el) => Forms.kedatangan(el, ctx.boot || {}),
-    'input/catatan': (el) => Forms.catatan(el, ctx.boot || {})
+    'input/catatan': (el) => Forms.catatan(el, ctx.boot || {}, ctx.query.tgl ? { Tanggal: ctx.query.tgl, Kategori: 'Gudang', Isi: '' } : undefined)
   };
   const ROUTE_ROLES = { 'input/produksi': ['MASTER'], 'input/kedatangan': ['MASTER'] };
   NAV.forEach((n) => { if (n.id && n.roles) ROUTE_ROLES[n.id] = n.roles; });
@@ -70,6 +70,7 @@ const App = (() => {
       ${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
         : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}${esc(lbl(n))}</a>`).join('')}`;
     const mob = NAV.filter(isMob);
+    if (ctx.user?.peran === 'ADMIN') mob.sort((a, b) => ['beranda', 'laporan', 'siap'].indexOf(a.id) - ['beranda', 'laporan', 'siap'].indexOf(b.id));   // 3.16: Beranda | Laporan | + | Data | Menu
     const left = mob.slice(0, 2), right = mob.slice(2);
     const link = (n) => `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(lbl(n))}</span></a>`;
     const inMob = mob.some((n) => n.id === route);
@@ -101,7 +102,7 @@ const App = (() => {
       ${M ? `<button class="choice" data-go="produksi"><div class="ic">${icon('layers')}</div><div><b>Produksi harian</b><span>Hasil per shift/line: SB, FG sak baru, FG sak sementara</span></div></button>` : ''}
       <button class="choice" data-go="laporan"><div class="ic">${icon('clipboard')}</div><div><b>Laporan harian rebagging</b><span>Tim, personel, bahan & hasil per produk</span></div></button>
       ${M ? `<button class="choice" data-go="kedatangan"><div class="ic">${icon('truck')}</div><div><b>Kedatangan bahan</b><span>Truk, plat, berat per JB/tier</span></div></button>` : ''}
-      <button class="choice" data-go="catatan"><div class="ic">${icon('note')}</div><div><b>Catatan lapangan</b><span>Kendala, kejadian, info penting</span></div></button>
+      ${M ? `<button class="choice" data-go="catatan"><div class="ic">${icon('note')}</div><div><b>Catatan per divisi</b><span>Gudang, HC, Sak, Transportasi · tercetak di PDF</span></div></button>` : ''}
       <p class="small muted" style="text-align:center;margin:6px 0 0">${navigator.onLine ? 'Online · data langsung dikirim' : 'Offline · data disimpan di HP dulu'}</p>`, (sh) => {
       sh.onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) { closeSheet(); location.hash = '#/input/' + b.dataset.go; } };
     });
@@ -123,7 +124,7 @@ const App = (() => {
     renderNav();
     const label = NAV.find((n) => n.id === route)?.label || '';
     $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
-    try { await ROUTES[route](el); } catch (err) { console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
+    try { await ROUTES[route](el); moreAll(el); } catch (err) { console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
     window.scrollTo({ top: 0 });
   }
 
@@ -241,12 +242,14 @@ const App = (() => {
   // ---------------------------------------------------------------- start
   async function start() {
     registerSW();
+    // 3.16: daftar panjang (data-more / data-bln) dipasang otomatis, juga saat halaman menggambar ulang sendiri (ganti tab)
+    let moT = null; new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(() => moreAll($('#view')), 0); }).observe($('#view'), { childList: true, subtree: true });
     Auth.setOnLogin(onLogin);
     Sync.start();
     Sync.on(async (e) => {
       if (e.type === 'start') updateNet({ syncing: true, kirim: e.kirim });
       if (e.type === 'muat') updateNet({ syncing: true, kirim: 0 });
-      if (e.type === 'queue') updateNet();
+      if (e.type === 'queue') { updateNet(); if (currentRoute() === 'beranda') refreshView(); }   // 3.16: laporan baru langsung tampil "sedang dikirim"
       if (e.type === 'data') {
         ctx.boot = await DB.kv('boot');
         if (!currentRoute().startsWith('input/')) refreshView();   // jangan ganggu form yang sedang diisi

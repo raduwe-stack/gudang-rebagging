@@ -270,7 +270,7 @@ const Forms = (() => {
 
     function bagianHtml(g, p, ti, gi, n) {
       return `<div class="sub-card bag-card">
-        <div class="hd"><span>Bagian ${gi + 1} · ${esc(g.JamMulai || '?')}–${esc(g.JamSelesai || '?')}</span>
+        <div class="hd"><span>Bagian ${gi + 1} · ${esc(g.JamMulai || '?')}–${esc(g.JamSelesai || '?')}${g.JamMulai && g.JamSelesai && g.JamSelesai < g.JamMulai ? ' (besok)' : ''}${g.JamMulai ? ' · Shift ' + Data.shiftNo(g.JamMulai) : ''}</span>
           <span class="small muted" style="font-weight:400">${g.orang.length} orang${n > 1 ? ` <button class="icon-btn" data-act="delBagian" data-t="${ti}" data-g="${gi}" aria-label="Hapus bagian">${icon('x')}</button>` : ''}</span></div>
         ${Data.jamLuar(g.JamMulai, g.JamSelesai) ? `<div class="row2">
           <div class="field"><label>Istirahat lembur (jam)</label><input class="input" type="number" inputmode="decimal" step="0.25" min="0" data-path="${p}.IstirahatLembur" value="${esc(g.IstirahatLembur ?? '')}" placeholder="1"></div>
@@ -474,7 +474,8 @@ const Forms = (() => {
             return `<button type="button" class="chip ${i === cur ? 'on' : ''}" data-kd="${i}">${esc(x.kd.Plat || x.kd.ID)}${n ? ` <b>${n}</b>` : ''}<small style="display:block">${fmt.date(x.kd['Tanggal datang'])} · sisa ${x.sisa}</small></button>`; }).join('');
           $('#tbody', sh).innerHTML = `<div class="tb-head"><b>${esc(I.kd.Plat || I.kd.ID)} · datang ${fmt.date(I.kd['Tanggal datang'])}</b><button type="button" class="btn sm" data-semua="1">Semua</button></div>
             <div class="small muted" style="margin:2px 0 8px">${I.tiers.filter((y) => y.state === 'used').length}/${I.tiers.length} tier sudah dikerjakan · tersedia ${I.sisa} (${fmt.kg(I.kg)})${I.kd.Supplier ? ' · ' + esc(I.kd.Supplier) : ''}</div>
-            <div class="tbox-grid">${I.tiers.map((y) => `<button type="button" class="tbox ${sel.has(y.id) ? 'on' : y.state === 'ok' ? '' : y.state}" data-tier="${esc(y.id)}" ${y.state === 'used' || y.state === 'form' ? 'disabled' : ''}><b>${esc(y.kode)}</b><small>${esc(y.lbl)}</small></button>`).join('')}</div>
+            ${tierGrid(I.tiers, (y) => `<button type="button" class="tbox ${sel.has(y.id) ? 'on' : y.state === 'ok' ? '' : y.state}" data-tier="${esc(y.id)}" ${y.state === 'used' || y.state === 'form' ? 'disabled' : ''}><b>${esc(y.kode)}</b><small>${esc(y.lbl)}</small></button>`)}
+            <p class="small muted" style="margin:6px 0 0">Ketuk nomor baris untuk memilih satu baris sekaligus.</p>
             <div class="tb-nav"><button type="button" class="btn sm" data-nav="-1" ${cur === 0 ? 'disabled' : ''}>← Sebelumnya</button><span class="small muted">Kedatangan ${cur + 1} dari ${info.length}</span><button type="button" class="btn sm" data-nav="1" ${cur === info.length - 1 ? 'disabled' : ''}>Berikutnya →</button></div>`;
           const semua = info.flatMap((x) => x.tiers).filter((y) => sel.has(y.id));
           $('#ttot', sh).innerHTML = `<b>${semua.length} tier · ${fmt.kg(semua.reduce((a, y) => a + y.berat, 0))}</b> dipilih`;
@@ -487,12 +488,15 @@ const Forms = (() => {
           ${kgSakHtml}
           <div id="ttot" style="margin:6px 0 10px"></div>
           <div class="row2"><button class="btn" id="sx">Batal</button><button class="btn primary" id="sdone">Simpan</button></div>`, (sh) => {
+          sh.classList.add('side');   // 3.16: di laptop tampil sebagai panel di samping form
           draw(sh);
           sh.addEventListener('click', (e) => {
             const kd = e.target.closest('[data-kd]'); if (kd) { cur = +kd.dataset.kd; return draw(sh); }
             const nv = e.target.closest('[data-nav]'); if (nv) { cur = Math.max(0, Math.min(info.length - 1, cur + +nv.dataset.nav)); return draw(sh); }
             const sm = e.target.closest('[data-semua]');
             if (sm) { const bisa = info[cur].tiers.filter((y) => y.state === 'ok' || y.state === 'on'); const all = bisa.every((y) => sel.has(y.id)); bisa.forEach((y) => (all ? sel.delete(y.id) : sel.add(y.id))); return draw(sh); }
+            const rw = e.target.closest('[data-row]');
+            if (rw) { const bisa = info[cur].tiers.filter((y) => (y.state === 'ok' || y.state === 'on') && tierRow(y.kode) === +rw.dataset.row); const all = bisa.every((y) => sel.has(y.id)); bisa.forEach((y) => (all ? sel.delete(y.id) : sel.add(y.id))); return draw(sh); }
             const tbx = e.target.closest('[data-tier]'); if (tbx && !tbx.disabled) { const id = tbx.dataset.tier; if (sel.has(id)) sel.delete(id); else sel.add(id); return draw(sh); }
           });
           $('#sx', sh).onclick = () => closeSheet();
@@ -563,7 +567,7 @@ const Forms = (() => {
 
     /** 3.13: pilihan jam per 30 menit (seperti aplikasi B). Nilai lama di luar kelipatan 30 tetap ditampilkan. */
     function jamSelect(path, cur, id) {
-      const opsi = []; for (let h = 5; h <= 23; h++) for (const m of ['00', '30']) opsi.push(String(h).padStart(2, '0') + ':' + m);
+      const opsi = []; for (let h = 0; h <= 23; h++) for (const m of ['00', '30']) opsi.push(String(h).padStart(2, '0') + ':' + m);
       if (cur && !opsi.includes(cur)) opsi.push(cur);
       return `<select class="input" ${path ? `data-path="${path}"` : ''} ${id ? `id="${id}"` : ''}>${cur ? '' : '<option value="">Pilih jam</option>'}${opsi.sort().map((o) => `<option ${o === cur ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
     }
@@ -591,7 +595,7 @@ const Forms = (() => {
           <div class="chips" style="margin-top:6px">${timOpts.map((o) => `<button type="button" class="chip ${o === namaAwal ? 'on' : ''}" data-tn="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>
         <div class="row2"><div class="field"><label>Jam mulai</label>${jamSelect('', g.JamMulai || '07:00', 'tsm')}</div>
           <div class="field"><label>Jam selesai</label>${jamSelect('', g.JamSelesai || '16:00', 'tss')}</div></div>
-        <p class="small muted" style="margin:-4px 0 10px">Jam per 30 menit. Jam kerja normal 07:00–16:00 (9 jam termasuk istirahat); kelebihannya dihitung lembur.</p>
+        <p class="small muted" style="margin:-4px 0 10px">Jam per 30 menit. Jam normal Shift 1 07:00–16:00, Shift 2 16:00–01:00 (9 jam termasuk istirahat 1 jam); kelebihannya dihitung lembur. Jam selesai lebih kecil dari jam mulai = lewat tengah malam.</p>
         <div class="field"><label>Anggota yang hadir (<span id="tsc">${pilih.size}</span>)</label>
           <input class="input" id="tsq" placeholder="Cari nama…" autocomplete="off" style="margin-bottom:8px">
           <div id="tsl" style="max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:0 10px">${listHtml('')}</div></div>
@@ -616,7 +620,9 @@ const Forms = (() => {
           if (st.tim.some((x, xi) => xi !== ti && x.NamaTim.toLowerCase() === nama.toLowerCase())) return toast(`Tim ${nama} sudah ada di laporan ini`, 'bad');
           const jm = $('#tsm', sh).value, js = $('#tss', sh).value;
           if (!jm || !js) return toast('Pilih jam mulai dan jam selesai', 'bad');
-          if (js <= jm) return toast('Jam selesai harus setelah jam mulai', 'bad');
+          const dur = Data.durasi(jm, js);
+          if (!dur) return toast('Jam selesai tidak boleh sama dengan jam mulai', 'bad');
+          if (dur > 16 * 60) return toast(`Lama kerja ${fmt.num(dur / 60)} jam, terlalu panjang. Periksa jam mulai dan selesai.`, 'bad');
           g.JamMulai = jm; g.JamSelesai = js;
           g.orang = [...pilih].map((n) => lama.get(n) || (() => { const r = daftar.find((x) => x.Nama === n) || {}; return { Nama: n, Tipe: r.Tipe || 'Harian', Skema: roster.some((x) => x.Nama === n) ? (r.Tipe || '') : '' }; })());
           if (!baru || gi === 0) t.NamaTim = nama;

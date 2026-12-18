@@ -16,7 +16,7 @@ html[data-theme="light"] .topbar::after { content:''; position:absolute; left:0;
 html[data-theme="light"] .topbar .brand span, html[data-theme="light"] .topbar .crumb { color:#fff !important; }
 html[data-theme="light"] .topbar .icon-btn, html[data-theme="light"] .topbar #themeBtn { background: rgba(255,255,255,.12) !important; color:#fff !important; }
 html[data-theme="light"] .sidebar { background: #FFFDF8 !important; color:#3B3424 !important; border-right:1px solid #EFE4CF; }
-html[data-theme="light"] .sidebar::before { content:''; position:absolute; right:-40px; bottom:40px; width:220px; height:220px; border-radius:50%; background: radial-gradient(circle, rgba(243,154,30,.18), transparent 70%); }
+html[data-theme="light"] .sidebar::before { content:''; pointer-events:none; position:absolute; right:-40px; bottom:40px; width:220px; height:220px; border-radius:50%; background: radial-gradient(circle, rgba(243,154,30,.18), transparent 70%); }
 html[data-theme="light"] .sidebar .brand b { color:#0B5A4A !important; }
 html[data-theme="light"] .sidebar .brand span { color:#7A6F5C; opacity:1 !important; }
 html[data-theme="light"] .sidebar .sec { color:#B07A1F; opacity:1 !important; }

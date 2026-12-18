@@ -36,7 +36,7 @@ const Data = (() => {
   //   Divisi per tim (kosong = Rebagging, dulu bernama Opersak). Divisi lain: stok berkurang, tapi tidak masuk KPI & target.
   //   Target tim (ton/orang/hari): 4 (bawaan produk) · 2 / 1 (bahan baku atau penanganan khusus).
   //     Tim 2/1 ton dan personel Training / "pekerjaan lain" tidak masuk KPI produktivitas. Losses tetap dihitung.
-  //   Jam normal 07:00–16:00 (istirahat 1 jam → 8 jam efektif). Di luar itu = lembur − istirahat lembur;
+  //   Jam normal Shift 1 07:00–16:00, Shift 2 16:00–01:00 (istirahat 1 jam → 8 jam efektif). Di luar itu = lembur − istirahat lembur;
   //     target bertambah jam lembur × (target/orang/hari ÷ 8) per orang.
   const UTAMA = 'Rebagging';   // 3.7.1: divisi utama (dulu "Opersak")
   const isUtama = (v) => !String(v || '').trim() || /^(opersak|rebagging)$/i.test(String(v).trim());
@@ -50,12 +50,19 @@ const Data = (() => {
     return v > 0 && v < 4 ? v : 4;
   }
   const menit = (v) => { const m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
-  /** Jam di luar 07:00–16:00 (belum dikurangi istirahat). */
+  /** 3.16: jam normal per shift (9 jam termasuk istirahat 1 jam). Mulai sebelum 12:00 = Shift 1 07:00–16:00,
+      selain itu Shift 2 16:00–01:00 (lewat tengah malam). */
+  const shiftJendela = (a) => { const w0 = a < 12 * 60 ? 7 * 60 : 16 * 60; return [w0, w0 + 9 * 60]; };
+  const shiftNo = (mulai) => { const a = menit(mulai); return a === null ? 1 : a < 12 * 60 ? 1 : 2; };
+  /** Lama kerja dalam menit; jam selesai lebih kecil dari jam mulai = hari berikutnya. */
+  function durasi(mulai, selesai) { const a = menit(mulai), b = menit(selesai); if (a === null || b === null) return 0; return ((b - a) + 24 * 60) % (24 * 60); }
+  /** Jam di luar jam normal shiftnya (belum dikurangi istirahat). */
   function jamLuar(mulai, selesai) {
     const a = menit(mulai); let b = menit(selesai);
     if (a === null || b === null) return 0;
-    if (b < a) b += 24 * 60;
-    return (Math.max(0, b - Math.max(a, 16 * 60)) + Math.max(0, Math.min(b, 7 * 60) - a)) / 60;
+    if (b <= a) b += 24 * 60;
+    const [w0, w1] = shiftJendela(a);
+    return (Math.max(0, b - Math.max(a, w1)) + Math.max(0, Math.min(b, w0) - a)) / 60;
   }
   /** Jam lembur efektif satu bagian (istirahat lembur kosong = 1 jam). */
   function jamLembur(g) {
@@ -361,5 +368,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
+    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

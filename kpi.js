@@ -290,7 +290,7 @@ const Kpi = (() => {
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" id="selAll" style="width:20px;height:20px"> Pilih semua</label>
         <span class="small muted" style="flex:1">${list.length} laporan terkirim menunggu keputusan (Final)</span>
         <button class="btn primary sm" id="apv" disabled>${icon('check')} <span>Final (<b id="nsel">0</b>)</span></button></div></div>
-      <div class="card" style="margin-top:12px"><div class="list">${list.map((l) => { const x = det(l); return `
+      <div class="card" style="margin-top:12px"><div class="list" data-more>${list.map((l) => { const x = det(l); return `
         <div class="item apv-item"><input type="checkbox" class="apv-ck" data-id="${esc(l.IDLaporan)}" style="width:22px;height:22px;flex:none">
           <div class="body"><div class="t">${fmt.date(l.Tanggal)} · ${esc(l.Foreman)}</div>
             <div class="s">${x.tims.length} tim · ${x.orang} orang · bahan ${fmt.kg(x.s.b)} · hasil ${fmt.kg(x.s.h)}</div>
@@ -302,7 +302,8 @@ const Kpi = (() => {
     if (!list.length) return;
     const upd = () => { $('#nsel', body).textContent = sel.size; $('#apv', body).disabled = !sel.size; };
     body.onchange = (e) => {
-      if (e.target.id === 'selAll') { $$('.apv-ck', body).forEach((c2) => { c2.checked = e.target.checked; c2.checked ? sel.add(c2.dataset.id) : sel.delete(c2.dataset.id); }); return upd(); }
+      if (e.target.id === 'selAll') { $$('.apv-ck', body).filter((c2) => !c2.closest('.item').hidden).forEach((c2) => {   // 3.16: hanya yang tampil
+ c2.checked = e.target.checked; c2.checked ? sel.add(c2.dataset.id) : sel.delete(c2.dataset.id); }); return upd(); }
       if (e.target.classList.contains('apv-ck')) { e.target.checked ? sel.add(e.target.dataset.id) : sel.delete(e.target.dataset.id); upd(); }
     };
     body.onclick = async (e) => {

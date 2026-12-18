@@ -22,10 +22,17 @@ const Views = (() => {
   }
 
   // ================================================================ BERANDA
+  /** 3.16: Beranda = pintasan (menu ubin) sesuai peran. Master 12 ubin, Captain 9 (lihat saja), Admin laporan hari ini + 5 ubin.
+      Laporan yang masih di antrean HP (belum tersimpan / belum dimuat) langsung tampil sebagai "sedang dikirim". */
   async function beranda(el, ctx) {
-    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus']);
-    const pend = (await Sync.pending()).length;
+    const peran = ctx.user.peran, M = peran === 'MASTER', C = peran === 'CAPTAIN', A = peran === 'ADMIN';
+    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori']);
+    const outbox = (await DB.all('outbox')).filter((x) => x.email === ctx.user.email);
+    const pend = outbox.filter((x) => x.status === 'menunggu').length;
     const lastRefresh = await DB.kv('lastRefresh');
+    const ada = new Set(t.laporan.map((l) => l.IDLaporan));
+    const kirimLap = outbox.filter((x) => (x.type === 'laporan_harian' || x.type === 'laporan_edit') && (x.status === 'menunggu'
+      || (x.status === 'terkirim' && Date.now() - (x.sentAt || 0) < 15 * 60 * 1000 && x.ref && !ada.has(x.ref)))).sort((a, b) => b.createdAt - a.createdAt);
     const rows = Data.rebagRows(t).rows;
     const today = todayISO(), month = today.slice(0, 7);
     const sT = sum(rows.filter((r) => r.Tanggal === today));
@@ -34,32 +41,75 @@ const Views = (() => {
     const kedIds = new Set(kedM.map((k) => k.ID));
     const beratM = t.tier.filter((x) => !Data.isDel(x) && kedIds.has(x['ID Kedatangan'])).reduce((s, x) => s + toNum(x['Berat (kg)']), 0);
     const lapToday = t.laporan.filter((l) => String(l.Tanggal).slice(0, 10) === today);
-    const recent = [...t.laporan].sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal))).slice(0, 6);
-    const hasData = rows.length || t.kedatangan.length;
-    const canInput = ['MASTER', 'ADMIN'].includes(ctx.user.peran);
-
+    const final = (l) => String(l.Rekap).toLowerCase() === 'direkap';
+    const belumFinal = t.laporan.filter((l) => !final(l) && l.Status !== 'Draft');
+    const B = (M || C) ? Data.batches(t) : [];
+    const siap = B.filter((b) => b.bisaRebag), tungguQc = B.filter((b) => b.status === 'Menunggu QC');
+    const rBaru = t.roster.filter((r) => String(r.Status).toLowerCase() === 'baru').length;
+    const rAktif = t.roster.filter((r) => String(r.Aktif).toUpperCase() !== 'TIDAK').length;
+    let kerjaBuka = 0; if (M || C) { try { kerjaBuka = (await Karung.load()).kerja.filter((k) => !k.tutup).length; } catch (e) { /* tabel karung belum ada */ } }
+    const hariIni = t.histori.filter((h) => String(h.Waktu).slice(0, 10) === today).length;
+    const tile = (href, ic, cl, n, v, bd) => `<a class="tile" href="${href}">${bd ? `<span class="bdg">${bd}</span>` : ''}<div class="ic2 ${cl}">${icon(ic)}</div><div class="n">${n}</div><div class="v">${v}</div></a>`;
+    const tiles = M ? [
+      tile('#/laporan', 'clipboard', 'c2', 'Laporan', belumFinal.length ? `${belumFinal.length} menunggu Final` : 'semua Final', belumFinal.length),
+      tile('#/kedatangan', 'truck', 'c1', 'Kedatangan', `${fmt.ton(beratM)} · ${kedM.length} truk`),
+      tile('#/produksi', 'shield', 'c3', 'Produksi &amp; QC', tungguQc.length ? `${tungguQc.length} menunggu QC` : 'QC lengkap', tungguQc.length),
+      tile('#/stok', 'box', 'c4', 'Stok', `${fmt.ton(siap.reduce((s, b) => s + b.sisa, 0))} siap rebag`),
+      tile('#/dashboard', 'chart', 'c6', 'Dashboard', `losses ${fmt.pct(sM.pct, 2)}`),
+      tile('#/kpi', 'target', 'c1', 'KPI', 'nilai &amp; persetujuan'),
+      tile('#/karung', 'box', 'c4', 'Karung &amp; sortir', `${kerjaBuka} pekerjaan buka`),
+      tile('#/master?tab=roster', 'users', 'c2', 'Roster', rBaru ? `${rBaru} nama baru` : `${rAktif} nama`, rBaru),
+      tile('#/riwayat', 'cloud', 'c5', 'Antrean', pend ? `${pend} belum terkirim` : 'semua terkirim', pend),
+      tile('#/input/catatan', 'note', 'c3', 'Catatan', 'per divisi'),
+      tile('#/master', 'list', 'c6', 'Master data', 'produk · roster'),
+      tile('#/histori', 'clock', 'c6', 'Histori', hariIni ? `${hariIni} perubahan hari ini` : 'catatan perubahan')]
+      : C ? [
+      tile('#/laporan', 'clipboard', 'c2', 'Laporan', belumFinal.length ? `${belumFinal.length} belum Final` : 'semua Final'),
+      tile('#/dashboard', 'chart', 'c6', 'Dashboard', `losses ${fmt.pct(sM.pct, 2)}`),
+      tile('#/kpi', 'target', 'c1', 'KPI', 'nilai bulanan'),
+      tile('#/stok', 'box', 'c4', 'Stok', `${fmt.ton(siap.reduce((s, b) => s + b.sisa, 0))} siap rebag`),
+      tile('#/produksi', 'shield', 'c3', 'Produksi &amp; QC', tungguQc.length ? `${tungguQc.length} menunggu QC` : 'QC lengkap'),
+      tile('#/kedatangan', 'truck', 'c1', 'Kedatangan', `${fmt.ton(beratM)} · ${kedM.length} truk`),
+      tile('#/karung', 'box', 'c4', 'Karung &amp; sortir', `${kerjaBuka} pekerjaan buka`),
+      tile('#/roster', 'users', 'c2', 'Roster', `${rAktif} nama`),
+      tile('#/histori', 'clock', 'c6', 'Histori', hariIni ? `${hariIni} perubahan hari ini` : 'catatan perubahan')]
+      : [
+      tile('#/input/laporan', 'plus', 'c2', 'Buat laporan', 'hari ini / tanggal lain'),
+      tile('#/laporan', 'clipboard', 'c6', 'Laporan', 'laporan saya'),
+      tile('#/siap', 'layers', 'c1', 'Data siap rebagging', 'batch &amp; bahan baku'),
+      tile('#/roster', 'users', 'c2', 'Roster', `${rAktif} nama`),
+      tile('#/riwayat', 'cloud', 'c5', 'Antrean kirim', pend ? `${pend} belum terkirim` : 'semua terkirim', pend)];
+    const sKirim = kirimLap.map((x) => { const d = x.data || {};
+      return `<div class="att pend"><div class="ic2 c2">${icon('cloud')}</div><div class="b"><div class="t">${fmt.date(d.Tanggal)} · ${x.status === 'menunggu' ? 'sedang dikirim…' : 'tersimpan, memuat…'}</div>
+        <div class="s">${esc(x.label || '')}</div></div>${M ? '<button class="btn sm" disabled>Final</button>' : ''}</div>`; }).join('');
+    const mine = A ? t.laporan.filter((l) => String(l.Foreman || '').toLowerCase() === String(ctx.user.nama || '').toLowerCase() || l.DibuatOleh === ctx.user.email) : t.laporan;
+    const recent = [...mine].sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal))).slice(0, A ? 4 : 5);
+    const lapItem = (l) => { const s = sum(rows.filter((r) => r.IDLaporan === l.IDLaporan));
+      const aksi = M && !final(l) && l.Status !== 'Draft' && l.Status !== 'Dikembalikan' ? '<button class="btn sm primary">Tinjau &amp; Final</button>' : statusBadge(l);
+      return `<div class="att tap" data-lap="${esc(l.IDLaporan)}"><div class="ic2 c6">${icon('clipboard')}</div><div class="b"><div class="t">${fmt.date(l.Tanggal)} · ${esc(l.Foreman)}</div>
+        <div class="s">hasil ${fmt.kg(s.h)} · losses ${fmt.pct(s.pct, 2)}${l.Status === 'Dikembalikan' && l.CatatanMaster ? ' · ' + esc(l.CatatanMaster) : ''}</div></div>${aksi}</div>`; };
+    // Admin: kartu laporan hari ini
+    let heroA = '';
+    if (A) {
+      const draft = await DB.kv('draft_laporan');
+      const lapA = lapToday.find((l) => mine.includes(l));
+      const kirimHari = kirimLap.find((x) => (x.data || {}).Tanggal === today);
+      const st = kirimHari ? 'sedang dikirim' : lapA ? (final(lapA) ? 'Final' : lapA.Status === 'Dikembalikan' ? 'Dikembalikan Master' : 'Terkirim')
+        : draft && draft.Tanggal === today ? `Draft · ${(draft.tim || []).length} tim` : 'belum dibuat';
+      heroA = `<div class="hero"><small>LAPORAN HARI INI · ${esc(fmt.date(today))}</small><div class="hs">${esc(st)}</div>
+        <a class="btn sm hb" href="#/${lapA && !kirimHari ? 'laporan' : 'input/laporan'}">${lapA && !kirimHari ? 'Lihat laporan' : draft && draft.Tanggal === today ? 'Lanjutkan laporan' : 'Buat laporan'} →</a></div>`;
+    }
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · data diperbarui ${fmt.ago(lastRefresh)}</p></div>
+      <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · ${C ? 'Captain · lihat saja · ' : ''}data diperbarui ${fmt.ago(lastRefresh)}</p></div>
       ${pend ? `<div class="banner">${icon('cloudOff')}<span><b>${pend} data</b> menunggu dikirim${navigator.onLine ? '' : ' (offline)'}.</span><a class="btn sm" href="#/riwayat">Lihat</a></div>` : ''}
-      ${!hasData ? (lastRefresh ? emptyState('layers', 'Belum ada data', 'Data laporan dan kedatangan akan tampil di sini.', canInput ? '<button class="btn primary" data-act="input">+ Input pertama</button>' : '') : skeleton()) : `
-      <div class="stats">
-        <div class="stat"><div class="lbl">Hasil rebagging hari ini</div><div class="val">${fmt.ton(sT.h)}</div><div class="sub">${lapToday.length} laporan</div></div>
-        <div class="stat ${sT.pct > 0.001 ? 'bad' : 'good'}"><div class="lbl">Losses hari ini</div><div class="val">${fmt.pct(sT.pct, 3)}</div><div class="sub">${fmt.kg(sT.loss)}</div></div>
-        <div class="stat"><div class="lbl">Hasil bulan ini</div><div class="val">${fmt.ton(sM.h)}</div><div class="sub">bahan ${fmt.ton(sM.b)}</div></div>
-        <div class="stat ${sM.pct > 0.001 ? 'warn' : 'good'}"><div class="lbl">Losses bulan ini</div><div class="val">${fmt.pct(sM.pct, 3)}</div><div class="sub">${fmt.kg(sM.loss)}</div></div>
-        <div class="stat"><div class="lbl">Truk datang bulan ini</div><div class="val">${kedM.length}</div><div class="sub">${fmt.ton(beratM)}</div></div>
-      </div>
-      <div class="card"><div class="card-h"><h3>Laporan terbaru</h3><a class="btn sm" href="#/laporan">Lihat semua</a></div>
-        ${recent.length ? `<div class="list">${recent.map((l) => {
-          const s = sum(rows.filter((r) => r.IDLaporan === l.IDLaporan));
-          return `<div class="item tap" data-lap="${esc(l.IDLaporan)}"><div class="ic">${icon('clipboard')}</div>
-            <div class="body"><div class="t">${fmt.date(l.Tanggal)} · ${esc(l.Foreman)}</div><div class="s">Hasil ${fmt.kg(s.h)} · losses ${fmt.pct(s.pct, 3)}</div></div>
-            <div class="r">${statusBadge(l)}</div></div>`;
-        }).join('')}</div>` : emptyState('clipboard', 'Belum ada laporan', '')}
-      </div>`}
+      ${A ? heroA : `<div class="hero"><small>HARI INI</small><div class="r"><div><b>${fmt.ton(sT.h)}</b><small>hasil · ${lapToday.length} laporan</small></div>
+        <div><b>${fmt.pct(sT.pct, 2)}</b><small>losses hari ini</small></div><div><b>${fmt.pct(sM.pct, 2)}</b><small>losses bulan ini</small></div></div></div>`}
+      <div class="beranda-cols"><div><div class="h3x">Menu</div><div class="tiles">${tiles.join('')}</div></div>
+      <div><div class="h3x">${A ? 'Laporan saya' : 'Laporan masuk'} <a href="#/laporan">Lihat semua</a></div>
+        ${sKirim}${recent.map(lapItem).join('') || (sKirim ? '' : emptyState('clipboard', 'Belum ada laporan', ''))}
+        ${sKirim && M ? '<p class="small muted">Laporan bergaris putus-putus masih di jalan. Tombol Final aktif setelah tersimpan di server.</p>' : ''}</div></div>
     </div>`;
     el.onclick = (e) => {
-      if (e.target.closest('[data-act=input]')) return App.openInputMenu();
       const it = e.target.closest('[data-lap]'); if (it) Lap.detail(it.dataset.lap);
     };
   }
@@ -79,7 +129,6 @@ const Views = (() => {
     // 3.9.0: yang sudah terkirim hanya ditampilkan 30 hari terakhir (data di HP tidak dihapus); 20 per halaman
     const batas = Date.now() - 30 * 864e5;
     const out = (await DB.all('outbox')).filter((x) => x.email === user.email && (x.status !== 'terkirim' || (x.sentAt || x.createdAt) >= batas)).sort((a, b) => b.createdAt - a.createdAt);
-    const pg = paginate(out, ctx.query.hal);
     const t = await DB.tables(['laporan', 'tim', 'blok']);
     const rows = flatBlok(t);
     const laps = [...t.laporan].sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal))).slice(0, 60);
@@ -88,7 +137,7 @@ const Views = (() => {
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Antrean kirim</h1><p>Data yang diinput dari HP ini: menunggu, terkirim (30 hari terakhir), atau ditolak. Daftar laporan ada di menu <a href="#/laporan">Laporan</a>.</p></div>
       ${tab === 'antrean' ? `<div class="card">
-        ${out.length ? `<div class="list">${pg.rows.map((x) => {
+        ${out.length ? `<div class="list" id="aqList">${out.map((x) => {
           const s = ST[x.status] || ST.menunggu;
           return `<div class="item"><div class="ic">${icon(s[2])}</div>
             <div class="body"><div class="t">${esc(x.label)}</div>
@@ -96,7 +145,7 @@ const Views = (() => {
               ${x.pesan && x.status !== 'terkirim' ? `<div class="s" style="color:var(--bad)">${esc(x.pesan)}</div>` : ''}
               ${x.status === 'ditolak' ? `<div style="margin-top:6px;display:flex;gap:8px"><button class="btn sm" data-fix="${x.uuid}">Perbaiki</button><button class="btn sm danger" data-del="${x.uuid}">Hapus</button></div>` : ''}
             </div><div class="r"><span class="badge ${s[0]}">${s[1]}</span></div></div>`;
-        }).join('')}</div>${pg.html}` : emptyState('cloud', 'Antrean kosong', 'Semua input dari HP ini sudah terkirim.')}
+        }).join('')}</div>` : emptyState('cloud', 'Antrean kosong', 'Semua input dari HP ini sudah terkirim.')}
         ${out.some((x) => x.status === 'menunggu') ? `<button class="btn primary block" data-act="sync" style="margin-top:12px">${icon('refresh')} Kirim sekarang</button>` : ''}
       </div>` : `<div class="card">
         ${laps.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tanggal</th><th>Foreman</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th><th>Status</th></tr></thead><tbody>
@@ -106,6 +155,7 @@ const Views = (() => {
       </div>`}
     </div>`;
 
+    moreDom($('#aqList', el), '.item', 10);   // 3.16: 10 baris + Tampilkan 10 lagi
     el.onclick = async (e) => {
       const tb = e.target.closest('[data-tab]'); if (tb) { location.hash = '#/riwayat?tab=' + tb.dataset.tab; return; }
       const hal = e.target.closest('[data-hal]'); if (hal) { if (!hal.disabled) location.hash = '#/riwayat?hal=' + hal.dataset.hal; return; }

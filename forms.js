@@ -142,7 +142,7 @@ const Forms = (() => {
       if (k.IDKerja || k._kerjaManual) return;
       const P = prodKey(k.Produk);
       const cocok = P ? kerjaBuka.filter((x) => x.produkRencana.split(',').map(prodKey).includes(P)) : [];
-      if (cocok.length === 1) k.IDKerja = cocok[0].id;
+      if (cocok.length) k.IDKerja = cocok[0].id;   // 3.17: yang sesuai produk (teratas) langsung terpilih
       else if (kerjaBuka.length === 1) k.IDKerja = kerjaBuka[0].id;
     }
 
@@ -207,8 +207,8 @@ const Forms = (() => {
     function timHtml(t, ti) {
       const p = `tim.${ti}`, c = timTot(t), lain = isLainTim(t);
       const nOrang = new Set(t.bagian.flatMap((g) => g.orang.map((o) => o.Nama))).size;
-      const skemaOk = !(Data.targetTon(t) < 4 && !lain);
-      const div = Data.divisiOf(t);
+      const div = Data.divisiOf(t), utama = div === Data.UTAMA;   // 3.17: divisi lain tanpa skema & target
+      const skemaOk = utama && !(Data.targetTon(t) < 4 && !lain);
       return `<div class="card tim-card">
         <div class="tim-hd"><div><b class="tim-nm">Tim ${esc(t.NamaTim || ti + 1)}</b> <span class="small muted">· ${esc(div)} · ${nOrang} orang${lain ? '' : ` · bahan ${fmt.kg(c.b)}`}</span></div>
           ${st.tim.length > 1 ? `<button class="icon-btn" data-act="delTim" data-i="${ti}" aria-label="Hapus tim">${icon('trash')}</button>` : ''}</div>
@@ -224,15 +224,15 @@ const Forms = (() => {
         <div class="btn-row"><button class="btn sm ghost" data-act="addBagian" data-t="${ti}">${icon('plus')} Bagian (ganti jam/shift)</button></div>
         ${lain ? '' : `<div class="sub-card set-card">
           <div class="row2">
-            ${targetSel(t, ti)}
+            ${utama ? targetSel(t, ti) : ''}
             <div class="field"><label>Forklift</label><select class="input" data-path="${p}.Forklift">${selOpsi(FORKLIFT, t.Forklift)}</select></div>
             <div class="field"><label>Inner (kg)</label><select class="input" data-path="${p}.Inner">${selOpsi(ISI, t.Inner)}</select></div>
             <div class="field"><label>Jumlah inner (ball)</label><input class="input" type="number" inputmode="numeric" data-path="${p}.InnerJumlah" value="${esc(t.InnerJumlah)}"></div>
             <div class="field"><label>Sak polos (kg)</label><select class="input" data-path="${p}.SakPolos">${selOpsi(ISI, t.SakPolos)}</select></div>
             <div class="field"><label>Jumlah sak polos</label><input class="input" type="number" inputmode="numeric" data-path="${p}.SakPolosJumlah" value="${esc(t.SakPolosJumlah)}"></div>
           </div>
-          ${targetHtml(t, ti)}</div>`}
-        ${Data.targetTon(t) < 4 && !hasBahanBaku(t) ? '' : `<details class="more"><summary>Alasan skema</summary><div class="field"><label>Alasan skema</label><input class="input" data-path="${p}.AlasanSkema" value="${esc(t.AlasanSkema)}"></div></details>`}
+          ${utama ? targetHtml(t, ti) : ''}</div>`}
+        ${!utama || (Data.targetTon(t) < 4 && !hasBahanBaku(t)) ? '' : `<details class="more"><summary>Alasan skema</summary><div class="field"><label>Alasan skema</label><input class="input" data-path="${p}.AlasanSkema" value="${esc(t.AlasanSkema)}"></div></details>`}
       </div>`;
     }
 
@@ -308,8 +308,11 @@ const Forms = (() => {
           <input class="input" data-path="${p}.KetExcess" value="${esc(k.KetExcess || '')}" placeholder="mis. berat tier lebih ringan dari isi sak" autocomplete="off"></div>
         ${simpananHtml(k, ti, gi, ki)}
         ${isProdukJadi(k) && kerjaBuka.length ? `<div class="field"><label>Karung dari pekerjaan</label><select class="input" data-path="${p}.IDKerja" data-kerja="1">
-          <option value="">— tidak pakai karung baru —</option>
-          ${kerjaBuka.map((x) => `<option value="${esc(x.id)}" ${k.IDKerja === x.id ? 'selected' : ''}>${esc(x.nama)} · ${x.isi} kg/sak</option>`).join('')}</select>
+          <option value="">— tanpa karung FG —</option>
+          ${(() => { const P = prodKey(k.Produk), cocok = (x) => !!P && String(x.produkRencana || '').split(',').map(prodKey).includes(P);   // 3.17: sesuai produk di atas
+            const opt = (x) => `<option value="${esc(x.id)}" ${k.IDKerja === x.id ? 'selected' : ''}>${esc(x.nama)} · ${x.isi} kg/sak</option>`;
+            const a = kerjaBuka.filter(cocok), b2 = kerjaBuka.filter((x) => !cocok(x));
+            return a.length ? `<optgroup label="Sesuai produk">${a.map(opt).join('')}</optgroup>${b2.length ? `<optgroup label="Pekerjaan lain">${b2.map(opt).join('')}</optgroup>` : ''}` : kerjaBuka.map(opt).join(''); })()}</select>
           ${k.IDKerja && toNum(k.QttHasil) ? `<div class="small muted" style="margin-top:4px">≈ ${fmt.num(Math.round(toNum(k.QttHasil) / (kerjaBuka.find((x) => x.id === k.IDKerja) || { isi: 25 }).isi * 100) / 100)} lembar terpakai</div>` : ''}</div>` : ''}
         <div class="small muted blok-ft">${k.KgSak ? `${esc(k.KgSak)} kg/sak` : 'kg/sak belum diisi'}${k.ProdukHasil ? ` · jadi <b>${esc(prodKey(k.ProdukHasil))}</b>` : ''}${k.PesananKhusus ? ` · pesanan: ${esc(k.PesananKhusus)}` : ''}${stok}</div>
         <details class="more"><summary>Kg/sak, pesanan khusus</summary>
@@ -711,7 +714,7 @@ const Forms = (() => {
         const lemburTxt = t.bagian.map((g) => Data.jamLembur(g)).filter((v) => v > 0).map((v) => fmt.num(v) + ' jam').join(' + ');
         const tgtTxt = dv !== Data.UTAMA ? `<span class="badge">${esc(dv)}</span> tidak masuk KPI`
           : `Target ${x.ton} t/orang · ${fmt.kg(x.kg)}${lemburTxt ? ` · lembur ${lemburTxt}` : ''}${x.ton < 4 ? ` · ${x.capai ? 'tercapai → <b>Harian</b>' : 'belum tercapai → <b>Training</b>'}` : ''}`;
-        return `<div class="sub-card"><div class="hd"><span>Tim ${esc(t.NamaTim)}${t.Skema && x.ton >= 4 ? ' · ' + esc(t.Skema) : ''}</span><span class="small muted">${orang.length} orang</span></div>
+        return `<div class="sub-card"><div class="hd"><span>Tim ${esc(t.NamaTim)}${t.Skema && x.ton >= 4 && dv === Data.UTAMA ? ' · ' + esc(t.Skema) : ''}</span><span class="small muted">${orang.length} orang</span></div>
           <div class="small" style="margin-bottom:4px">${tgtTxt}</div>
           <div class="small muted" style="margin-bottom:6px">${esc(orang.join(', '))}</div>
           <div class="table-wrap"><table class="tbl small"><thead><tr><th>Produk</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Sumber</th></tr></thead><tbody>${prod}</tbody></table></div>
@@ -753,7 +756,8 @@ const Forms = (() => {
             if (pakaiSimpanan(k) > toNum(k.QttBahan) + 0.001) return `Tim ${t.NamaTim}: simpanan dipakai ${k.Produk} melebihi bahan.`;
           }
         }
-        // 3.7.0: target tim
+        // 3.7.0: target tim (3.17: hanya divisi Rebagging)
+        if (Data.divisiOf(t) !== Data.UTAMA) continue;
         const bb = hasBahanBaku(t), ton = Data.targetTon(t);
         if (bb && (String(t.Target || '') === '' || ton >= 4)) return `Tim ${t.NamaTim}: bahan baku, pilih target 2 ton atau 1 ton per orang.`;
         if (!bb && ton < 4 && !String(t.AlasanSkema || '').trim()) return `Tim ${t.NamaTim}: isi keterangan target ${ton} ton.`;
@@ -850,6 +854,11 @@ const Forms = (() => {
           st.tim.forEach((t) => {
             if (isLainTim(t)) { t.bagian.forEach((g) => { g.blok = []; }); if (!isMaster) delete t.Divisi; return; }   // 3.8.0
             t.PekerjaanTim = '';
+            if (Data.divisiOf(t) !== Data.UTAMA) {   // 3.17: divisi lain tanpa skema & target
+              t.Skema = ''; t.Target = ''; t.AlasanSkema = '';
+              t.bagian.forEach((g) => g.orang.forEach((o) => { if (!String(o.Pekerjaan || '').trim()) o.Tipe = ''; }));
+              if (!isMaster) delete t.Divisi; return;
+            }
             const x = timTargetInfo(t, st.Tanggal);
             t.Target = String(x.ton);
             if (!isMaster) delete t.Divisi;

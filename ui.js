@@ -259,3 +259,15 @@ function moreAll(root) {
   root.querySelectorAll('[data-more]:not([data-more-on])').forEach((b) => { b.dataset.moreOn = '1'; moreDom(b, ':scope > ' + (b.dataset.more || '.item'), +b.dataset.per || 10); });
   root.querySelectorAll('[data-bln]:not([data-more-on])').forEach((b) => { b.dataset.moreOn = '1'; moreDom(b, ':scope > ' + (b.dataset.bln || '.item'), 5, 10); });
 }
+
+/** 3.17: daftar yang sudah habis disembunyikan di balik tombol "Tampilkan yang sudah habis (n)". */
+function habisBox(n, html) {
+  if (!n) return '';
+  return `<button type="button" class="btn sm ghost habis-tgl" data-habis-tgl="${n}" style="margin-top:8px">Tampilkan yang sudah habis (${n})</button><div class="habis-box" hidden>${html}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-habis-tgl]'); if (!b) return;
+  const box = b.nextElementSibling; if (!box) return;
+  box.hidden = !box.hidden;
+  b.textContent = box.hidden ? `Tampilkan yang sudah habis (${b.dataset.habisTgl})` : 'Sembunyikan yang sudah habis';
+});

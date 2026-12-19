@@ -4,7 +4,7 @@
    Pencapaian vs target hanya tampil untuk MASTER (bagian dari KPI).
    ============================================================ */
 const Dash = (() => {
-  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus'];
+  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus', 'pembersihan'];
   const isDel = (r) => Data.isDel(r);
 
   // ---------------------------------------------------------------- periode
@@ -189,6 +189,7 @@ const Dash = (() => {
     const simp = Data.simpanan(t, pend);
     const isMaster = ctx.user.peran === 'MASTER';
     const saldoEx = Data.pakaiSaldo() ? Object.values(Data.rebagRows({ ...t, rebaggingLog: [] }).saldo) : [];   // 3.15
+    const exBy = {}; saldoEx.forEach((x) => { exBy[x.bahan] = x.saldo; });   // 3.17: badge "perlu pembersihan"
 
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Stok</h1><p>Dihitung otomatis dari transaksi · tidak bisa diedit manual</p></div>
@@ -209,20 +210,27 @@ const Dash = (() => {
         ${Data.pakaiSaldo() ? `<h3 style="margin:16px 0 6px">Saldo excess bahan baku</h3>
           ${saldoEx.length ? `<div class="list" data-more>${saldoEx.map((x) => `<div class="item"><div class="ic">${icon('box')}</div>
             <div class="body"><div class="t">${esc(x.bahan)} · <b>${fmt.kg(x.saldo)}</b></div><div class="s">sejak ${fmt.date(x.sejak)} · menutup losses ${esc(x.bahan)} berikutnya</div></div>
-            ${isMaster ? `<div class="r"><button class="btn sm" data-hapusex="${esc(x.bahan)}" data-lbl="${esc(x.bahan + ' ' + fmt.kg(x.saldo))}">${icon('trash')} Hapus</button></div>` : ''}</div>`).join('')}</div>`
+            ${isMaster ? `<div class="r"><button class="btn sm" data-bersih="${esc(x.bahan)}">Pembersihan</button></div>` : ''}</div>`).join('')}</div>`
             : '<p class="small muted">Tidak ada saldo excess.</p>'}
-          <p class="small muted" style="margin:6px 0 12px">Excess bahan baku (hasil lebih dari bahan) disimpan sebagai saldo per nama bahan dan menutup losses bahan yang sama di hari berikutnya. Hanya terlihat oleh Master dan Captain. Saldo di-reset saat ganti tahun.</p>` : ''}
+          <p class="small muted" style="margin:6px 0 12px">Excess bahan baku (hasil lebih dari bahan) disimpan sebagai saldo per nama bahan dan menutup losses bahan yang sama di hari berikutnya. Hanya terlihat oleh Master dan Captain. Saldo kembali 0 saat pembersihan area kadar itu dan saat ganti tahun.</p>` : ''}
         <p class="small muted" style="margin:10px 0 0">Simpanan dipakai di laporan berikutnya lewat "Simpanan dipakai". Simpanan belum dihitung losses. ${isMaster ? 'Jika dihapus, seluruh sisanya dihitung sebagai losses pada tanggal penghapusan.' : 'Hanya Master yang bisa menghapus simpanan.'}</p>
       </div>` : tab === 'bahan' ? `<div class="card">
-        ${bahan.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Bahan</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th><th class="n">JB sisa</th><th>Datang terakhir</th></tr></thead><tbody>
-          ${bahan.map((s) => `<tr class="tap" data-bahan="${esc(s.bahan)}"><td><b>${esc(s.bahan)}</b> <span class="small muted">›</span><div class="small muted">${s.truk} truk</div></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td>
-            <td class="n"><b>${fmt.num(s.saldo)}</b></td><td class="n">${s.jbMasuk - s.jbKeluar}</td><td>${fmt.date(s.terakhir)}</td></tr>`).join('')}
-          </tbody></table></div>` : emptyState('truck', 'Belum ada kedatangan bahan', 'Stok muncul setelah ada input kedatangan.')}
+        ${bahan.length ? (() => {   // 3.17: hanya stok yang masih tersedia; yang habis di balik tombol, minus tetap tampil
+          const head = `<thead><tr><th>Bahan</th><th class="n">Masuk</th><th class="n">Keluar</th><th class="n">Saldo</th><th class="n">JB sisa</th><th>Datang terakhir</th></tr></thead>`;
+          const row = (s) => `<tr class="tap" data-bahan="${esc(s.bahan)}"><td><b>${esc(s.bahan)}</b> <span class="small muted">›</span><div class="small muted">${s.truk} truk${s.saldo < -0.5 ? ' · <span class="badge bad">perlu dicek</span>' : ''}${Math.abs(s.saldo) <= 0.5 && exBy[s.bahan] ? ' · <span class="badge warn">habis · perlu pembersihan</span>' : ''}</div></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td>
+            <td class="n"><b>${fmt.num(s.saldo)}</b></td><td class="n">${s.jbMasuk - s.jbKeluar}</td><td>${fmt.date(s.terakhir)}</td></tr>`;
+          const ada = bahan.filter((s) => Math.abs(s.saldo) > 0.5), habis = bahan.filter((s) => Math.abs(s.saldo) <= 0.5);
+          return `${ada.length ? `<div class="table-wrap"><table class="tbl">${head}<tbody>${ada.map(row).join('')}</tbody></table></div>` : '<p class="small muted">Semua bahan baku sudah habis.</p>'}
+            ${habisBox(habis.length, `<div class="table-wrap"><table class="tbl">${head}<tbody>${habis.map(row).join('')}</tbody></table></div>`)}`; })() : emptyState('truck', 'Belum ada kedatangan bahan', 'Stok muncul setelah ada input kedatangan.')}
         <p class="small muted" style="margin:10px 0 0">Ketuk nama bahan untuk melihat kedatangan dan riwayat pemakaian. Masuk = berat tier dari Kedatangan. Keluar = tier yang diambil di laporan harian (TierDiambil / kolom Dikerjakan) + blok "Bahan baku" dengan nama sama. Satuan kg.</p>
       </div>` : `<div class="card">
-        ${prod.length ? Charts.hbars(prod.slice(0, 12).map((p) => ({ label: p.produk, value: p.saldo, sub: `${p.sisaBatch} dari ${p.batch} batch belum habis` }))) +
-          `<div class="table-wrap" style="margin-top:12px"><table class="tbl"><thead><tr><th>Produk</th><th class="n">Produksi (lolos QC)</th><th class="n">Sudah direbagging</th><th class="n">Sisa</th></tr></thead><tbody>
-          ${prod.map((s) => `<tr class="tap" data-prod="${esc(s.produk)}"><td><b>${esc(s.produk)}</b> <span class="small muted">›</span></td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td><td class="n"><b>${fmt.num(s.saldo)}</b></td></tr>`).join('')}</tbody></table></div>`
+        ${prod.length ? Charts.hbars(prod.filter((p) => p.saldo > 0.5).slice(0, 12).map((p) => ({ label: p.produk, value: p.saldo, sub: `${p.sisaBatch} dari ${p.batch} batch belum habis` }))) +
+          (() => {   // 3.17: hanya yang masih tersisa
+            const head = `<thead><tr><th>Produk</th><th class="n">Produksi (lolos QC)</th><th class="n">Sudah direbagging</th><th class="n">Sisa</th></tr></thead>`;
+            const row = (s) => `<tr class="tap" data-prod="${esc(s.produk)}"><td><b>${esc(s.produk)}</b> <span class="small muted">›</span>${s.saldo < -0.5 ? ' <span class="badge bad">perlu dicek</span>' : ''}</td><td class="n">${fmt.num(s.masuk)}</td><td class="n">${fmt.num(s.keluar)}</td><td class="n"><b>${fmt.num(s.saldo)}</b></td></tr>`;
+            const ada = prod.filter((s) => Math.abs(s.saldo) > 0.5), habis = prod.filter((s) => Math.abs(s.saldo) <= 0.5);
+            return `<div class="table-wrap" style="margin-top:12px"><table class="tbl">${head}<tbody>${ada.map(row).join('')}</tbody></table></div>
+              ${habisBox(habis.length, `<div class="table-wrap"><table class="tbl">${head}<tbody>${habis.map(row).join('')}</tbody></table></div>`)}`; })()
           : emptyState('layers', 'Belum ada data produksi', 'Data diambil dari tab Produksi.')}
         <p class="small muted" style="margin:10px 0 0">Ketuk nama produk untuk melihat batch dan riwayat rebagging. Produksi = Qtt batch SB dan FG sak sementara yang tidak reject (termasuk menunggu QC). Sudah direbagging = jumlah yang diambil laporan per ID batch, termasuk kolom Rebagging aplikasi A. FG sak baru tidak dihitung karena tidak perlu rebagging. Satuan kg.</p>
       </div>`}
@@ -231,12 +239,8 @@ const Dash = (() => {
       const b = e.target.closest('[data-tab]'); if (b) { location.hash = '#/stok?tab=' + b.dataset.tab; return; }
       const pr = e.target.closest('[data-prod]'); if (pr) return riwayatProduk(t, pr.dataset.prod);
       const bh = e.target.closest('[data-bahan]'); if (bh) return riwayatBahan(t, bh.dataset.bahan);
-      const hx = e.target.closest('[data-hapusex]');
-      if (hx && isMaster) {
-        if (!(await confirmSheet('Hapus saldo excess?', `${hx.dataset.lbl} tidak lagi menutup losses berikutnya. Tidak bisa dibatalkan.`, 'Hapus saldo', true))) return;
-        await Sync.enqueue('excess_hapus', { Bahan: hx.dataset.hapusex }, `Hapus saldo excess ${hx.dataset.lbl}`);
-        toast('Saldo excess dihapus', 'ok'); return App.refreshView();
-      }
+      const bs = e.target.closest('[data-bersih]');
+      if (bs && isMaster) return pembersihan(t, bs.dataset.bersih);
       const h = e.target.closest('[data-hapus]');
       if (h && isMaster) {
         if (!(await confirmSheet('Hapus simpanan?', `${h.dataset.lbl} akan dihitung sebagai losses hari ini. Tidak bisa dibatalkan.`, 'Hapus jadi losses', true))) return;
@@ -272,8 +276,9 @@ const Dash = (() => {
         <div data-tgld="${i}" hidden style="padding-left:12px;border-left:3px solid var(--line)">${rr.map(riwayatRow).join('')}</div>`; };
     return perBulanHtml(days, (d) => d.k, dayHtml, (xs) => `${xs.length} hari · ${fmt.num(xs.reduce((a, d) => a + d.rr.reduce((b, r) => b + r.qtt, 0), 0))} kg`);
   }
-  function bukaRiwayat(html) {
+  function bukaRiwayat(html, extra) {
     openSheet(html, (sh) => {
+      if (extra) extra(sh);
       sh.addEventListener('click', (e) => {
         const tg = e.target.closest('[data-tgl]');
         if (tg) { const d = sh.querySelector(`[data-tgld="${tg.dataset.tgl}"]`); d.hidden = !d.hidden; const p = sh.querySelector(`[data-pan="${tg.dataset.tgl}"]`); if (p) p.textContent = d.hidden ? '›' : '⌄'; return; }
@@ -313,8 +318,10 @@ const Dash = (() => {
       <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Rebagging (${rows.length})</button>${crh.length ? `<button data-rtab="k">Kedatangan curah (${kDays.length})</button>` : ''}<button data-rtab="b">Batch (${bs.length})</button></div>
       <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? perTanggal(rows) : '<p class="small muted">Belum ada rebagging.</p>'}</div>
       ${crh.length ? `<div data-rpane="k" hidden style="max-height:55vh;overflow:auto">${perBulanHtml(kDays, (d) => d.k, kDay, (xs) => `${xs.length} hari masuk · ${fmt.num(xs.reduce((a, d) => a + d.bb.reduce((b, x) => b + x.qtt, 0), 0))} kg`)}</div>` : ''}
-      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list" data-more>${bs.map((b) => `<div class="item"><div class="body"><div class="t">${fmt.date(b.tanggal)} · ${esc(b.sl || b.line)}</div>
-        <div class="s">${esc(b.jenisLabel)} · qtt ${fmt.num(b.qtt)} · diambil ${fmt.num(b.ambil)}</div></div><div class="r"><b class="num">${fmt.num(b.sisa)}</b><div><span class="badge ${b.sisa > 0.0001 ? 'warn' : 'ok'}">${esc(b.status)}</span></div></div></div>`).join('')}</div></div>
+      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto">${(() => { const row = (b) => `<div class="item"><div class="body"><div class="t">${fmt.date(b.tanggal)} · ${esc(b.sl || b.line)}</div>
+        <div class="s">${esc(b.jenisLabel)} · qtt ${fmt.num(b.qtt)} · diambil ${fmt.num(b.ambil)}</div></div><div class="r"><b class="num">${fmt.num(b.sisa)}</b><div><span class="badge ${b.sisa > 0.0001 ? 'warn' : 'ok'}">${esc(b.status)}</span></div></div></div>`;
+        const ada = bs.filter((b) => Math.abs(b.sisa) > 0.0001), habis = bs.filter((b) => Math.abs(b.sisa) <= 0.0001);   // 3.17
+        return `${ada.length ? `<div class="list" data-more>${ada.map(row).join('')}</div>` : '<p class="small muted">Tidak ada batch yang masih bersisa.</p>'}${habisBox(habis.length, `<div class="list" data-more>${habis.map(row).join('')}</div>`)}`; })()}</div>
       <p class="small muted">Ketuk tanggal untuk melihat rinciannya, lalu ketuk rincian untuk membuka laporannya.</p>
       <button class="btn block" data-a="close">Tutup</button>`);
   }
@@ -336,6 +343,8 @@ const Dash = (() => {
       if (dk && !taken.has(x['ID Kedatangan'] + '|' + x['Kode tier'])) rows.push({ tanggal: dk.slice(0, 10), sort: dk.slice(0, 10), judul: 'dikerjakan (aplikasi lama)', qtt: toNum(x['Berat (kg)']), sub: `JB ${esc(x['Kode tier'])}` }); });
     rows.sort((a, b) => b.sort.localeCompare(a.sort));
     const s = Data.stokBahan(t).find((x) => x.bahan === B) || { masuk: 0, keluar: 0, saldo: 0 };
+    const bersihList = (t.pembersihan || []).filter((p) => prodKey(p.Bahan) === B).sort((a, b) => String(b.Tanggal).localeCompare(String(a.Tanggal)));
+    const sisaKed = (k) => tiers.filter((x) => x['ID Kedatangan'] === k.ID && !taken.has(k.ID + '|' + x['Kode tier']) && !String(x.Dikerjakan || '').trim()).length;
     const kedRow = (k) => { const ts = tiers.filter((x) => x['ID Kedatangan'] === k.ID);
       const sisa = ts.filter((x) => !taken.has(k.ID + '|' + x['Kode tier']) && !String(x.Dikerjakan || '').trim());
       return `<div class="item"><div class="body"><div class="t">${fmt.date(k['Tanggal datang'])}${k.Plat ? ' · ' + esc(k.Plat) : ''}</div>
@@ -345,9 +354,52 @@ const Dash = (() => {
       <div class="row3 small" style="margin-bottom:10px"><div><div class="muted">Masuk</div><b class="num">${fmt.kg(s.masuk)}</b></div><div><div class="muted">Keluar</div><b class="num">${fmt.kg(s.keluar)}</b></div><div><div class="muted">Saldo</div><b class="num">${fmt.kg(s.saldo)}</b></div></div>
       <div class="seg" style="margin-bottom:10px"><button class="on" data-rtab="r">Riwayat pemakaian (${rows.length})</button><button data-rtab="b">Kedatangan (${ked.length})</button></div>
       <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? perTanggal(rows) : '<p class="small muted">Belum ada pemakaian.</p>'}</div>
-      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto"><div class="list" data-more>${ked.map(kedRow).join('') || '<p class="small muted">Tidak ada kedatangan.</p>'}</div></div>
+      <div data-rpane="b" hidden style="max-height:55vh;overflow:auto">${(() => { const ada = ked.filter((k) => sisaKed(k) > 0), habis = ked.filter((k) => !sisaKed(k));   // 3.17
+        return `${ada.length ? `<div class="list" data-more>${ada.map(kedRow).join('')}</div>` : `<p class="small muted">${ked.length ? 'Semua kedatangan sudah habis.' : 'Tidak ada kedatangan.'}</p>`}${habisBox(habis.length, `<div class="list" data-more>${habis.map(kedRow).join('')}</div>`)}`; })()}</div>
+      ${bersihList.length ? `<h4 style="margin:12px 0 4px">Pembersihan area</h4><div class="list">${bersihList.map((p) => `<div class="item"><div class="body"><div class="t">${fmt.date(p.Tanggal)} · sisa fisik ${fmt.kg(p.SisaFisik)}</div>
+        <div class="s">stok aplikasi ${fmt.kg(p.StokAplikasi)}${toNum(p.TierDitutup) ? ` · ${fmt.num(p.TierDitutup)} JB ditutup` : ''} · penyesuaian ${fmt.kg(p.Penyesuaian)}${p.Keterangan ? ' · ' + esc(p.Keterangan) : ''}</div></div>
+        <div class="r"><b class="num">${toNum(p.Bersih) >= 0 ? '+' : '−'}${fmt.num(Math.abs(toNum(p.Bersih)))}</b><div class="small muted">${toNum(p.Bersih) >= 0 ? 'excess' : 'losses'} bersih</div></div></div>`).join('')}</div>` : ''}
       <p class="small muted">Ketuk tanggal untuk melihat rinciannya, lalu ketuk rincian untuk membuka laporannya.</p>
-      <button class="btn block" data-a="close">Tutup</button>`);
+      ${App.ctx.user.peran === 'MASTER' ? `<button class="btn block" data-bersih="${esc(B)}" style="margin-bottom:8px">Pembersihan area ${esc(B)}</button>` : ''}
+      <button class="btn block" data-a="close">Tutup</button>`, (sh) => sh.addEventListener('click', (e) => { const b = e.target.closest('[data-bersih]'); if (b) { closeSheet(); setTimeout(() => pembersihan(t, B), 50); } }));
+  }
+
+  /** 3.17: pembersihan area satu kadar (Master). Mini opname: sisa fisik dibanding stok aplikasi, saldo excess kembali 0. */
+  function pembersihan(t, B) {
+    const s = Data.stokBahan(t).find((x) => x.bahan === B) || { saldo: 0, jbMasuk: 0, jbKeluar: 0 };
+    const r = Data.sejakBersih(t, B), stok = Math.round(s.saldo * 1000) / 1000, jb = s.jbMasuk - s.jbKeluar;
+    const tanda = (v) => (v >= 0 ? 'Excess ' : 'Losses ') + fmt.kg(Math.abs(v));
+    openSheet(`<h3>Pembersihan area · ${esc(B)}</h3>
+      <p class="small muted">Lakukan saat kadar ini selesai dikerjakan dan area sudah dibersihkan. Hasilnya dicatat permanen dan saldo excess ${esc(B)} kembali 0.</p>
+      <div class="row3 small" style="margin:8px 0"><div><div class="muted">Stok aplikasi</div><b class="num">${fmt.kg(stok)}</b><div class="muted">${jb} JB sisa</div></div>
+        <div><div class="muted">Excess sejak ${r.last ? fmt.date(r.last) : 'awal tahun'}</div><b class="num">${fmt.kg(r.ex)}</b></div>
+        <div><div class="muted">Losses sejak ${r.last ? fmt.date(r.last) : 'awal tahun'}</div><b class="num">${fmt.kg(r.ls)}</b></div></div>
+      ${r.saldo > 0.5 ? `<p class="small">Saldo excess saat ini <b>${fmt.kg(r.saldo)}</b> (sejak ${fmt.date(r.sejak)}).</p>` : ''}
+      <div class="field"><label>Tanggal pembersihan</label><input class="input" type="date" id="pbTgl" value="${todayISO()}"></div>
+      <div class="field"><label>Sisa fisik di area (kg)</label><input class="input" type="number" inputmode="decimal" id="pbFisik" placeholder="0 jika area sudah kosong"></div>
+      ${jb > 0 ? `<label style="display:flex;gap:8px;align-items:center;margin-bottom:14px"><input type="checkbox" id="pbTutup" checked> Tutup ${jb} JB yang masih tercatat sisa (dianggap sudah habis)</label>` : ''}
+      <div class="field"><label>Keterangan</label><input class="input" id="pbKet" placeholder="wajib bila sisa fisik berbeda"></div>
+      <div class="card" id="pbHasil" style="margin-top:10px;padding:10px"></div>
+      <button class="btn primary block" id="pbOk" style="margin-top:10px">Simpan pembersihan</button>
+      <button class="btn block" style="margin-top:8px" onclick="closeSheet()">Batal</button>`, (sh) => {
+      const hitung = () => {
+        const v = sh.querySelector('#pbFisik').value, f = toNum(v), sel = f - stok, bersih = r.ex - r.ls + sel;
+        sh.querySelector('#pbHasil').innerHTML = v === '' ? '<span class="small muted">Isi sisa fisik untuk melihat hasilnya.</span>'
+          : `<div class="small">Selisih fisik − aplikasi: <b>${sel >= 0 ? '+' : '−'}${fmt.kg(Math.abs(sel))}</b>${sel > 0.5 ? ' (temuan, menambah stok)' : sel < -0.5 ? ' (tidak ada di area)' : ''}</div>
+             <div style="margin-top:4px">Hasil bersih ${esc(B)}: <b>${tanda(bersih)}</b></div>`;
+      };
+      sh.querySelector('#pbFisik').addEventListener('input', hitung); hitung();
+      sh.querySelector('#pbOk').onclick = async () => {
+        const v = sh.querySelector('#pbFisik').value, ket = sh.querySelector('#pbKet').value.trim(), tgl = sh.querySelector('#pbTgl').value;
+        if (v === '' || toNum(v) < 0) return toast('Isi sisa fisik (0 jika area sudah kosong)', 'bad');
+        if (Math.abs(toNum(v) - stok) >= 0.5 && !ket) return toast('Keterangan wajib bila sisa fisik berbeda dengan stok aplikasi', 'bad');
+        if (!tgl) return toast('Isi tanggal pembersihan', 'bad');
+        const tutup = !!sh.querySelector('#pbTutup')?.checked;
+        await Sync.enqueue('pembersihan', { Tanggal: tgl, Bahan: B, SisaFisik: toNum(v), TutupTier: tutup, Keterangan: ket, StokAplikasi: stok,
+          ExcessSejak: Math.round(r.ex * 1000) / 1000, LossesSejak: Math.round(r.ls * 1000) / 1000, SaldoExcess: Math.round(r.saldo * 1000) / 1000, Sejak: r.dari }, `Pembersihan area ${B}`);
+        closeSheet(); toast('Pembersihan area disimpan', 'ok'); App.refreshView();
+      };
+    });
   }
 
   return { dashboard, stok };

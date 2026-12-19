@@ -13,7 +13,7 @@
 /** Tabel yang disimpan di HP untuk dibaca offline (tabel khusus Master hanya dikirim server untuk Master). */
 const DATA_TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'lain', 'simpananPakai', 'kedatangan', 'tier', 'riwayatTier', 'tierDiambil', 'batchDiambil', 'catatan',
   'rebaggingLog', 'produksi', 'riwayatQc', 'histori', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai',
-  'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname', 'master', 'roster'];
+  'karungKerja', 'karungMutasi', 'sortir', 'sortirBast', 'opname', 'master', 'roster', 'pembersihan'];
 
 /** 3.8.3: muat ulang pintar. Server memberi cap versi per tabel; HP hanya mengambil tabel yang capnya berubah.
     Muat ulang penuh: tombol "Muat ulang data", login, dan otomatis sekali seminggu (menangkap ubahan langsung di spreadsheet). */
@@ -91,14 +91,22 @@ const Sync = (() => {
     const tv = penuh ? {} : Object.assign({}, (await DB.kv('tv')) || {});
     for (const n of Object.keys(tv)) if (!(await DB.get('cache', n))) delete tv[n];   // tabel yang tidak ada di HP selalu diambil
     const bootVersi = penuh || !(await DB.kv('boot')) ? '' : ((await DB.kv('bootVersi')) || '');
-    const res = await Api.call('segar', { tables: DATA_TABLES, versi: tv, bootVersi, penuh });
+    // 3.17: kirim nomor baris terakhir per tabel → server cukup mengirim baris baru & baris yang diubah
+    const akhir = {};
+    if (!penuh) for (const n of Object.keys(tv)) { const r = await DB.get('cache', n); if (r) akhir[n] = r.akhir || r.rows.reduce((m, x) => Math.max(m, toNum(x._row)), 0); }
+    const res = await Api.call('segar', { tables: DATA_TABLES, versi: tv, bootVersi, penuh, sebagian: true, akhir });
     if (res.boot) { await DB.kv('boot', res.boot); await DB.kv('user', res.boot.user); }
     for (const [name, rows] of Object.entries(res.data || {})) await DB.saveTable(name, rows);
+    for (const [name, d] of Object.entries(res.sebagian || {})) {
+      const lama = await DB.table(name), by = new Map(lama.map((x) => [x._row, x]));
+      d.rows.forEach((x) => by.set(x._row, x));
+      await DB.saveTable(name, [...by.values()].sort((a, b) => a._row - b._row), d.akhir);
+    }
     await DB.kv('tv', res.versi || {});              // cap disimpan SETELAH tabel tersimpan
     await DB.kv('bootVersi', res.bootVersi || '');
     if (penuh) await DB.kv('lastFull', Date.now());
     await DB.kv('lastRefresh', Date.now());
-    const berubah = Object.keys(res.data || {}).length;
+    const berubah = Object.keys(res.data || {}).length + Object.keys(res.sebagian || {}).length;
     if (berubah || res.boot) lastUbah = Date.now();
     if (berubah || res.boot) emit({ type: 'data', berubah });
     return { berubah, boot: !!res.boot };

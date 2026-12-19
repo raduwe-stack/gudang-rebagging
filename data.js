@@ -352,7 +352,23 @@ const Data = (() => {
       const name = prodKey(b.Produk);
       if (m[name]) m[name].keluar += toNum(b.QttBahan);
     });
+    // 3.17: pembersihan area: penyesuaian sisa fisik (plus = temuan → masuk, minus = hilang → keluar)
+    (t.pembersihan || []).forEach((p) => { const s = get(prodKey(p.Bahan) || '-'), v = toNum(p.Penyesuaian);
+      if (v > 0) s.masuk += v; else s.keluar -= v;
+      const tg = d10(p.Tanggal); if (tg > (s.bersih || '')) s.bersih = tg; });
     return Object.values(m).map((s) => ({ ...s, truk: s.truk.size, saldo: s.masuk - s.keluar })).sort((a, b) => b.saldo - a.saldo);
+  }
+  /** 3.17: ringkasan satu kadar sejak pembersihan terakhir (atau awal tahun): excess & losses laporan, saldo excess saat ini. */
+  function sejakBersih(t, B) {
+    const last = (t.pembersihan || []).filter((p) => prodKey(p.Bahan) === B).map((p) => d10(p.Tanggal)).sort().pop() || '';
+    const rr = rebagRows({ ...t, rebaggingLog: [] });
+    const thn = todayISO().slice(0, 4) + '-01-01';
+    const dari = last || thn;
+    const rows = rr.rows.filter((r) => r.bb && r.src === 'laporan' && r.Bahan === B && (last ? r.Tanggal > last : r.Tanggal >= thn));
+    const ex = rows.reduce((s, r) => s + (r.excess || 0), 0);
+    const ls = rows.reduce((s, r) => s + (r.excess ? 0 : Math.max(0, r.bahan - r.hasil)), 0);
+    const sx = rr.saldo[B];
+    return { last, dari, n: rows.length, ex, ls, saldo: sx ? sx.saldo : 0, sejak: sx ? sx.sejak : '' };
   }
 
   /**
@@ -372,5 +388,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, stokProduksi, batches, jenisKey, JENIS, isDel };
+    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

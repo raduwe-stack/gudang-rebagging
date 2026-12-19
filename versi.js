@@ -8,6 +8,18 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.17', tgl: '2026-12-19', jenis: 'Fitur', isi: [
+    'Tim divisi selain Rebagging tidak lagi punya skema dan target (tidak masuk KPI). Skema otomatis Harian/Training hanya untuk tim Rebagging.',
+    'Rincian laporan lebih ringkas: plat truk ditulis sekali, tier tampil sebagai kotak kecil "1A · 1.006", batch juga ringkas.',
+    'Daftar laporan menandai laporan yang sedang/terakhir dibuka. Di laptop, klik di luar panel rincian menutupnya.',
+    'Stok bahan baku dan produksi hanya menampilkan yang masih tersedia; yang sudah habis di balik tombol "Tampilkan yang sudah habis". Saldo minus diberi tanda "perlu dicek".',
+    'Karung dari pekerjaan: pekerjaan yang produknya sama tampil paling atas dan dipilih otomatis; pilihan kosong bernama "— tanpa karung FG —".',
+    'Tema terang: garis latar yang berulang di setiap halaman dihilangkan. Halaman Versi kini daftar ringkas, ketuk untuk melihat isinya.',
+    'PDF laporan harian: satu file per laporan, kertas F4, berwarna, format ringkas seperti aplikasi lama (tier per truk, hasil lebih berwarna oranye, tabel anggota dengan kolom kecil B/H/T). Cetak dari tanggal bisa pilih per laporan atau gabungan. Cetak ulang mengganti file lama.',
+    'Notifikasi Telegram ke bot Master setiap laporan terkirim atau diperbaiki: ringkasan per produk, bahan baku per kadar dan per truk, dan link langsung ke laporan.',
+    'Pembersihan area per kadar bahan baku (Master, Stok → Bahan baku → ketuk bahan): isi sisa fisik, tier sisa bisa ditutup, selisih dan hasil bersih excess/losses dicatat permanen, saldo excess kembali 0. Menggantikan tombol Hapus saldo excess.',
+    'Sinkron lebih ringan: aplikasi hanya mengambil baris baru dan baris yang diubah, bukan seluruh tabel.',
+    'Setiap malam laporan versi lama (Diganti) yang lebih dari 30 hari dipindah ke spreadsheet arsip. Tab "Laporan Pindah Data" diarsipkan. Log tetap ditulis.'] },
   { v: '3.16.1', tgl: '2026-12-18', jenis: 'Perbaikan', isi: [
     'Stok bahan baku: pemakaian bahan dulu terhitung dua kali (dari tier yang dipilih dan dari isian bahan baku di blok yang sama), sehingga saldo tampak minus, mis. ZnCu 15/4. Sekarang isian bahan baku hanya dihitung bila blok tidak memilih tier.',
     'Kotak pilihan kecil (Kategori, sisa kg) tidak lagi tertimpa panah ▼.',
@@ -182,9 +194,8 @@ const Versi = (() => {
     el.innerHTML = `<div class="view form-wrap">
       <div class="view-head"><h1>Riwayat versi</h1><p>Aplikasi v${esc(APP_BUILD)}${srv ? ` · Apps Script v${esc(srv)}` : ''}${srv && srv !== APP_BUILD ? ' <span class="badge warn">berbeda, muat ulang aplikasi</span>' : ''}</p></div>
       <div class="card"><p class="small muted" style="margin:0">Nomor versi X.Y.Z: <b>X</b> perubahan besar (struktur data), <b>Y</b> fitur baru, <b>Z</b> perbaikan kecil.</p></div>
-      ${CHANGELOG.map((c) => `<div class="card"><div class="card-h"><h3>v${esc(c.v)}</h3><span class="badge ${cls[c.jenis] || ''}">${esc(c.jenis)}</span></div>
-        <div class="small muted" style="margin-bottom:6px">${fmt.date(c.tgl)}</div>
-        <ul class="small" style="margin:0;padding-left:18px">${c.isi.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}
+      <div class="card ver-list">${CHANGELOG.map((c) => `<details class="ver"><summary><b>v${esc(c.v)}</b><span class="small muted">${fmt.date(c.tgl)}</span><span class="badge ${cls[c.jenis] || ''}">${esc(c.jenis)}</span></summary>
+        <ul class="small">${c.isi.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></details>`).join('')}</div>
     </div>`;
   }
   return { page };

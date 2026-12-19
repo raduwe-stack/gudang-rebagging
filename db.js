@@ -74,7 +74,7 @@ const DB = (() => {
       Object.keys(o).forEach((n) => { const f = by[n]; if (f && Array.isArray(o[n])) o[n] = o[n].filter((r) => !(r[f[0]] && f[1].has(r[f[0]]))); });
       return o;
     },
-    saveTable(name, rows) { return this.put('cache', { key: name, rows, savedAt: Date.now() }); },
+    saveTable(name, rows, akhir) { return this.put('cache', { key: name, rows, savedAt: Date.now(), akhir: akhir || rows.reduce((m, x) => Math.max(m, Number(x._row) || 0), 0) }); },
 
     /** Minta browser tidak menghapus data offline saat memori HP penuh. */
     async persist() { try { if (navigator.storage?.persist) return await navigator.storage.persist(); } catch (e) {} return false; }

@@ -549,3 +549,25 @@ body.lap-open .main .view{padding-right:calc(min(760px,52vw) + 48px)}}
 .pill.in{background:#e3f0ea;color:#0B5A4A}.pill.out{background:#fdebd3;color:#8a4a06}.pill.rs{background:#fbe4e4;color:#b42318}.pill.bs{background:#ece7fb;color:#5b45b0}
 [hidden]{display:none !important}
 .hero .hb{display:inline-flex;width:auto}
+
+/* 3.17: halaman Versi ringkas */
+.ver-list { padding: 4px 14px; }
+.ver { border-bottom: 1px solid var(--line); }
+.ver:last-child { border-bottom: 0; }
+.ver summary { display: flex; align-items: center; gap: 10px; padding: 12px 0; cursor: pointer; list-style: none; }
+.ver summary::-webkit-details-marker { display: none; }
+.ver summary .badge { margin-left: auto; }
+.ver summary::after { content: '›'; color: var(--muted); transition: transform .2s; }
+.ver[open] summary::after { transform: rotate(90deg); }
+.ver ul { margin: 0 0 12px; padding-left: 18px; }
+
+/* 3.17: kotak tier/batch ringkas di rincian laporan */
+.tchips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; align-items: center; }
+.tchip { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; padding: 2px 7px; border-radius: 6px; background: var(--chip, rgba(243,154,30,.12)); border: 1px solid rgba(243,154,30,.25); white-space: nowrap; }
+.tchip i { font-style: normal; color: var(--muted); font-size: 11px; }
+.tplat { font-size: 11px; font-weight: 700; color: var(--muted); margin-right: 2px; }
+[data-theme="dark"] .tchip { background: rgba(243,154,30,.10); border-color: rgba(243,154,30,.25); }
+
+/* 3.17: laporan yang sedang/terakhir dibuka */
+.item.sel { box-shadow: inset 4px 0 0 #0B5A4A; background: rgba(11,90,74,.07); }
+[data-theme="dark"] .item.sel { box-shadow: inset 4px 0 0 #F39A1E; background: rgba(243,154,30,.08); }

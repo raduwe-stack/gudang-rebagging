@@ -10,7 +10,7 @@ html[data-theme="light"] {
   --chart-1:#0B5A4A; --chart-2:#F39A1E; --chart-3:#0B5A4A; --chart-grid:#EFE4CF; --chart-target:#F39A1E;
   --radius:24px; --shadow:0 2px 4px rgba(90,60,10,.04),0 14px 34px rgba(90,60,10,.08);
 }
-html[data-theme="light"] body { background: radial-gradient(600px 300px at 100% 0%, rgba(243,154,30,.14), transparent), #FBF6EC !important; }
+html[data-theme="light"] body { background: radial-gradient(600px 300px at 100% 0%, rgba(243,154,30,.14), transparent), #FBF6EC !important; background-repeat:no-repeat !important; background-attachment:fixed !important; }
 html[data-theme="light"] .topbar { background: #0B5A4A !important; color:#fff; border:0; position:sticky; }
 html[data-theme="light"] .topbar::after { content:''; position:absolute; left:0; right:0; bottom:-22px; height:24px; background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='60' viewBox='0 0 400 60' preserveAspectRatio='none'><path d='M0 30 C100 0 150 60 250 30 S 380 10 400 25 V60 H0z' fill='%230B5A4A'/><path d='M0 45 C120 20 180 70 280 42 S 380 35 400 40 V60 H0z' fill='%23F39A1E' fill-opacity='.85'/></svg>") no-repeat center/100% 100%; transform: scaleY(-1); pointer-events:none; }
 html[data-theme="light"] .topbar .brand span, html[data-theme="light"] .topbar .crumb { color:#fff !important; }

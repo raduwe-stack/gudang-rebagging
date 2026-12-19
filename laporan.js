@@ -103,6 +103,11 @@ const Lap = (() => {
     </div>`;
 
     moreDom($('#lapList', el), '.item', 10);   // 3.16: 10 laporan + Tampilkan 10 lagi
+    tandai();                                   // 3.17: tanda laporan terakhir dibuka
+    if (q.id && t.laporan.some((x) => x.IDLaporan === q.id)) {   // 3.17: link dari Telegram, dibuka sekali lalu id dibuang dari alamat
+      history.replaceState(null, '', location.hash.replace(/([?&])id=[^&]*&?/, '$1').replace(/[?&]$/, ''));
+      setTimeout(() => detail(q.id), 0);
+    }
     el.onclick = (e) => {
       if (e.target.closest('[data-act=buka]')) return buka($('#bukaTgl', el).value);
       const it = e.target.closest('[data-id]'); if (it) return detail(it.dataset.id);
@@ -120,8 +125,20 @@ const Lap = (() => {
   }
 
   // ================================================================ DETAIL
+  /** 3.17: tandai laporan yang sedang / terakhir dibuka di daftar. */
+  let dibuka = '';
+  function tandai() { document.querySelectorAll('#lapList [data-id], #view .item[data-id]').forEach((x) => x.classList.toggle('sel', x.dataset.id === dibuka)); }
+  // 3.17: di laptop, klik di luar panel rincian menutupnya (klik laporan lain langsung mengganti isinya)
+  document.addEventListener('mousedown', (e) => {
+    if (!document.body.classList.contains('lap-open')) return;
+    const sh = document.getElementById('sheet'); if (!sh || sh.contains(e.target)) return;
+    if (e.target.closest('[data-id], #pilSh, .toast, .topbar, header')) return;
+    closeSheet();
+  });
+
   async function detail(id) {
     const t = cache || await DB.tables(T);
+    dibuka = id; tandai();
     const l = t.laporan.find((x) => x.IDLaporan === id); if (!l) return toast('Laporan tidak ditemukan', 'bad');
     const tims = t.tim.filter((x) => x.IDLaporan === id);
     const bat = Data.groupBy(t.batchDiambil, (x) => x.IDBlok), tie = Data.groupBy(t.tierDiambil, (x) => x.IDBlok);
@@ -141,16 +158,21 @@ const Lap = (() => {
         const bb = toNum(b.QttBahan), hh = toNum(b.QttHasil), sp = toNum(b.SisaSimpan); B += bb - sp; H += hh;
         const ex = bb > 0 && hh > bb + 0.001 ? hh - bb : 0, tt = tmap[b.IDBlok] || 0; EX += ex - tt;   // 3.13.1 / 3.15
         const bs = bat.get(b.IDBlok) || [], ts = tie.get(b.IDBlok) || [], ss = simp.get(b.IDBlok) || [];
+        // 3.17: tampilan ringkas — plat sekali (di judul bila satu truk), tier/batch dalam kotak kecil
+        const plats = [...new Set(ts.map((x) => String(x.Plat || '').trim()))];
+        const chip = (a, b2) => `<span class="tchip"><i>${a}</i>${b2}</span>`;
+        const tierHtml = !ts.length ? '' : plats.length <= 1 ? `<div class="tchips">${ts.map((x) => chip(esc(x.KodeTier), fmt.num(x.Berat))).join('')}</div>`
+          : plats.map((pl) => `<div class="tchips"><span class="tplat">${esc(pl || '-')}</span>${ts.filter((x) => String(x.Plat || '').trim() === pl).map((x) => chip(esc(x.KodeTier), fmt.num(x.Berat))).join('')}</div>`).join('');
         return `<div class="lap-blok">
-          <div class="lap-blok-h"><b>${esc(prodKey(b.Produk))}</b>${b.ProdukHasil && prodKey(b.ProdukHasil) !== prodKey(b.Produk) ? ` → <b>${esc(prodKey(b.ProdukHasil))}</b>` : ''}
+          <div class="lap-blok-h"><b>${esc(prodKey(b.Produk))}</b>${plats.length === 1 && plats[0] ? ` <b class="muted">(${esc(plats[0])})</b>` : ''}${b.ProdukHasil && prodKey(b.ProdukHasil) !== prodKey(b.Produk) ? ` → <b>${esc(prodKey(b.ProdukHasil))}</b>` : ''}
             <span class="small muted">${esc(b.Jenis || '')}${b.KgSak ? ' · ' + esc(b.KgSak) + ' kg/sak' : ''}${b.PesananKhusus ? ' · ' + esc(b.PesananKhusus) : ''}</span></div>
           <div class="lap-nums"><span>Bahan <b>${fmt.num(bb)}</b></span><span>Hasil <b>${fmt.num(hh)}</b></span>${ex ? `<span class="badge warn">Excess ${fmt.num(ex)}${Data.pakaiSaldo() && String(b.Jenis || '').toLowerCase() === 'bahan baku' ? ' → saldo' : ''}</span><span>Losses <b>0</b></span>` : tt ? `<span>Losses <s class="muted">${fmt.num(bb - hh - sp)}</s> <b>${fmt.num(bb - hh - sp - tt)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp - tt) / (bb - sp) : 0, 3)})</span><span class="badge ok">ditutup saldo excess ${fmt.num(tt)}</span>` : `<span>Losses <b>${fmt.num(bb - hh - sp)}</b> (${fmt.pct(bb - sp > 0 ? (bb - hh - sp) / (bb - sp) : 0, 3)})</span>`}
             ${toNum(b.SisaSimpan) ? `<span>Disimpan <b>${fmt.num(b.SisaSimpan)}</b></span>` : ''}</div>
           ${ex && b.KetExcess ? `<div class="small"><b>Keterangan excess:</b> ${esc(b.KetExcess)}</div>` : ''}
-          ${bs.length ? `<div class="small"><b>Batch:</b> ${bs.map((x) => { const p = prod[x.IDBatch];
+          ${bs.length ? `<div class="tchips">${bs.map((x) => { const p = prod[x.IDBatch];
             const lbl = p ? `${fmt.date(p.Tanggal)} ${esc(Data.fixSL(p['Shift/Line']))}` : `${fmt.date(x.Tanggal)} ${esc(x.Line || '')}`;
-            return `<span class="tag">${lbl} · ${fmt.num(x.QttDiambil)}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}</span>`; }).join(' ')}</div>` : ''}
-          ${ts.length ? `<div class="small"><b>JB/tier:</b> ${ts.map((x) => `<span class="tag">${esc(x.KodeTier)} · ${fmt.num(x.Berat)}${x.Plat ? ' · ' + esc(x.Plat) : ''}</span>`).join(' ')}</div>` : ''}
+            return chip(lbl, `${fmt.num(x.QttDiambil)}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}`); }).join('')}</div>` : ''}
+          ${tierHtml}
           ${ss.length ? `<div class="small"><b>Simpanan dipakai:</b> ${ss.map((x) => `<span class="tag">${fmt.date(x.AsalTanggal)} · ${fmt.num(x.Qtt)}</span>`).join(' ')}</div>` : ''}
         </div>`;
       };
@@ -164,7 +186,7 @@ const Lap = (() => {
       const tgtLine = String(tm.PekerjaanTim || '').trim() ? `<div class="small"><b>Pekerjaan lain:</b> ${esc(tm.PekerjaanTim)} · tidak masuk target &amp; KPI</div>` : dv !== Data.UTAMA ? `<div class="small"><span class="badge">${esc(dv)}</span> divisi lain · tidak masuk KPI &amp; target</div>`
         : `<div class="small">Target ${fmt.num(ton)} t/orang${tx.orang ? ` · ${fmt.kg(tx.kg)}${tx.lembur ? ` (lembur ${fmt.num(tx.lembur)} orang·jam)` : ''}` : ''}${ton < 4 || String(tm.Skema || '').toLowerCase() === 'training' ? ' · <span class="muted">tidak masuk KPI produktivitas</span>' : ''}${tm.AlasanSkema ? ` · <span class="muted">${esc(tm.AlasanSkema)}</span>` : ''}</div>`;
       return `<div class="lap-tim">
-        <div class="lap-tim-h"><b>Tim ${esc(tm.NamaTim || '-')}</b><span class="small muted">${esc(tm.Skema || '')}${tm.Forklift ? ' · forklift ' + esc(tm.Forklift) : ''}${toNum(tm.InnerJumlah) ? ' · inner ' + fmt.num(tm.InnerJumlah) : ''}${toNum(tm.SakPolosJumlah) ? ' · sak polos ' + fmt.num(tm.SakPolosJumlah) : ''}</span></div>
+        <div class="lap-tim-h"><b>Tim ${esc(tm.NamaTim || '-')}</b><span class="small muted">${dv === Data.UTAMA ? esc(tm.Skema || '') : ''}${tm.Forklift ? ' · forklift ' + esc(tm.Forklift) : ''}${toNum(tm.InnerJumlah) ? ' · inner ' + fmt.num(tm.InnerJumlah) : ''}${toNum(tm.SakPolosJumlah) ? ' · sak polos ' + fmt.num(tm.SakPolosJumlah) : ''}</span></div>
         ${tgtLine}
         ${(perBag ? bagian : ['*']).map((bg) => {
           const hh = perBag ? hadir.filter((x) => String(x.Bagian || '1') === bg) : hadir;
@@ -197,7 +219,7 @@ const Lap = (() => {
       ${balik && l.CatatanMaster ? `<div class="card" style="border:1px solid var(--bad);margin-top:12px"><b>Dikembalikan Master:</b> ${esc(l.CatatanMaster)}</div>` : ''}
       ${bisaSetuju ? `<div class="row2" style="margin-top:14px"><button class="btn" data-a="kembali">${icon('refresh')} Kembalikan</button><button class="btn primary" data-a="setuju">${icon('check')} Final</button></div>` : ''}
       ${bisaEdit ? `<button class="btn block" style="margin-top:10px" data-a="edit">${icon('note')} ${me.peran === 'MASTER' ? (final ? 'Edit laporan Final (dengan keterangan)' : 'Edit laporan') : 'Perbaiki laporan'}</button>` : ''}
-      ${me.peran === 'MASTER' && final ? `<button class="btn block" style="margin-top:10px" data-a="cetak">${icon('note')} Cetak PDF ${fmt.date(tgl)} (semua laporan Final)</button>` : ''}
+      ${me.peran === 'MASTER' && final ? `<button class="btn block" style="margin-top:10px" data-a="cetak">${icon('note')} Cetak PDF laporan ini</button>` : ''}
       <button class="btn block" style="margin-top:10px" data-a="close">Tutup</button>`, (sh) => {
       sh.classList.add('lapside'); document.body.classList.add('lap-open');   // 3.16: di laptop rincian di samping daftar
       sh.querySelector('[data-a=close]').onclick = closeSheet; const ct = sh.querySelector('[data-a=catat]'); if (ct) ct.onclick = () => closeSheet();
@@ -210,7 +232,7 @@ const Lap = (() => {
         const b = e.target.closest('[data-pgb]'); if (b) return show(+b.dataset.pgb);
         const n = e.target.closest('[data-pgn]'); if (n) return show(pg + +n.dataset.pgn);
         if (e.target.closest('[data-a=edit]')) return bukaEdit(l);
-        if (e.target.closest('[data-a=cetak]')) { closeSheet(); return Pdf.harian(tgl); }
+        if (e.target.closest('[data-a=cetak]')) { closeSheet(); return Pdf.laporan(l.IDLaporan); }   // 3.17: satu PDF per laporan
         if (e.target.closest('[data-a=kembali]')) return kembalikan(l);
         if (e.target.closest('[data-a=setuju]')) {
           await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Final laporan ${fmt.date(tgl)}`);

@@ -6,9 +6,10 @@
    folder Drive "Gudang Rebagging - PDF" (subfolder Laporan Harian / Rekap).
    Tidak ada unduhan otomatis: hasilnya cukup tersimpan di Drive (link ditampilkan).
 
-   Laporan harian = gabungan semua laporan FINAL pada satu tanggal (seperti aplikasi B):
-   ringkasan FG/BB · Gudang (per blok, batch/JB) · HC (tim & personel) · Sak · Transportasi ·
-   catatan · tanda tangan. Laporan yang belum Final tidak ikut dicetak (disebutkan jumlahnya).
+   3.17 Laporan harian: SATU PDF PER LAPORAN (atau gabungan satu tanggal bila dipilih), kertas F4 berwarna.
+   HP menghitung isinya (susun), server menyusun Google Doc lalu mengekspor PDF (Pdf.gs).
+   ringkasan FG/BB · Gudang (per blok, tier per truk) · HC (tim & personel) · Sak · Transportasi ·
+   catatan · tanda tangan. Hanya laporan FINAL yang bisa dicetak.
    ============================================================ */
 const Pdf = (() => {
   const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -40,10 +41,10 @@ const Pdf = (() => {
     <body style="font-family:Arial,Helvetica,sans-serif;font-size:8.5pt;color:#111827;margin:0">${isi}</body></html>`;
   const kat = (teks, kats) => esc(teks) + (kats || []).filter(Boolean).map((k) => ` <b style="color:${WARNA_KAT[k] || '#111827'}">${esc(k)}</b>`).join('');
 
-  async function simpan(jenis, nama, html) {
-    const tunggu = openSheet(`<h3>Membuat PDF…</h3><p class="small muted">${esc(nama)} sedang diubah menjadi PDF dan disimpan ke Drive. Biasanya 10–30 detik.</p><div class="skel line"></div>`);
+  async function simpan(jenis, nama, html, R) {
+    const tunggu = openSheet(`<h3>Membuat PDF…</h3><p class="small muted">${esc(nama)} sedang diubah menjadi PDF dan disimpan ke Drive. Biasanya 10–40 detik.</p><div class="skel line"></div>`);
     try {
-      const r = await Api.call('pdf', { jenis, nama, html }, { timeout: 120000 });
+      const r = await Api.call('pdf', R ? { jenis, nama, R } : { jenis, nama, html }, { timeout: 180000 });
       closeSheet();
       openSheet(`<h3>PDF tersimpan di Drive</h3><p class="small muted">${esc(r.nama)} · folder ${jenis === 'rekap' ? 'Rekap' : 'Laporan Harian'}</p>
         <a class="btn primary block" href="${esc(r.url)}" target="_blank" rel="noopener">${icon('note')} Buka PDF</a>
@@ -61,15 +62,85 @@ const Pdf = (() => {
   }
 
   // ================================================================ LAPORAN HARIAN
+  const TABEL = ['laporan', 'tim', 'blok', 'kehadiran', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'catatan', 'produksi'];
+  const isFinal = (l) => String(l.Rekap).toLowerCase() === 'direkap';
+  /** 3.17: cari tanggal → pilih laporan yang dicetak (satu PDF per laporan) atau gabungan. */
   async function harian(tgl) {
     if (!(await segarkan())) return;
-    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'catatan', 'produksi']);
+    const t = await DB.tables(TABEL);
     const hari = t.laporan.filter((l) => d10(l.Tanggal) === tgl && l.Status !== 'Draft');
-    const Ls = hari.filter((l) => String(l.Rekap).toLowerCase() === 'direkap');
+    const Ls = hari.filter(isFinal);
     if (!Ls.length) return toast(`Belum ada laporan Final pada ${fmt.date(tgl)}. Finalkan dulu laporannya.`, 'bad');
-    const R = data(t, tgl, Ls);
-    R.dilewati = hari.length - Ls.length;
-    await simpan('harian', tglPanjang(tgl), dok('Laporan ' + tglPanjang(tgl), isiHarian(R)));
+    if (Ls.length === 1) return cetak(t, tgl, Ls, Ls[0].IDLaporan, hari.length - 1);
+    openSheet(`<h3>Cetak PDF ${fmt.date(tgl)}</h3><p class="small muted">Ada ${Ls.length} laporan Final. Setiap laporan menjadi satu file PDF.${hari.length > Ls.length ? ` ${hari.length - Ls.length} laporan belum Final tidak ikut.` : ''}</p>
+      <div class="list">${Ls.map((l) => `<button class="item" style="width:100%;text-align:left" data-pdf="${esc(l.IDLaporan)}"><div class="body"><div class="t">${esc(l.IDLaporan)}</div>
+        <div class="s">${esc(l.Foreman || '')} · ${t.tim.filter((x) => x.IDLaporan === l.IDLaporan).length} tim</div></div><div class="r">${icon('note')}</div></button>`).join('')}</div>
+      <button class="btn block" style="margin-top:10px" data-pdf="*">Gabungan ${Ls.length} laporan (satu file)</button>
+      <button class="btn block" style="margin-top:8px" onclick="closeSheet()">Batal</button>`, (sh) => sh.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pdf]'); if (!b) return;
+      closeSheet();
+      if (b.dataset.pdf === '*') cetak(t, tgl, Ls, 'Gabungan', hari.length - Ls.length);
+      else cetak(t, tgl, Ls.filter((l) => l.IDLaporan === b.dataset.pdf), b.dataset.pdf, 0);
+    }));
+  }
+  /** 3.17: Cetak dari rincian laporan → hanya laporan itu. */
+  async function laporan(id) {
+    if (!(await segarkan())) return;
+    const t = await DB.tables(TABEL);
+    const l = t.laporan.find((x) => x.IDLaporan === id);
+    if (!l) return toast('Laporan tidak ditemukan. Muat ulang data.', 'bad');
+    if (!isFinal(l)) return toast('Laporan belum Final. Finalkan dulu sebelum dicetak.', 'bad');
+    return cetak(t, d10(l.Tanggal), [l], id, 0);
+  }
+  async function cetak(t, tgl, Ls, id, dilewati) {
+    const R = susun(data(t, tgl, Ls), id === 'Gabungan' ? `Gabungan ${Ls.length} laporan` : id);
+    R.dilewati = dilewati || 0;
+    await simpan('harian', `${tglPanjang(tgl)} - ${id}`, null, R);
+  }
+
+  /** 3.17: data laporan → isi PDF ringkas (disusun menjadi dokumen di server). */
+  function susun(D, id) {
+    const pctS = (a, b) => (b ? String(Math.round(a / b * 100000) / 1000).replace('.', ',') + '%' : '0%');
+    const lsOf = (k) => (k.ex > 0.001 ? 0 : Math.max(0, k.bahan - k.hasil - k.simpan));
+    const blok = D.blok.map((k, i) => {
+      const truk = [];
+      k.tier.forEach((x) => { let g = truk[truk.length - 1]; if (!g || g.id !== x.id) { g = { id: x.id, plat: x.plat || 'Tanpa plat', tgl: x.tgl, tier: [] }; truk.push(g); } g.tier.push([x.kode, x.berat]); });
+      return { judul: `Blok ${i + 1} · ${k.produk}`, ke: k.hasilProduk, kats: k.kats, tim: `${lblTim(k.tim)} · ${k.bb ? 'BB' : 'FG'}`, bb: k.bb,
+        truk: truk.map((g) => ({ plat: g.plat, tgl: g.tgl, tier: g.tier })),
+        batch: k.batch.map((x) => ({ t: x.curahGrup ? 'Curah' : `${x.tgl} · ${x.line}`, kat: x.kat, q: x.qty })),
+        masuk: k.masuk, bahan: k.bahan, hasil: k.hasil, kotor: k.kotor, simpan: k.simpan, ex: k.ex, ls: lsOf(k), ketEx: k.ketEx };
+    });
+    const ringkas = [['FG', 'PRODUK JADI', '#0e7490', false], ['BB', 'BAHAN BAKU', '#b45309', true]].map(([kode, nama, warna, bb]) => {
+      const j = bb ? D.J.bb : D.J.fg, bl = blok.filter((k) => k.bb === bb);
+      return j.tim.size ? { kode, nama, warna, bahan: j.bahan, hasil: j.hasil, ls: bl.reduce((s, k) => s + k.ls, 0), ex: bl.reduce((s, k) => s + k.ex, 0), tim: j.tim.size, orang: j.orang.size } : null;
+    }).filter(Boolean);
+    const gp = new Map();
+    D.blok.forEach((k, i) => { const nm = (k.hasilProduk || k.produk) + (k.bb ? ' (BB)' : ' (FG)'); const g = gp.get(nm) || { nama: nm, b: 0, h: 0, ls: 0, ex: 0, s: 0 };
+      g.b += k.bahan; g.h += k.hasil; g.s += k.simpan; g.ls += blok[i].ls; g.ex += k.ex; gp.set(nm, g); });
+    const produk = [...gp.values()].map((g) => ({ nama: g.nama, ket: `Bahan ${n(g.b)} · Hasil ${n(g.h)}` + (g.ex > 0.5 && g.ls < 0.5 ? ` · Hasil lebih +${n(g.ex)}` : ` · Losses ${n(g.ls)} (${pctS(g.ls, g.b - g.s)})${g.ex > 0.5 ? ` · lebih +${n(g.ex)}` : ''}`) }));
+    const exk = new Map();
+    blok.forEach((k, i) => { if (k.ex > 0.5) { const key = k.ketEx || 'tanpa keterangan'; exk.set(key, (exk.get(key) || []).concat(i + 1)); } });
+    const exNote = [...exk.entries()].map(([k, v]) => `Blok ${v.join(', ')}: ${k}`).join('  ·  ');
+    const tim = D.timList.map((x, i) => {
+      const utama = Data.isUtama(x.divisi) && !x.lain, skema = x.tm.Skema || 'Borongan';
+      const ket = (b) => `Bagian ${b.no} · ${b.mulai}–${b.selesai}${b.lembur ? ` (lembur ${n(b.lembur)} jam)` : ''}` +
+        (x.lain ? ` · Pekerjaan lain: ${x.lain}` : utama ? ` · ${skema} · target ${n(x.ton * 1000)}/org` : '');
+      return { nama: lblTim(x.nama), div: Data.isUtama(x.divisi) ? '' : x.divisi, pic: x.foreman || '', org: x.orang, hasil: x.hasil,
+        warna: x.hasil > 0 ? WARNA_TIM[i % WARNA_TIM.length] : ['#e5e7eb', '#374151'],
+        bagian: x.bagian.map((b) => ({ ket: ket(b), orang: b.orang.map((o) => ({ nama: o.nama, ket: o.pekerjaan || '',
+          kode: o.pekerjaan ? 'L' : utama || x.lain ? KODE_TIPE[o.tipe] || 'B' : '' })) })) };
+    });
+    const ringTim = (a) => (a.length === 1 ? a[0].n : a.map((o) => o.n + ' ' + n(o.q)).join(', '));
+    return {
+      id, tgl: D.tgl, hari: namaHari(D.tgl), tglPanjang: tglPanjang(D.tgl), pic: D.pic, dicek: D.dicek, waktuRekap: D.waktuRekap,
+      ringkas, blok, produk, exNote, tim,
+      sak: D.sak.map((s) => ({ p: s.produk, kg: s.kg, h: s.hasil, j: s.jumlah })),
+      inner: D.inner.map((x) => [`Inner ${x.kg} Kg`, `${n(x.ball)} ball (${ringTim(x.tim)})`]),
+      polos: D.polos.map((x) => [`Sak polos ${x.kg} Kg`, `${n(x.jumlah)} (${ringTim(x.tim)})`]),
+      fork: D.timList.filter((x) => x.tm.Forklift).map((x) => `${lblTim(x.nama)} · ${x.tm.Forklift}`),
+      tanpaFork: D.timList.filter((x) => !x.tm.Forklift).map((x) => lblTim(x.nama)),
+      cat: D.cat, pesanan: D.pesanan
+    };
   }
 
   function data(t, tgl, Ls) {
@@ -125,91 +196,6 @@ const Pdf = (() => {
     };
   }
 
-  function isiHarian(R) {
-    const kotakCat = (k) => (R.cat[k] || []).length ? tbl([td(`<b style="color:#92400e">Catatan ${k}</b><br>${R.cat[k].map((x) => '•&nbsp;&nbsp;' + esc(x)).join('<br>')}`, 'background:#fff7d6;border-color:#e9d98a')], 'margin-top:3px') : '';
-    const kpi = (lab, val) => td(`<span style="font-size:7pt;color:${GR}">${lab}</span><br><b style="font-size:11pt">${val}</b>`, `background:${ABU}`);
-    const ringkas = (kode, nama, warna, j) => `<tr>${td(`<b style="font-size:14pt;color:#fff">${kode}</b><br><span style="font-size:7pt;color:#fff">${nama}</span>`, `background:${warna};text-align:center;width:12%`)}
-      ${kpi('TOTAL BAHAN', n(j.bahan) + ' Kg')}${kpi('TOTAL HASIL', n(j.hasil) + ' Kg')}${kpi('HASIL KOTOR', n(j.kotor) + ' Kg')}
-      ${kpi('LOSSES', ((l) => n(l) + ' Kg · ' + pct(l, j.bahan - j.simpan))(j.bahan - j.hasil - j.simpan + (j.ex || 0)))}${kpi('TIM · ORANG', j.tim.size + ' · ' + j.orang.size)}</tr>`;
-
-    // ---- Gudang: satu kartu per blok
-    const kartuBlok = R.blok.map((k, i) => {
-      const ls = k.bahan - k.hasil - k.simpan + k.ex;
-      const kh = (x, al = 'left') => td(x, `font-size:7.5pt;color:${GR};background:#fafafa;text-align:${al}`);
-      let isi;
-      if (k.bb && k.tier.length) {
-        let lastId = '';
-        isi = [`${kh('No plat · Tgl')}${kh('Tier', 'center')}${kh('Qtt (Kg)', 'right')}`].concat(k.tier.map((x) => { const awal = x.id !== lastId; lastId = x.id;
-          return `${td(awal ? `<b>${esc(x.plat)}</b><br><span style="font-size:7pt;color:${GR}">${x.tgl}</span>` : '')}${td(esc(x.kode), 'text-align:center')}${td(n(x.berat), 'text-align:right')}`; }));
-      } else {
-        isi = [`${kh('Tgl produksi')}${kh('Line · Kat', 'center')}${kh('Bahan (Kg)', 'right')}`].concat(k.batch.length
-          ? k.batch.map((x) => `${td(x.curahGrup ? '<b>Curah</b>' : x.tgl)}${td(kat(x.line, [x.kat]), 'text-align:center')}${td(n(x.qty), 'text-align:right')}`)
-          : [`${td('Input manual')}${td('—', 'text-align:center')}${td(n(k.bahan), 'text-align:right')}`]);
-      }
-      if (k.masuk > 0) isi.push(`${td('Simpanan masuk', `color:${GR}`)}${td('')}${td(n(k.masuk), 'text-align:right')}`);
-      isi.push(`${td('<b>Total Bahan</b>', `background:${KUNING}`)}${td('', `background:${KUNING}`)}${td(`<b>${n(k.bahan)}</b>`, `background:${KUNING};text-align:right`)}`);
-      isi.push(`${td('Qtt Hasil')}${td('')}${td(n(k.hasil), 'text-align:right')}`);
-      if (k.kotor > 0) isi.push(`${td('Hasil kotor')}${td('')}${td(n(k.kotor), 'text-align:right')}`);
-      if (k.simpan > 0) isi.push(`${td('Sisa disimpan')}${td('')}${td(n(k.simpan), 'text-align:right')}`);
-      isi.push(`${td('Losses')}${td('')}${td(n(ls) + ' · ' + pct(ls, k.bahan - k.simpan), 'text-align:right')}`);
-      if (k.ex) isi.push(`${td('Excess')}${td(esc(k.ketEx))}${td(n(k.ex), 'text-align:right')}`);   // 3.13.1
-      return tbl([`${td(`<b>${kat('Blok ' + (i + 1) + ' · ' + k.produk, k.kats)}</b>${k.hasilProduk ? `<br><span style="font-size:7pt">→ ${esc(k.hasilProduk)}</span>` : ''}`, `background:${ABU}`)}${td(esc(lblTim(k.tim)) + ' · ' + (k.bb ? 'BB' : 'FG'), `background:${ABU};text-align:right;color:${GR};font-size:7.5pt;width:38%`)}`])
-        + tbl(isi);
-    });
-    const tBlok = R.blok.map((k) => (k.bb && k.tier.length ? k.tier.length : Math.max(1, k.batch.length)) + 6 + (k.kotor > 0) + (k.masuk > 0) + (k.simpan > 0));
-    const ringProduk = [];
-    for (let i = 0; i < R.gudang.length; i += 2) ringProduk.push([R.gudang[i], R.gudang[i + 1]].map((g) => { if (!g) return td('', 'border:0');
-      const ls = g.bahan - g.hasil - g.simpan + (g.ex || 0);
-      return td(`<b>${kat(g.produk, [...g.kats])} (${g.bb ? 'BB' : 'FG'})</b>&nbsp;&nbsp; Bahan ${n(g.bahan)} · Hasil ${n(g.hasil)}${g.kotor > 0 ? ' · Kotor ' + n(g.kotor) : ''}${g.simpan > 0 ? ' · Disimpan ' + n(g.simpan) : ''} · Losses ${n(ls)} (${pct(ls, g.bahan - g.simpan)})`, `background:${ABU};width:50%`); }).join(''));
-
-    // ---- HC: satu kartu per tim
-    const kartuTim = R.timList.map((x, i) => {
-      const w = x.hasil > 0 ? WARNA_TIM[i % WARNA_TIM.length] : ['#e5e7eb', '#374151'];
-      const ket = x.lain ? `Pekerjaan lain: ${esc(x.lain)}` : !Data.isUtama(x.divisi) ? `Divisi ${esc(x.divisi)}` : `${esc(x.tm.Skema || 'Borongan')} · target ${n(x.ton)} t/org`;
-      const bag = x.bagian.map((b) => tbl([td(`Bagian ${b.no} · ${esc(b.mulai)}–${esc(b.selesai)}${b.lembur ? ` (lembur ${n(b.lembur)} jam)` : ''}`, `font-size:7.5pt;color:${GR};background:#fafafa`)])
-        + tbl(b.orang.map((o) => { const kd = o.pekerjaan ? 'L' : KODE_TIPE[o.tipe] || 'B', wt = WARNA_TIPE[kd] || ['#e5e7eb', '#374151'];
-          return `${td(esc(o.nama) + (o.pekerjaan ? ` <span style="color:${GR};font-size:7pt">(${esc(o.pekerjaan)})</span>` : ''))}${td(`<b>${kd}</b>`, `text-align:center;width:16%;background:${wt[0]};color:${wt[1]}`)}`; }))).join('');
-      return tbl([`${td(`<b>${esc(lblTim(x.nama))}</b>`, `background:${ABU}`)}${td('PIC ' + esc(x.foreman || ''), `background:${ABU};text-align:right;color:${GR};font-size:7.5pt`)}`])
-        + tbl([td(ket, `font-size:7.5pt;color:${GR}`)]) + bag
-        + tbl([`${td(`<span style="font-size:7pt">Org</span><br><b style="font-size:11pt">${x.orang}</b>`, `background:${w[0]};color:${w[1]};width:38%`)}${td(`<span style="font-size:7pt">Qtt Hasil (Kg)</span><br><b style="font-size:11pt">${x.hasil > 0 ? n(x.hasil) : '—'}</b>${x.hasil > 0 && x.orang ? `<br><span style="font-size:7pt">${n(x.hasil / x.orang)}/org</span>` : ''}`, `background:${w[0]};color:${w[1]};text-align:right`)}`]);
-    });
-    const tTim = R.timList.map((x) => 5 + x.bagian.reduce((s, b) => s + 1 + b.orang.length, 0));
-
-    // ---- Sak & transportasi
-    const ringTim = (a) => (a.length === 1 ? a[0].n : a.map((o) => o.n + ' ' + n(o.q)).join(', '));
-    const sakRows = [`${td('Produk', `color:${GR};background:#fafafa`)}${td('Hasil (Kg)', `color:${GR};background:#fafafa;text-align:right`)}${td('Sak (lbr)', `color:${GR};background:#fafafa;text-align:right`)}`]
-      .concat(R.sak.map((s) => `${td(esc(s.produk) + ` <span style="color:${GR}">· ${n(s.kg)} kg/sak</span>`)}${td(n(s.hasil), 'text-align:right')}${td(n(s.jumlah), 'text-align:right')}`))
-      .concat([`${td('<b>Total sak</b>', `background:${KUNING}`)}${td('', `background:${KUNING}`)}${td(`<b>${n(R.sak.reduce((a, s) => a + s.jumlah, 0))}</b>`, `background:${KUNING};text-align:right`)}`]);
-    const lain = (R.inner.length ? R.inner.map((x) => `${td('Inner ' + esc(x.kg) + ' Kg')}${td(`<b>${n(x.ball)} ball (${esc(ringTim(x.tim))})</b>`, 'text-align:right')}`) : [`${td('Inner')}${td('tidak ada', `color:${GR};text-align:right`)}`])
-      .concat(R.polos.length ? R.polos.map((x) => `${td('Sak polos ' + esc(x.kg) + ' Kg')}${td(`<b>${n(x.jumlah)} (${esc(ringTim(x.tim))})</b>`, 'text-align:right')}`) : [`${td('Sak polos')}${td('tidak ada', `color:${GR};text-align:right`)}`]);
-    const fork = R.timList.filter((x) => x.tm.Forklift);
-    const tanpa = R.timList.filter((x) => !x.tm.Forklift).map((x) => lblTim(x.nama));
-    const forkRows = fork.length ? fork.map((x) => td(`<b>${esc(lblTim(x.nama))} · ${esc(x.tm.Forklift)}</b>`, 'background:#f3e8ff;color:#6b21a8;text-align:center')) : [td('Tidak ada pemakaian forklift', `color:${GR}`)];
-
-    const ttd = (judul, nama) => td(`<span style="font-size:7pt;color:${GR}">${judul}</span><br><br><b style="font-size:10pt">${esc(nama)}</b><br><span style="color:${GR}">_______________________________</span>`, `background:${ABU};width:48%`);
-    return `
-      <table style="width:100%;border-collapse:collapse"><tr>
-        <td style="vertical-align:top"><b style="font-size:10pt;color:#475569">PT. AGROFARM NUSA RAYA · DAILY REPORT</b><br><b style="font-size:19pt;color:#0f172a">DAILY REPORT REBAGGING</b></td>
-        <td style="vertical-align:top;text-align:right;font-size:11pt"><b>Hari: ${namaHari(R.tgl)}<br>Tanggal: ${tglPanjang(R.tgl)}<br>Foreman (PIC): ${esc(R.pic.join(', '))}</b></td></tr></table>
-      <table style="width:100%;border-collapse:collapse;margin:3px 0 6px"><tr><td style="background:#0f172a;height:2px;font-size:1pt">&nbsp;</td></tr></table>
-      <table style="width:100%;border-collapse:collapse">${ringkas('FG', 'PRODUK JADI', '#0e7490', R.J.fg)}${ringkas('BB', 'BAHAN BAKU', '#b45309', R.J.bb)}</table>
-      ${bar('#1d4ed8', 'GUDANG', 'Total bahan dan hasil per blok produk, riwayat per batch')}
-      ${kolom(kartuBlok, tBlok)}
-      ${ringProduk.length ? tbl(ringProduk, 'margin-top:4px') : ''}${kotakCat('Gudang')}
-      ${bar('#9a3412', 'HC', 'Anggota tim, tipe kerja, dan hasil per tim')}
-      ${kolom(kartuTim, tTim)}
-      ${tbl([`${td('<b>Keterangan</b>', `background:${ABU}`)}${['B', 'H', 'T'].map((k) => td(`<b>${k} = ${{ B: 'Borongan', H: 'Harian', T: 'Training (non target)' }[k]}</b>`, `background:${WARNA_TIPE[k][0]};color:${WARNA_TIPE[k][1]};text-align:center`)).join('')}${td('<b>L = Pekerjaan lain</b>', 'background:#e5e7eb;text-align:center')}`], 'margin-top:4px')}
-      ${kotakCat('HC')}
-      <table style="width:100%;border-collapse:collapse;margin-top:6px"><tr>
-        <td style="width:50%;vertical-align:top;padding-right:4px">${bar('#15803d', 'SAK', 'Sak = Qtt Hasil ÷ kg per sak')}${tbl(sakRows)}${tbl(lain, 'margin-top:3px')}${kotakCat('Sak')}</td>
-        <td style="width:50%;vertical-align:top;padding-left:4px">${bar('#7e22ce', 'TRANSPORTASI', 'Forklift dipakai')}${tbl(forkRows)}
-          ${tbl([td('1 unit per tim · ' + (tanpa.length ? 'tanpa forklift: ' + esc(tanpa.join(', ')) : 'semua tim memakai forklift'), `color:${GR};border:0`)])}${kotakCat('Transportasi')}</td></tr></table>
-      ${R.pesanan.length ? tbl([td('Pesanan khusus: ' + esc(R.pesanan.join('; ')), 'background:#fff7d6;border-color:#e9d98a')], 'margin-top:6px') : ''}
-      ${R.dilewati ? tbl([td(`Catatan: ${R.dilewati} laporan belum Final tidak ikut dicetak.`, 'background:#fff7d6;border-color:#e9d98a')], 'margin-top:4px') : ''}
-      <table style="width:100%;border-collapse:collapse;margin-top:10px"><tr>${ttd('DIBUAT OLEH (ADMIN)', R.pic.join(', '))}<td style="width:4%"></td>${ttd('DICEK OLEH (MASTER)', R.dicek.join(', ') || '________')}</tr></table>
-      <p style="text-align:center;color:#9ca3af;font-size:7pt;margin-top:6px">No. laporan RB-${R.tgl.replace(/-/g, '')}${R.waktuRekap ? ' · Final ' + esc(R.waktuRekap) : ''} · Dicetak ${new Date().toLocaleString('id-ID')} · Gudang Rebagging v${esc(APP_BUILD)}</p>`;
-  }
-
   // ================================================================ REKAP (Dashboard)
   /** x = { f, all, rows, hd, S, T, byProd, byTim, belumFinal, periodLabel } dari halaman Dashboard. */
   async function rekap(x) {
@@ -247,5 +233,5 @@ const Pdf = (() => {
     await simpan('rekap', nama, dok(nama, isi));
   }
 
-  return { harian, rekap, tglPanjang };
+  return { harian, laporan, rekap, tglPanjang, susun, data };
 })();

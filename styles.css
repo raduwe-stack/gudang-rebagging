@@ -569,8 +569,25 @@ body.lap-open .main .view{padding-right:calc(min(760px,52vw) + 48px)}}
 [data-theme="dark"] .tchip { background: rgba(243,154,30,.10); border-color: rgba(243,154,30,.25); }
 
 /* 3.17: laporan yang sedang/terakhir dibuka */
-.item.sel { box-shadow: inset 4px 0 0 #0B5A4A; background: rgba(11,90,74,.07); }
-[data-theme="dark"] .item.sel { box-shadow: inset 4px 0 0 #F39A1E; background: rgba(243,154,30,.08); }
+/* 3.17.4: laporan yang dibuka = hijau tua penuh, tulisan putih (seperti tombol tim aktif) */
+html .item.sel, html[data-theme] .item.sel { background: #0B5A4A !important; border-color: #0B5A4A !important; box-shadow: 0 4px 14px rgba(11,90,74,.28) !important; color: #fff !important; }
+html .item.sel .t, html .item.sel .s, html .item.sel .muted, html .item.sel b, html .item.sel .num { color: #fff !important; }
+html .item.sel .ic, html .item.sel .ic2 { background: rgba(255,255,255,.16) !important; color: #fff !important; }
+html .item.sel svg { color: #fff; stroke: currentColor; }
+html .item.sel .badge { background: #fff !important; color: #0B5A4A !important; }
+html[data-theme="dark"] .item.sel { background: #127a63 !important; border-color: #F39A1E !important; }
+/* 3.17.4: loading PDF */
+.pdf-load { text-align: center; padding: 6px 0 4px; }
+.pdf-load .pdf-ic { width: 56px; height: 56px; margin: 6px auto 10px; border-radius: 16px; display: grid; place-items: center; background: rgba(11,90,74,.1); color: #0B5A4A; animation: pdfPutar 1.6s ease-in-out infinite; }
+.pdf-load .pdf-ic svg { width: 28px; height: 28px; }
+.pdf-load .pdf-bar { height: 8px; border-radius: 99px; background: rgba(11,90,74,.12); overflow: hidden; margin: 12px 0 8px; }
+.pdf-load .pdf-bar i { display: block; height: 100%; width: 40%; border-radius: 99px; background: linear-gradient(90deg, #0B5A4A, #F39A1E); animation: pdfGeser 1.3s ease-in-out infinite; }
+.pdf-load .pdf-det { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pdf-ok { width: 56px; height: 56px; margin: 6px auto 8px; border-radius: 50%; display: grid; place-items: center; background: #0B5A4A; color: #fff; font-size: 30px; font-weight: 800; animation: pdfMuncul .35s ease-out; }
+@keyframes pdfPutar { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) scale(1.06); } }
+@keyframes pdfGeser { 0% { transform: translateX(-110%); } 100% { transform: translateX(260%); } }
+@keyframes pdfMuncul { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pdf-load .pdf-ic, .pdf-load .pdf-bar i { animation-duration: 3s; } }
 
 /* 3.17.2 kartu Master: angka besar + lencana tindakan */
 .hero-m .hm-top{display:flex;justify-content:space-between;align-items:center;gap:8px}

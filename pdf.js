@@ -42,15 +42,22 @@ const Pdf = (() => {
   const kat = (teks, kats) => esc(teks) + (kats || []).filter(Boolean).map((k) => ` <b style="color:${WARNA_KAT[k] || '#111827'}">${esc(k)}</b>`).join('');
 
   async function simpan(jenis, nama, html, R) {
-    const tunggu = openSheet(`<h3>Membuat PDF…</h3><p class="small muted">${esc(nama)} sedang diubah menjadi PDF dan disimpan ke Drive. Biasanya 10–40 detik.</p><div class="skel line"></div>`);
+    // 3.17.4: loading beranimasi + penghitung detik, lalu tanda ✓ saat tersimpan
+    const tunggu = openSheet(`<div class="pdf-load"><div class="pdf-ic">${icon('note')}</div><h3 style="margin:0">Membuat PDF…</h3>
+      <p class="small muted" style="margin:4px 0 0">${esc(nama)}</p><div class="pdf-bar"><i></i></div>
+      <div class="pdf-det"><span id="pdfDet">0 detik</span> · biasanya 10–40 detik, jangan tutup aplikasi</div></div>`);
+    const t0 = Date.now();
+    const jam = setInterval(() => { const e = document.getElementById('pdfDet'); if (!e) return clearInterval(jam); e.textContent = `${Math.round((Date.now() - t0) / 1000)} detik…`; }, 1000);
     try {
       const r = await Api.call('pdf', R ? { jenis, nama, R } : { jenis, nama, html }, { timeout: 180000 });
-      closeSheet();
-      openSheet(`<h3>PDF tersimpan di Drive</h3><p class="small muted">${esc(r.nama)} · folder ${jenis === 'rekap' ? 'Rekap' : 'Laporan Harian'}</p>
+      clearInterval(jam); closeSheet();
+      openSheet(`<div class="pdf-load"><div class="pdf-ok">✓</div><h3 style="margin:0">Tersimpan di Drive</h3>
+        <p class="small muted" style="margin:4px 0 12px">${esc(r.nama)} · folder ${jenis === 'rekap' ? 'Rekap' : 'Laporan Harian'} · ${Math.round((Date.now() - t0) / 1000)} detik</p></div>
         <a class="btn primary block" href="${esc(r.url)}" target="_blank" rel="noopener">${icon('note')} Buka PDF</a>
         <a class="btn block" style="margin-top:10px" href="${esc(r.folder)}" target="_blank" rel="noopener">Buka folder</a>
         <button class="btn block" style="margin-top:10px" onclick="closeSheet()">Tutup</button>`);
     } catch (err) {
+      clearInterval(jam);
       if (tunggu) closeSheet();
       App.handleError(err);
     }

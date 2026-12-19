@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.17.4', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
+    'Daftar laporan: laporan yang sedang/terakhir dibuka kini hijau tua penuh dengan tulisan putih, jelas berbeda dari laporan lain.',
+    'Cetak PDF: tampilan menunggu beranimasi (ikon bergerak, bar berjalan, penghitung detik) dan tanda ✓ "Tersimpan di Drive" saat selesai.'] },
   { v: '3.17.3', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
     'Pembersihan area: form dan riwayat menampilkan periode, jumlah laporan, total bahan, total hasil, dan excess/losses sejak pembersihan sebelumnya (mis. "1–19 Des · 8 laporan · Bahan 24.806 · Hasil 24.950 · Excess 144"). Total itu ikut dicatat di tab Pembersihan; pembersihan yang sudah tersimpan dihitung ulang dari laporan.'] },
   { v: '3.17.2', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [

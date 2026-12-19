@@ -8,6 +8,8 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.17.3', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
+    'Pembersihan area: form dan riwayat menampilkan periode, jumlah laporan, total bahan, total hasil, dan excess/losses sejak pembersihan sebelumnya (mis. "1–19 Des · 8 laporan · Bahan 24.806 · Hasil 24.950 · Excess 144"). Total itu ikut dicatat di tab Pembersihan; pembersihan yang sudah tersimpan dihitung ulang dari laporan.'] },
   { v: '3.17.2', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
     'Beranda Master: kartu Laporan terakhir dibuat ringkas (hasil · losses · losses bulan ini) dengan lencana oranye "⚠ n perlu tindakan". Ketuk lencana untuk daftar tindakan: laporan menunggu Final, laporan Final 7 hari terakhir yang belum dicetak PDF, kadar yang perlu pembersihan area, dan stok minus. Lencana hilang bila tidak ada tindakan. Kartu Captain dan Admin tidak berubah.'] },
   { v: '3.17.1', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [

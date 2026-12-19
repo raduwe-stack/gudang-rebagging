@@ -359,16 +359,25 @@ const Data = (() => {
     return Object.values(m).map((s) => ({ ...s, truk: s.truk.size, saldo: s.masuk - s.keluar })).sort((a, b) => b.saldo - a.saldo);
   }
   /** 3.17: ringkasan satu kadar sejak pembersihan terakhir (atau awal tahun): excess & losses laporan, saldo excess saat ini. */
-  function sejakBersih(t, B) {
-    const last = (t.pembersihan || []).filter((p) => prodKey(p.Bahan) === B).map((p) => d10(p.Tanggal)).sort().pop() || '';
+  function sejakBersih(t, B, sampai) {   // 3.17.3: sampai = tanggal pembersihan yang sudah tersimpan (periode = sejak pembersihan sebelumnya s/d tanggal itu)
+    const last = (t.pembersihan || []).filter((p) => prodKey(p.Bahan) === B && (!sampai || d10(p.Tanggal) < sampai)).map((p) => d10(p.Tanggal)).sort().pop() || '';
     const rr = rebagRows({ ...t, rebaggingLog: [] });
-    const thn = todayISO().slice(0, 4) + '-01-01';
+    const thn = (sampai || todayISO()).slice(0, 4) + '-01-01';
     const dari = last || thn;
-    const rows = rr.rows.filter((r) => r.bb && r.src === 'laporan' && r.Bahan === B && (last ? r.Tanggal > last : r.Tanggal >= thn));
+    const rows = rr.rows.filter((r) => r.bb && r.src === 'laporan' && r.Bahan === B && (last ? r.Tanggal > last : r.Tanggal >= thn) && (!sampai || r.Tanggal <= sampai));
     const ex = rows.reduce((s, r) => s + (r.excess || 0), 0);
     const ls = rows.reduce((s, r) => s + (r.excess ? 0 : Math.max(0, r.bahan - r.hasil)), 0);
+    const b = rows.reduce((s, r) => s + r.bahan, 0), h = rows.reduce((s, r) => s + r.hasil, 0);
+    const tg = rows.map((r) => r.Tanggal).sort();
     const sx = rr.saldo[B];
-    return { last, dari, n: rows.length, ex, ls, saldo: sx ? sx.saldo : 0, sejak: sx ? sx.sejak : '' };
+    return { last, dari, n: new Set(rows.map((r) => r.IDLaporan)).size, ex, ls, b, h, awal: tg[0] || '', akhir: tg[tg.length - 1] || '', saldo: sx ? sx.saldo : 0, sejak: sx ? sx.sejak : '' };
+  }
+  /** 3.17.3: "1–19 Des · 8 laporan · Bahan 24.806 · Hasil 24.950 · Excess 144" */
+  function periodeTeks(a, b) {
+    if (!a) return 'belum ada laporan';
+    const [ya, ma, da] = a.split('-'), [yb, mb, db] = b.split('-'), BL = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    if (a === b) return `${+da} ${BL[+ma - 1]}`;
+    return ya === yb && ma === mb ? `${+da}–${+db} ${BL[+mb - 1]}` : `${+da} ${BL[+ma - 1]} – ${+db} ${BL[+mb - 1]}`;
   }
 
   /**
@@ -388,5 +397,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, stokProduksi, batches, jenisKey, JENIS, isDel };
+    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, jenisKey, JENIS, isDel };
 })();

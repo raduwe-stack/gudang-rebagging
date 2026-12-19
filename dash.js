@@ -356,12 +356,23 @@ const Dash = (() => {
       <div data-rpane="r" style="max-height:55vh;overflow:auto">${rows.length ? perTanggal(rows) : '<p class="small muted">Belum ada pemakaian.</p>'}</div>
       <div data-rpane="b" hidden style="max-height:55vh;overflow:auto">${(() => { const ada = ked.filter((k) => sisaKed(k) > 0), habis = ked.filter((k) => !sisaKed(k));   // 3.17
         return `${ada.length ? `<div class="list" data-more>${ada.map(kedRow).join('')}</div>` : `<p class="small muted">${ked.length ? 'Semua kedatangan sudah habis.' : 'Tidak ada kedatangan.'}</p>`}${habisBox(habis.length, `<div class="list" data-more>${habis.map(kedRow).join('')}</div>`)}`; })()}</div>
-      ${bersihList.length ? `<h4 style="margin:12px 0 4px">Pembersihan area</h4><div class="list">${bersihList.map((p) => `<div class="item"><div class="body"><div class="t">${fmt.date(p.Tanggal)} · sisa fisik ${fmt.kg(p.SisaFisik)}</div>
+      ${bersihList.length ? `<h4 style="margin:12px 0 4px">Pembersihan area</h4><div class="list">${bersihList.map((p) => { const z = totBersih(t, B, p); return `<div class="item"><div class="body"><div class="t">${fmt.date(p.Tanggal)} · sisa fisik ${fmt.kg(p.SisaFisik)}</div>
+        <div class="s"><b>${esc(z)}</b></div>
         <div class="s">stok aplikasi ${fmt.kg(p.StokAplikasi)}${toNum(p.TierDitutup) ? ` · ${fmt.num(p.TierDitutup)} JB ditutup` : ''} · penyesuaian ${fmt.kg(p.Penyesuaian)}${p.Keterangan ? ' · ' + esc(p.Keterangan) : ''}</div></div>
-        <div class="r"><b class="num">${toNum(p.Bersih) >= 0 ? '+' : '−'}${fmt.num(Math.abs(toNum(p.Bersih)))}</b><div class="small muted">${toNum(p.Bersih) >= 0 ? 'excess' : 'losses'} bersih</div></div></div>`).join('')}</div>` : ''}
+        <div class="r"><b class="num">${toNum(p.Bersih) >= 0 ? '+' : '−'}${fmt.num(Math.abs(toNum(p.Bersih)))}</b><div class="small muted">${toNum(p.Bersih) >= 0 ? 'excess' : 'losses'} bersih</div></div></div>`; }).join('')}</div>` : ''}
       <p class="small muted">Ketuk tanggal untuk melihat rinciannya, lalu ketuk rincian untuk membuka laporannya.</p>
       ${App.ctx.user.peran === 'MASTER' ? `<button class="btn block" data-bersih="${esc(B)}" style="margin-bottom:8px">Pembersihan area ${esc(B)}</button>` : ''}
       <button class="btn block" data-a="close">Tutup</button>`, (sh) => sh.addEventListener('click', (e) => { const b = e.target.closest('[data-bersih]'); if (b) { closeSheet(); setTimeout(() => pembersihan(t, B), 50); } }));
+  }
+
+  /** 3.17.3: ringkasan periode satu pembersihan. Data tersimpan dipakai bila ada; pembersihan lama dihitung ulang dari laporan. */
+  function totBersih(t, B, p) {
+    const d10 = (v) => String(v || '').slice(0, 10);
+    const sx = (v) => (v >= 0 ? 'Excess ' : 'Losses ') + fmt.num(Math.abs(v));
+    let n, b, h, a, z;
+    if (String(p.TotalBahan ?? '') !== '') { n = toNum(p.JumlahLaporan); b = toNum(p.TotalBahan); h = toNum(p.TotalHasil); a = d10(p.Dari); z = d10(p.Sampai); }
+    else { const r = Data.sejakBersih(t, B, d10(p.Tanggal)); n = r.n; b = r.b; h = r.h; a = r.awal; z = r.akhir; }
+    return `${Data.periodeTeks(a, z)} · ${n} laporan · Bahan ${fmt.num(b)} · Hasil ${fmt.num(h)} · ${sx(h - b)}`;
   }
 
   /** 3.17: pembersihan area satu kadar (Master). Mini opname: sisa fisik dibanding stok aplikasi, saldo excess kembali 0. */
@@ -374,6 +385,7 @@ const Dash = (() => {
       <div class="row3 small" style="margin:8px 0"><div><div class="muted">Stok aplikasi</div><b class="num">${fmt.kg(stok)}</b><div class="muted">${jb} JB sisa</div></div>
         <div><div class="muted">Excess sejak ${r.last ? fmt.date(r.last) : 'awal tahun'}</div><b class="num">${fmt.kg(r.ex)}</b></div>
         <div><div class="muted">Losses sejak ${r.last ? fmt.date(r.last) : 'awal tahun'}</div><b class="num">${fmt.kg(r.ls)}</b></div></div>
+      <p class="small" style="margin:4px 0 8px"><b>${esc(Data.periodeTeks(r.awal, r.akhir))} · ${r.n} laporan · Bahan ${fmt.num(r.b)} · Hasil ${fmt.num(r.h)} · ${r.h - r.b >= 0 ? 'Excess' : 'Losses'} ${fmt.num(Math.abs(r.h - r.b))}</b></p>
       ${r.saldo > 0.5 ? `<p class="small">Saldo excess saat ini <b>${fmt.kg(r.saldo)}</b> (sejak ${fmt.date(r.sejak)}).</p>` : ''}
       <div class="field"><label>Tanggal pembersihan</label><input class="input" type="date" id="pbTgl" value="${todayISO()}"></div>
       <div class="field"><label>Sisa fisik di area (kg)</label><input class="input" type="number" inputmode="decimal" id="pbFisik" placeholder="0 jika area sudah kosong"></div>
@@ -396,7 +408,8 @@ const Dash = (() => {
         if (!tgl) return toast('Isi tanggal pembersihan', 'bad');
         const tutup = !!sh.querySelector('#pbTutup')?.checked;
         await Sync.enqueue('pembersihan', { Tanggal: tgl, Bahan: B, SisaFisik: toNum(v), TutupTier: tutup, Keterangan: ket, StokAplikasi: stok,
-          ExcessSejak: Math.round(r.ex * 1000) / 1000, LossesSejak: Math.round(r.ls * 1000) / 1000, SaldoExcess: Math.round(r.saldo * 1000) / 1000, Sejak: r.dari }, `Pembersihan area ${B}`);
+          ExcessSejak: Math.round(r.ex * 1000) / 1000, LossesSejak: Math.round(r.ls * 1000) / 1000, SaldoExcess: Math.round(r.saldo * 1000) / 1000, Sejak: r.dari,
+          TotalBahan: Math.round(r.b * 1000) / 1000, TotalHasil: Math.round(r.h * 1000) / 1000, JumlahLaporan: r.n, Dari: r.awal, Sampai: r.akhir }, `Pembersihan area ${B}`);
         closeSheet(); toast('Pembersihan area disimpan', 'ok'); App.refreshView();
       };
     });

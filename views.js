@@ -26,7 +26,7 @@ const Views = (() => {
       Laporan yang masih di antrean HP (belum tersimpan / belum dimuat) langsung tampil sebagai "sedang dikirim". */
   async function beranda(el, ctx) {
     const peran = ctx.user.peran, M = peran === 'MASTER', C = peran === 'CAPTAIN', A = peran === 'ADMIN';
-    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori']);
+    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori', 'tierDiambil', 'pembersihan']);
     const outbox = (await DB.all('outbox')).filter((x) => x.email === ctx.user.email);
     const pend = outbox.filter((x) => x.status === 'menunggu').length;
     const lastRefresh = await DB.kv('lastRefresh');
@@ -92,6 +92,25 @@ const Views = (() => {
       return `<div class="att tap" data-lap="${esc(l.IDLaporan)}"><div class="ic2 c6">${icon('clipboard')}</div><div class="b"><div class="t">${fmt.date(l.Tanggal)} · ${esc(l.Foreman)}</div>
         <div class="s">hasil ${fmt.kg(s.h)} · losses ${fmt.pct(s.pct, 2)}${l.Status === 'Dikembalikan' && l.CatatanMaster ? ' · ' + esc(l.CatatanMaster) : ''}</div></div>${aksi}</div>`; };
     // Admin: kartu laporan hari ini
+    // 3.17.2: Master — daftar "perlu tindakan" (lencana di kartu Laporan terakhir)
+    const tindakan = [];
+    if (M) {
+      const dg = (l) => String(l.Status).toLowerCase() === 'diganti';
+      belumFinal.filter((l) => !dg(l) && l.Status !== 'Dikembalikan').forEach((l) => tindakan.push({ href: `#/laporan?id=${l.IDLaporan}`, t: `Final-kan laporan ${fmt.date(l.Tanggal)}`, s: `${l.Foreman || ''} · ${l.IDLaporan}` }));
+      const pdfLog = t.histori.filter((h) => h.Aksi === 'Buat PDF').map((h) => String(h.Data || ''));
+      const batas = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+      t.laporan.filter((l) => final(l) && !dg(l) && String(l.Tanggal).slice(0, 10) >= batas).forEach((l) => {
+        const tp = Pdf.tglPanjang(l.Tanggal);
+        if (pdfLog.some((d) => d.includes(l.IDLaporan) || d.includes(tp + ' - Gabungan') || d.endsWith('· ' + tp + '.pdf'))) return;
+        tindakan.push({ href: `#/laporan?id=${l.IDLaporan}`, t: `Cetak PDF laporan ${fmt.date(l.Tanggal)}`, s: `${l.Foreman || ''} · ${l.IDLaporan}` });
+      });
+      const sx = Data.rebagRows({ ...t, rebaggingLog: [] }).saldo;
+      Data.stokBahan(t).forEach((x) => {
+        if (x.saldo < -0.5) tindakan.push({ href: '#/stok?tab=bahan', t: `Cek stok ${x.bahan} (minus)`, s: `saldo ${fmt.kg(x.saldo)}` });
+        else if (x.saldo <= 0.5 && sx[x.bahan] && sx[x.bahan].saldo > 0.5) tindakan.push({ href: '#/stok?tab=bahan', t: `Pembersihan area ${x.bahan}`, s: `stok habis · saldo excess ${fmt.kg(sx[x.bahan].saldo)}` });
+      });
+      Data.stokProduksi(t).filter((x) => x.saldo < -0.5).forEach((x) => tindakan.push({ href: '#/stok?tab=produksi', t: `Cek stok ${x.produk} (minus)`, s: `sisa ${fmt.kg(x.saldo)}` }));
+    }
     let heroA = '';
     if (A) {
       const draft = await DB.kv('draft_laporan');
@@ -105,7 +124,11 @@ const Views = (() => {
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · ${C ? 'Captain · lihat saja · ' : ''}data diperbarui ${fmt.ago(lastRefresh)}</p></div>
       ${pend ? `<div class="banner">${icon('cloudOff')}<span><b>${pend} data</b> menunggu dikirim${navigator.onLine ? '' : ' (offline)'}.</span><a class="btn sm" href="#/riwayat">Lihat</a></div>` : ''}
-      ${A ? heroA : `<a class="hero" style="display:block;text-decoration:none" href="#/laporan?tgl=${esc(tglAkhir)}"><small>LAPORAN TERAKHIR · ${esc(Pdf.hariTgl(tglAkhir))} ›</small><div class="r"><div><b>${fmt.ton(sT.h)}</b><small>hasil · ${lapAkhir.length} laporan</small></div>
+      ${M ? `<div class="hero hero-m" data-href="#/laporan?tgl=${esc(tglAkhir)}" style="cursor:pointer"><div class="hm-top"><small>LAPORAN TERAKHIR · ${esc(Pdf.hariTgl(tglAkhir))} ›</small>
+          ${tindakan.length ? `<button type="button" class="btn sm hb" data-tindakan>⚠ ${tindakan.length} perlu tindakan</button>` : ''}</div>
+        <div class="hm-num"><b>${fmt.ton(sT.h)}</b><span>·</span><b>losses ${fmt.pct(sT.pct, 2)}</b><span>·</span><b>bulan ini ${fmt.pct(sM.pct, 2)}</b></div>
+        <small>${lapAkhir.length} laporan · ketuk untuk membuka</small></div>`
+      : A ? heroA : `<a class="hero" style="display:block;text-decoration:none" href="#/laporan?tgl=${esc(tglAkhir)}"><small>LAPORAN TERAKHIR · ${esc(Pdf.hariTgl(tglAkhir))} ›</small><div class="r"><div><b>${fmt.ton(sT.h)}</b><small>hasil · ${lapAkhir.length} laporan</small></div>
         <div><b>${fmt.pct(sT.pct, 2)}</b><small>losses tanggal itu</small></div><div><b>${fmt.pct(sM.pct, 2)}</b><small>losses bulan ini</small></div></div></a>`}
       <div class="beranda-cols"><div><div class="h3x">Menu</div><div class="tiles">${tiles.join('')}</div></div>
       <div><div class="h3x">${A ? 'Laporan saya' : 'Laporan masuk'} <a href="#/laporan">Lihat semua</a></div>
@@ -114,6 +137,11 @@ const Views = (() => {
     </div>`;
     el.onclick = (e) => {
       const it = e.target.closest('[data-lap]'); if (it) Lap.detail(it.dataset.lap);
+      if (e.target.closest('[data-tindakan]')) {
+        return openSheet(`<h3>Perlu tindakan (${tindakan.length})</h3><div class="list">${tindakan.map((x) => `<a class="item" href="${esc(x.href)}" data-tutup><div class="body"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div><div class="r">›</div></a>`).join('')}</div>
+          <button class="btn block" style="margin-top:10px" onclick="closeSheet()">Tutup</button>`, (sh) => sh.addEventListener('click', (ev) => { if (ev.target.closest('[data-tutup]')) closeSheet(); }));
+      }
+      const hm = e.target.closest('.hero-m'); if (hm) location.hash = hm.dataset.href;
     };
   }
 

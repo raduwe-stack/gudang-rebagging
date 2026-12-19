@@ -571,3 +571,9 @@ body.lap-open .main .view{padding-right:calc(min(760px,52vw) + 48px)}}
 /* 3.17: laporan yang sedang/terakhir dibuka */
 .item.sel { box-shadow: inset 4px 0 0 #0B5A4A; background: rgba(11,90,74,.07); }
 [data-theme="dark"] .item.sel { box-shadow: inset 4px 0 0 #F39A1E; background: rgba(243,154,30,.08); }
+
+/* 3.17.2 kartu Master: angka besar + lencana tindakan */
+.hero-m .hm-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.hero-m .hm-top .hb{flex:none;font-weight:700}
+.hero-m .hm-num{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:8px 0 4px}
+.hero-m .hm-num b{display:inline;font-size:20px}.hero-m .hm-num span{opacity:.6}

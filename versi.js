@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.18.1', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
+    'Siap rebagging terbuka seketika: untuk Master, Captain, dan Admin daftar dihitung dari data yang sudah ada di perangkat (dulu menunggu server ±7 detik).',
+    'Viewer: salinan terakhir langsung tampil ("memperbarui…"), lalu diperbarui di belakang.',
+    'Server menyimpan hasil daftar sementara dan baru menghitung ulang bila ada data yang berubah.'] },
   { v: '3.18', tgl: '2026-12-19', jenis: 'Fitur', isi: [
     'Beranda Master di laptop muat satu layar (tata letak 4B): kartu Laporan terakhir dan daftar Perlu tindakan di atas, 12 kotak menu di kiri bawah, panel Stok belum direbagging + Laporan masuk di kanan. Sapaan pindah ke bilah hijau atas.',
     'Kotak menu gaya baru (Master & Captain): judul, angka utama besar, keterangan, dan ikon besar samar di pojok.',

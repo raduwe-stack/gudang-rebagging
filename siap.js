@@ -23,7 +23,54 @@ const Siap = (() => {
     }
   }
 
+  // 3.18.1: Master/Captain/Admin — dihitung dari data yang sudah ada di perangkat (sama dengan aturan server Viewer.gs), tanpa menunggu server
+  const TAMPIL_HARI = 14;
+  const d10 = (v) => String(v || '').slice(0, 10);
+  async function lokal() {
+    const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil', 'laporan', 'tim', 'blok']);
+    if (!t.produksi.length && !t.kedatangan.length) return null;   // cache belum terisi → pakai server
+    const del = (r) => !!String(r.Dihapus || '').trim();
+    const bd = new Date(Date.now() - TAMPIL_HARI * 864e5), batas = `${bd.getFullYear()}-${String(bd.getMonth() + 1).padStart(2, '0')}-${String(bd.getDate()).padStart(2, '0')}`;
+    const ambil = {}, ambilTgl = {};
+    t.batchDiambil.forEach((x) => { if (String(x.Hitung).toUpperCase() === 'TIDAK') return;
+      ambil[x.IDBatch] = (ambil[x.IDBatch] || 0) + toNum(x.QttDiambil); const tg = d10(x.Tanggal); if (tg > (ambilTgl[x.IDBatch] || '')) ambilTgl[x.IDBatch] = tg; });
+    const batch = [];
+    t.produksi.forEach((r) => {
+      if (!r.IDBatch || del(r)) return;
+      const jenis = String(r.Jenis).toUpperCase(), kemasan = String(r.Kemasan).toUpperCase(), asal = String(r.Asal || 'PRODUKSI').toUpperCase();
+      if (String(r.QC).toUpperCase() !== 'PASS' || asal === 'DIALIHKAN') return;
+      if (jenis === 'FG' && kemasan === 'SAK BARU') return;
+      const qtt = toNum(r.Qtt), a = ambil[r.IDBatch] || 0, sisa = Math.max(0, qtt - a), selesai = sisa <= 0.0001;
+      if (selesai && (ambilTgl[r.IDBatch] || d10(r.Tanggal)) < batas) return;
+      batch.push({ id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), produk: prodKey(r.Produk), jenis: jenis === 'SB' ? 'SB' : 'FG_SEMENTARA', qtt, ambil: a, sisa, selesai });
+    });
+    const ked = {};
+    t.kedatangan.forEach((k) => { if (!k.ID || del(k) || String(k.Status).trim().toLowerCase() !== 'ready') return;
+      ked[k.ID] = { id: k.ID, tanggal: d10(k['Tanggal datang']), bahan: prodKey(k.Bahan), plat: String(k.Plat || ''), tier: [] }; });
+    const diambil = new Set(t.tierDiambil.map((x) => x.IDKedatangan + '|' + x.KodeTier));
+    t.tier.forEach((x) => { const k = ked[x['ID Kedatangan']]; if (!k || del(x)) return;
+      const dk = d10(x.Dikerjakan), kode = String(x['Kode tier'] || '');
+      k.tier.push({ kode, urutan: toNum(x.Urutan), berat: toNum(x['Berat (kg)']), selesai: !!dk || diambil.has(k.id + '|' + kode), dikerjakan: dk }); });
+    const bahan = Object.values(ked).filter((k) => {
+      if (!k.tier.length) return false;
+      k.tier.sort((a, b) => a.urutan - b.urutan);
+      const terakhir = k.tier.reduce((m, x) => (x.dikerjakan > m ? x.dikerjakan : m), k.tanggal);
+      return k.tier.some((x) => !x.selesai) || terakhir >= batas;
+    });
+    return { batch, bahan, tampilHari: TAMPIL_HARI, _diambil: (await DB.kv('lastRefresh')) || Date.now(), _lokal: true };
+  }
+
   async function page(el) {
+    const login = App.ctx.user && App.ctx.user.peran !== 'VIEWER';
+    if (login) { const d = await lokal().catch(() => null); if (d) return draw(el, d); }
+    // Viewer (atau cache belum ada): salinan terakhir langsung tampil, lalu diperbarui di belakang
+    const c = await DB.kv('siap');
+    const diSiap = () => /^#\/siap/.test(location.hash) || (!location.hash && !login);
+    if (c) {
+      draw(el, { ...c, _baru: true });
+      ambil().then((d) => { if (!d._offline && diSiap() && el.querySelector('[data-q]') !== document.activeElement) draw(el, d); }).catch(() => {});
+      return;
+    }
     el.innerHTML = `<div class="view"><div class="view-head"><h1>Siap rebagging</h1><p>Memuat…</p></div>${skeleton()}</div>`;
     let d;
     try { d = await ambil(); }
@@ -45,7 +92,7 @@ const Siap = (() => {
     const produk = Object.keys(per).sort();
 
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>${App.ctx.user?.peran === 'ADMIN' ? 'Data' : 'Siap rebagging'}</h1><p>${d._offline ? '<span class="badge warn">offline</span> data terakhir ' : 'Diperbarui '}${fmt.ago(d._diambil)}</p></div>
+      <div class="view-head"><h1>${App.ctx.user?.peran === 'ADMIN' ? 'Data' : 'Siap rebagging'}</h1><p>${d._offline ? '<span class="badge warn">offline</span> data terakhir ' : 'Diperbarui '}${fmt.ago(d._diambil)}${d._baru ? ' · memperbarui…' : ''}</p></div>
       <div class="seg" style="margin-bottom:12px">
         <button data-tab="batch" class="${st.tab === 'batch' ? 'on' : ''}">Produk (${nB} batch)</button>
         <button data-tab="bahan" class="${st.tab === 'bahan' ? 'on' : ''}">Bahan baku (${nJB} JB)</button></div>
@@ -74,5 +121,5 @@ const Siap = (() => {
     qi.oninput = () => { st.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { draw(el, d); const n = $('[data-q]', el); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 300); };
   }
 
-  return { page };
+  return { page, lokal };
 })();

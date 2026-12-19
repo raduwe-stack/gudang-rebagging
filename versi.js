@@ -8,6 +8,8 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.17.1', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
+    'Beranda: kartu "Hari ini" diganti "Laporan terakhir". Isinya memakai tanggal laporan terbaru (mis. laporan kemarin yang dibuat pagi ini) dan bisa diketuk untuk membuka laporan tanggal itu.'] },
   { v: '3.17', tgl: '2026-12-19', jenis: 'Fitur', isi: [
     'Tim divisi selain Rebagging tidak lagi punya skema dan target (tidak masuk KPI). Skema otomatis Harian/Training hanya untuk tim Rebagging.',
     'Rincian laporan lebih ringkas: plat truk ditulis sekali, tier tampil sebagai kotak kecil "1A · 1.006", batch juga ringkas.',

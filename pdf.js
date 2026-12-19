@@ -233,5 +233,5 @@ const Pdf = (() => {
     await simpan('rekap', nama, dok(nama, isi));
   }
 
-  return { harian, laporan, rekap, tglPanjang, susun, data };
+  return { harian, laporan, rekap, tglPanjang, susun, data, hariTgl: (t) => { const [, m, d] = String(t).slice(0, 10).split('-'); return `${namaHari(t)}, ${+d} ${BULAN[+m - 1].slice(0, 3)}`; } };
 })();

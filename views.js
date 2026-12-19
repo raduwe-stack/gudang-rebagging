@@ -35,7 +35,10 @@ const Views = (() => {
       || (x.status === 'terkirim' && Date.now() - (x.sentAt || 0) < 15 * 60 * 1000 && x.ref && !ada.has(x.ref)))).sort((a, b) => b.createdAt - a.createdAt);
     const rows = Data.rebagRows(t).rows;
     const today = todayISO(), month = today.slice(0, 7);
-    const sT = sum(rows.filter((r) => r.Tanggal === today));
+    // 3.17.1: kartu "Laporan terakhir" = tanggal laporan terbaru (laporan biasanya dibuat keesokan paginya)
+    const tglAkhir = t.laporan.filter((l) => l.Status !== 'Draft' && String(l.Status).toLowerCase() !== 'diganti').map((l) => String(l.Tanggal).slice(0, 10)).filter((d) => d && d <= today).sort().pop() || today;
+    const sT = sum(rows.filter((r) => r.Tanggal === tglAkhir));
+    const lapAkhir = t.laporan.filter((l) => String(l.Tanggal).slice(0, 10) === tglAkhir && l.Status !== 'Draft' && String(l.Status).toLowerCase() !== 'diganti');
     const sM = sum(rows.filter((r) => r.Tanggal.slice(0, 7) === month));
     const kedM = t.kedatangan.filter((k) => !Data.isDel(k) && String(k['Tanggal datang']).slice(0, 7) === month);
     const kedIds = new Set(kedM.map((k) => k.ID));
@@ -102,8 +105,8 @@ const Views = (() => {
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · ${C ? 'Captain · lihat saja · ' : ''}data diperbarui ${fmt.ago(lastRefresh)}</p></div>
       ${pend ? `<div class="banner">${icon('cloudOff')}<span><b>${pend} data</b> menunggu dikirim${navigator.onLine ? '' : ' (offline)'}.</span><a class="btn sm" href="#/riwayat">Lihat</a></div>` : ''}
-      ${A ? heroA : `<div class="hero"><small>HARI INI</small><div class="r"><div><b>${fmt.ton(sT.h)}</b><small>hasil · ${lapToday.length} laporan</small></div>
-        <div><b>${fmt.pct(sT.pct, 2)}</b><small>losses hari ini</small></div><div><b>${fmt.pct(sM.pct, 2)}</b><small>losses bulan ini</small></div></div></div>`}
+      ${A ? heroA : `<a class="hero" style="display:block;text-decoration:none" href="#/laporan?tgl=${esc(tglAkhir)}"><small>LAPORAN TERAKHIR · ${esc(Pdf.hariTgl(tglAkhir))} ›</small><div class="r"><div><b>${fmt.ton(sT.h)}</b><small>hasil · ${lapAkhir.length} laporan</small></div>
+        <div><b>${fmt.pct(sT.pct, 2)}</b><small>losses tanggal itu</small></div><div><b>${fmt.pct(sM.pct, 2)}</b><small>losses bulan ini</small></div></div></a>`}
       <div class="beranda-cols"><div><div class="h3x">Menu</div><div class="tiles">${tiles.join('')}</div></div>
       <div><div class="h3x">${A ? 'Laporan saya' : 'Laporan masuk'} <a href="#/laporan">Lihat semua</a></div>
         ${sKirim}${recent.map(lapItem).join('') || (sKirim ? '' : emptyState('clipboard', 'Belum ada laporan', ''))}

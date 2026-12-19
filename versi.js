@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.18', tgl: '2026-12-19', jenis: 'Fitur', isi: [
+    'Beranda Master di laptop muat satu layar (tata letak 4B): kartu Laporan terakhir dan daftar Perlu tindakan di atas, 12 kotak menu di kiri bawah, panel Stok belum direbagging + Laporan masuk di kanan. Sapaan pindah ke bilah hijau atas.',
+    'Kotak menu gaya baru (Master & Captain): judul, angka utama besar, keterangan, dan ikon besar samar di pojok.',
+    'Panel "Stok belum direbagging" dengan tab Produk jadi (SB + FG sak sementara, bagian oranye = menunggu QC) dan Bahan baku (per kadar). 4 teratas + "n lainnya"; ketuk baris untuk membuka rinciannya di Stok. Tab terakhir diingat.',
+    'Efek timbul saat kursor di atas kotak, kartu Laporan terakhir, baris tindakan, stok, dan laporan; di HP efek tekan.',
+    'Perbaikan: nama pengguna yang diubah di spreadsheet langsung tampil di HP tanpa harus menutup aplikasi.'] },
   { v: '3.17.4', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
     'Daftar laporan: laporan yang sedang/terakhir dibuka kini hijau tua penuh dengan tulisan putih, jelas berbeda dari laporan lain.',
     'Cetak PDF: tampilan menunggu beranimasi (ikon bergerak, bar berjalan, penghitung detik) dan tanda ✓ "Tersimpan di Drive" saat selesai.'] },

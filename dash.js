@@ -235,6 +235,8 @@ const Dash = (() => {
         <p class="small muted" style="margin:10px 0 0">Ketuk nama produk untuk melihat batch dan riwayat rebagging. Produksi = Qtt batch SB dan FG sak sementara yang tidak reject (termasuk menunggu QC). Sudah direbagging = jumlah yang diambil laporan per ID batch, termasuk kolom Rebagging aplikasi A. FG sak baru tidak dihitung karena tidak perlu rebagging. Satuan kg.</p>
       </div>`}
     </div>`;
+    // 3.18: dari Beranda (panel stok) langsung membuka rincian satu produk / kadar, sekali saja
+    if (ctx.query.buka) { const nm = ctx.query.buka; history.replaceState(null, '', '#/stok?tab=' + tab); if (tab === 'bahan') riwayatBahan(t, nm); else riwayatProduk(t, nm); }
     el.onclick = async (e) => {
       const b = e.target.closest('[data-tab]'); if (b) { location.hash = '#/stok?tab=' + b.dataset.tab; return; }
       const pr = e.target.closest('[data-prod]'); if (pr) return riwayatProduk(t, pr.dataset.prod);

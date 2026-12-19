@@ -26,7 +26,7 @@ const Views = (() => {
       Laporan yang masih di antrean HP (belum tersimpan / belum dimuat) langsung tampil sebagai "sedang dikirim". */
   async function beranda(el, ctx) {
     const peran = ctx.user.peran, M = peran === 'MASTER', C = peran === 'CAPTAIN', A = peran === 'ADMIN';
-    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori', 'tierDiambil', 'pembersihan']);
+    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori', 'tierDiambil', 'pembersihan', 'catatan', 'master']);
     const outbox = (await DB.all('outbox')).filter((x) => x.email === ctx.user.email);
     const pend = outbox.filter((x) => x.status === 'menunggu').length;
     const lastRefresh = await DB.kv('lastRefresh');
@@ -52,30 +52,30 @@ const Views = (() => {
     const rAktif = t.roster.filter((r) => String(r.Aktif).toUpperCase() !== 'TIDAK').length;
     let kerjaBuka = 0; if (M || C) { try { kerjaBuka = (await Karung.load()).kerja.filter((k) => !k.tutup).length; } catch (e) { /* tabel karung belum ada */ } }
     const hariIni = t.histori.filter((h) => String(h.Waktu).slice(0, 10) === today).length;
+    // 3.18: Master & Captain — kotak gaya B (judul, angka utama, keterangan, ikon besar samar di pojok)
+    const tileB = (href, ic, cl, n, big, v) => `<a class="tile tb t-${cl}" href="${href}"><div class="n">${n}</div><div class="tb-a"><b>${big}</b><span class="v">${v}</span></div><span class="wm">${icon(ic)}</span></a>`;
+    const tonS = (kg) => fmt.num(Math.round((Number(kg) || 0) / 100) / 10) + ' t';
+    const tungguFinal = belumFinal.filter((l) => l.Status !== 'Dikembalikan' && String(l.Status).toLowerCase() !== 'diganti').length;
+    const catHari = (t.catatan || []).filter((c) => String(c.Tanggal).slice(0, 10) === today && !Data.isDel(c)).length;
+    const prodAktif = (t.master || []).filter((r) => String(r.Produk || '').trim() && String(r.Aktif).toUpperCase() !== 'TIDAK').length;
+    const siapKg = siap.reduce((s, b) => s + b.sisa, 0);
+    const T = {
+      laporan: tileB('#/laporan', 'clipboard', 'c2', 'Laporan', tungguFinal, tungguFinal ? 'menunggu Final' : 'semua Final'),
+      ked: tileB('#/kedatangan', 'truck', 'c1', 'Kedatangan', tonS(beratM), `${kedM.length} truk bulan ini`),
+      qc: tileB('#/produksi', 'shield', 'c3', 'Produksi &amp; QC', tungguQc.length, 'batch menunggu QC'),
+      stok: tileB('#/stok', 'box', 'c4', 'Stok', tonS(siapKg), 'siap rebagging'),
+      dash: tileB('#/dashboard', 'chart', 'c2', 'Dashboard', fmt.pct(sM.pct, 2), 'losses bulan ini'),
+      kpi: tileB('#/kpi', 'target', 'c1', 'KPI', tungguFinal, M ? 'menunggu persetujuan' : 'nilai bulanan · belum Final'),
+      karung: tileB('#/karung', 'box', 'c4', 'Karung &amp; sortir', kerjaBuka, 'pekerjaan buka'),
+      roster: tileB(M ? '#/master?tab=roster' : '#/roster', 'users', 'c2', 'Roster', rBaru && M ? rBaru : rAktif, rBaru && M ? 'nama baru' : 'nama aktif'),
+      antrean: tileB('#/riwayat', 'cloud', 'c5', 'Antrean', pend, pend ? 'belum terkirim' : 'semua terkirim'),
+      catatan: tileB('#/input/catatan', 'note', 'c3', 'Catatan', catHari, 'catatan hari ini'),
+      master: tileB('#/master', 'list', 'c1', 'Master data', prodAktif, 'produk aktif'),
+      histori: tileB('#/histori', 'clock', 'c6', 'Histori', hariIni, 'perubahan hari ini')
+    };
     const tile = (href, ic, cl, n, v, bd) => `<a class="tile" href="${href}">${bd ? `<span class="bdg">${bd}</span>` : ''}<div class="ic2 ${cl}">${icon(ic)}</div><div class="n">${n}</div><div class="v">${v}</div></a>`;
-    const tiles = M ? [
-      tile('#/laporan', 'clipboard', 'c2', 'Laporan', belumFinal.length ? `${belumFinal.length} menunggu Final` : 'semua Final', belumFinal.length),
-      tile('#/kedatangan', 'truck', 'c1', 'Kedatangan', `${fmt.ton(beratM)} · ${kedM.length} truk`),
-      tile('#/produksi', 'shield', 'c3', 'Produksi &amp; QC', tungguQc.length ? `${tungguQc.length} menunggu QC` : 'QC lengkap', tungguQc.length),
-      tile('#/stok', 'box', 'c4', 'Stok', `${fmt.ton(siap.reduce((s, b) => s + b.sisa, 0))} siap rebag`),
-      tile('#/dashboard', 'chart', 'c6', 'Dashboard', `losses ${fmt.pct(sM.pct, 2)}`),
-      tile('#/kpi', 'target', 'c1', 'KPI', 'nilai &amp; persetujuan'),
-      tile('#/karung', 'box', 'c4', 'Karung &amp; sortir', `${kerjaBuka} pekerjaan buka`),
-      tile('#/master?tab=roster', 'users', 'c2', 'Roster', rBaru ? `${rBaru} nama baru` : `${rAktif} nama`, rBaru),
-      tile('#/riwayat', 'cloud', 'c5', 'Antrean', pend ? `${pend} belum terkirim` : 'semua terkirim', pend),
-      tile('#/input/catatan', 'note', 'c3', 'Catatan', 'per divisi'),
-      tile('#/master', 'list', 'c6', 'Master data', 'produk · roster'),
-      tile('#/histori', 'clock', 'c6', 'Histori', hariIni ? `${hariIni} perubahan hari ini` : 'catatan perubahan')]
-      : C ? [
-      tile('#/laporan', 'clipboard', 'c2', 'Laporan', belumFinal.length ? `${belumFinal.length} belum Final` : 'semua Final'),
-      tile('#/dashboard', 'chart', 'c6', 'Dashboard', `losses ${fmt.pct(sM.pct, 2)}`),
-      tile('#/kpi', 'target', 'c1', 'KPI', 'nilai bulanan'),
-      tile('#/stok', 'box', 'c4', 'Stok', `${fmt.ton(siap.reduce((s, b) => s + b.sisa, 0))} siap rebag`),
-      tile('#/produksi', 'shield', 'c3', 'Produksi &amp; QC', tungguQc.length ? `${tungguQc.length} menunggu QC` : 'QC lengkap'),
-      tile('#/kedatangan', 'truck', 'c1', 'Kedatangan', `${fmt.ton(beratM)} · ${kedM.length} truk`),
-      tile('#/karung', 'box', 'c4', 'Karung &amp; sortir', `${kerjaBuka} pekerjaan buka`),
-      tile('#/roster', 'users', 'c2', 'Roster', `${rAktif} nama`),
-      tile('#/histori', 'clock', 'c6', 'Histori', hariIni ? `${hariIni} perubahan hari ini` : 'catatan perubahan')]
+    const tiles = M ? ['laporan', 'ked', 'qc', 'stok', 'dash', 'kpi', 'karung', 'roster', 'antrean', 'catatan', 'master', 'histori'].map((k) => T[k])
+      : C ? ['laporan', 'dash', 'kpi', 'stok', 'qc', 'ked', 'karung', 'roster', 'histori'].map((k) => T[k])
       : [
       tile('#/input/laporan', 'plus', 'c2', 'Buat laporan', 'hari ini / tanggal lain'),
       tile('#/laporan', 'clipboard', 'c6', 'Laporan', 'laporan saya'),
@@ -121,7 +121,43 @@ const Views = (() => {
       heroA = `<div class="hero"><small>LAPORAN HARI INI · ${esc(fmt.date(today))}</small><div class="hs">${esc(st)}</div>
         <a class="btn sm hb" href="#/${lapA && !kirimHari ? 'laporan' : 'input/laporan'}">${lapA && !kirimHari ? 'Lihat laporan' : draft && draft.Tanggal === today ? 'Lanjutkan laporan' : 'Buat laporan'} →</a></div>`;
     }
-    el.innerHTML = `<div class="view">
+    // 3.18: panel "Stok belum direbagging" (tab Produk jadi | Bahan baku), 4 teratas + "n lainnya"
+    const stokPJ = () => { const g = {};
+      B.forEach((b) => { if (b.qc === 'REJECT' || b.jenis === 'FG_BARU' || b.asal === 'DIALIHKAN' || b.sisa <= 0.0001) return;
+        const o = g[b.produk] = g[b.produk] || { nama: b.produk, siap: 0, tunggu: 0, n: 0, jenis: new Set() };
+        if (b.bisaRebag) o.siap += b.sisa; else if (b.status === 'Menunggu QC') o.tunggu += b.sisa; else return;
+        o.n++; o.jenis.add(b.jenisLabel); });
+      return Object.values(g).map((o) => ({ ...o, ket: `${[...o.jenis].join(' + ')} · ${o.n} batch`, href: '#/stok?tab=produksi&buka=' + encodeURIComponent(o.nama) })); };
+    const stokBB = () => Data.stokBahan(t).filter((x) => x.saldo > 0.5).map((x) => ({ nama: x.bahan, siap: x.saldo, tunggu: 0,
+      ket: `${Math.max(0, x.jbMasuk - x.jbKeluar)} tier tersisa`, href: '#/stok?tab=bahan&buka=' + encodeURIComponent(x.bahan) }));
+    const stokHtml = (tab) => {
+      const L = (tab === 'bb' ? stokBB() : stokPJ()).sort((a, b) => b.siap + b.tunggu - a.siap - a.tunggu);
+      const tot = L.reduce((s, x) => s + x.siap, 0), tg = L.reduce((s, x) => s + x.tunggu, 0), mx = Math.max(1, ...L.map((x) => x.siap + x.tunggu));
+      return `<div class="h3x">Stok belum direbagging <a href="#/stok?tab=${tab === 'bb' ? 'bahan' : 'produksi'}">Stok ›</a></div>
+        <div class="seg bm-seg"><button type="button" class="${tab === 'bb' ? '' : 'on'}" data-stab="pj">Produk jadi</button><button type="button" class="${tab === 'bb' ? 'on' : ''}" data-stab="bb">Bahan baku</button></div>
+        <div class="bm-tot"><b>${tonS(tot).replace(' t', ' ton')}</b><span>${tab === 'bb' ? `${L.length} kadar` : 'siap'}${tg > 0.5 ? ` · <em>+${tonS(tg)} menunggu QC</em>` : ''}</span></div>
+        ${L.length ? L.slice(0, 4).map((x) => `<a class="bm-row" href="${esc(x.href)}"><div class="bm-rt"><b>${esc(x.nama)}</b><span><b>${tonS(x.siap)}</b>${x.tunggu > 0.5 ? ` <em>+${tonS(x.tunggu)}</em>` : ''}</span></div>
+          <div class="bm-bar"><i style="width:${(x.siap / mx * 100).toFixed(1)}%"></i>${x.tunggu > 0.5 ? `<i class="q" style="width:${(x.tunggu / mx * 100).toFixed(1)}%"></i>` : ''}</div><div class="bm-ket">${esc(x.ket)}</div></a>`).join('')
+          : `<p class="small muted" style="margin:10px 0">${tab === 'bb' ? 'Tidak ada bahan baku tersisa.' : 'Tidak ada produk jadi menunggu rebagging.'}</p>`}
+        ${L.length > 4 ? `<a class="bm-more" href="#/stok?tab=${tab === 'bb' ? 'bahan' : 'produksi'}">+ ${L.length - 4} lainnya ›</a>` : ''}`; };
+    const stokTab = () => (localStorage.getItem('rb_stoktab') === 'bb' ? 'bb' : 'pj');
+    const tindHtml = !M ? '' : `<div class="card bm-tind${tindakan.length ? '' : ' nol'}"><div class="h3x">${tindakan.length ? `⚠ Perlu tindakan (${tindakan.length})` : '✓ Tidak ada yang perlu ditindak'}${tindakan.length > 3 ? '<a href="javascript:void 0" data-tindakan>Semua ›</a>' : ''}</div>
+      ${tindakan.slice(0, 3).map((x) => `<a class="bm-ti" href="${esc(x.href)}"><span class="ic2 c2">${icon(/PDF/.test(x.t) ? 'note' : 'box')}</span><span class="b"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></span><span class="r">›</span></a>`).join('')}
+      ${tindakan.length ? '' : '<p class="small muted" style="margin:0">Semua laporan sudah Final dan dicetak.</p>'}</div>`;
+    const heroMC = `<div class="hero hero-m bm-hero" data-href="#/laporan?tgl=${esc(tglAkhir)}"><small>LAPORAN TERAKHIR · ${esc(Pdf.hariTgl(tglAkhir))} ›</small>
+        <div class="hm-big">${fmt.ton(sT.h)}</div>
+        <div class="hm-st"><div><b>${fmt.pct(sT.pct, 2)}</b><small>losses</small></div><div><b>${fmt.pct(sM.pct, 2)}</b><small>losses bulan ini</small></div><div><b>${lapAkhir.length}</b><small>laporan</small></div></div></div>`;
+    if (M || C) {
+      const cr = $('#crumb'); if (cr) cr.classList.add('hai'), cr.textContent = `Halo, ${ctx.user.nama} · ${fmt.dateLong(today)} · data diperbarui ${fmt.ago(lastRefresh)}`;
+      el.innerHTML = `<div class="view bmv">
+      <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · ${C ? 'Captain · lihat saja · ' : ''}data diperbarui ${fmt.ago(lastRefresh)}</p></div>
+      ${pend ? `<div class="banner">${icon('cloudOff')}<span><b>${pend} data</b> menunggu dikirim${navigator.onLine ? '' : ' (offline)'}.</span><a class="btn sm" href="#/riwayat">Lihat</a></div>` : ''}
+      <div class="bm${M ? '' : ' cap'}">${heroMC}${tindHtml}
+        <div class="bm-tiles"><div class="h3x bm-mob">Menu</div><div class="tiles">${tiles.join('')}</div></div>
+        <div class="bm-side"><div class="card bm-stok" id="bmStok">${stokHtml(stokTab())}</div>
+          <div class="card bm-lap"><div class="h3x">Laporan masuk <a href="#/laporan">Lihat semua</a></div><div class="bm-lapl">${sKirim}${recent.map(lapItem).join('') || (sKirim ? '' : emptyState('clipboard', 'Belum ada laporan', ''))}</div></div></div>
+      </div></div>`;
+    } else el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Halo, ${esc(ctx.user.nama)}</h1><p>${fmt.dateLong(today)} · ${C ? 'Captain · lihat saja · ' : ''}data diperbarui ${fmt.ago(lastRefresh)}</p></div>
       ${pend ? `<div class="banner">${icon('cloudOff')}<span><b>${pend} data</b> menunggu dikirim${navigator.onLine ? '' : ' (offline)'}.</span><a class="btn sm" href="#/riwayat">Lihat</a></div>` : ''}
       ${M ? `<div class="hero hero-m" data-href="#/laporan?tgl=${esc(tglAkhir)}" style="cursor:pointer"><div class="hm-top"><small>LAPORAN TERAKHIR · ${esc(Pdf.hariTgl(tglAkhir))} ›</small>
@@ -137,6 +173,8 @@ const Views = (() => {
     </div>`;
     el.onclick = (e) => {
       const it = e.target.closest('[data-lap]'); if (it) Lap.detail(it.dataset.lap);
+      const st = e.target.closest('[data-stab]');
+      if (st) { localStorage.setItem('rb_stoktab', st.dataset.stab); $('#bmStok', el).innerHTML = stokHtml(st.dataset.stab); return; }
       if (e.target.closest('[data-tindakan]')) {
         return openSheet(`<h3>Perlu tindakan (${tindakan.length})</h3><div class="list">${tindakan.map((x) => `<a class="item" href="${esc(x.href)}" data-tutup><div class="body"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.s)}</div></div><div class="r">›</div></a>`).join('')}</div>
           <button class="btn block" style="margin-top:10px" onclick="closeSheet()">Tutup</button>`, (sh) => sh.addEventListener('click', (ev) => { if (ev.target.closest('[data-tutup]')) closeSheet(); }));

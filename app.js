@@ -123,7 +123,7 @@ const App = (() => {
     if (ROUTE_ROLES[route] && !ROUTE_ROLES[route].includes(ctx.user.peran)) { location.hash = '#/' + home(); return; }
     renderNav();
     const label = NAV.find((n) => n.id === route)?.label || '';
-    $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
+    $('#crumb').classList.remove('hai'); $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
     try { await ROUTES[route](el); moreAll(el); } catch (err) { console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
     window.scrollTo({ top: 0 });
   }
@@ -252,6 +252,11 @@ const App = (() => {
       if (e.type === 'queue') { updateNet(); if (currentRoute() === 'beranda') refreshView(); }   // 3.16: laporan baru langsung tampil "sedang dikirim"
       if (e.type === 'data') {
         ctx.boot = await DB.kv('boot');
+        // 3.18: nama pengguna yang diubah di spreadsheet langsung terpakai (dulu baru setelah aplikasi ditutup penuh)
+        const u = await DB.kv('user');
+        if (u && ctx.user && u.email === ctx.user.email && (u.nama !== ctx.user.nama || u.peran !== ctx.user.peran)) {
+          ctx.user = { ...ctx.user, ...u, picture: u.picture || ctx.user.picture }; await DB.kv('user', ctx.user); renderNav();
+        }
         if (!currentRoute().startsWith('input/')) refreshView();   // jangan ganggu form yang sedang diisi
       }
       if (e.type === 'sent') {   // 3.8.2: langsung saat server menerima, sebelum data dimuat ulang

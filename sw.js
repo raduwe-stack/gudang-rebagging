@@ -7,12 +7,13 @@
      data & antrean offline dikelola di IndexedDB oleh sync.js.
    - Naikkan VERSION setiap kali file aplikasi diubah agar HP mengambil versi baru.
    ============================================================ */
-const VERSION = 'rb-v3.18.1';
+const VERSION = 'rb-v3.18.2';
 const SHELL = [
   './', 'index.html', 'styles.css', 'tema.css', 'config.js', 'ui.js', 'db.js', 'auth.js', 'api.js',
   'sync.js', 'forms.js', 'data.js', 'charts.js', 'views.js', 'dash.js', 'kpi.js', 'produksi.js', 'laporan.js', 'siap.js', 'karung.js', 'master.js', 'pdf.js', 'versi.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'icons/logo.png', 'icons/logo-white.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
+  'icons/logo.png', 'icons/logo-white.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
+  'icons/tunas-l.png', 'icons/tunas-c.png', 'icons/tunas-r.png', 'icons/urp-teks.png'
 ];
 
 self.addEventListener('install', (e) => {

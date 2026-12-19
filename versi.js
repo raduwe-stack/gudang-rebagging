@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.18.2', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
+    'Animasi pembuka di HP dan laptop: tunas URP tumbuh dari bawah, bercabang 3, lalu tulisan URP muncul.',
+    'Layar pembuka tetap tampil dengan keterangan proses (memeriksa / mengirim / memuat data, hitungan detik) dan logo berkilau sampai data terbaru siap, jadi saat masuk aplikasi data sudah terbaru. Offline langsung membuka data tersimpan; tombol "Masuk sekarang" muncul setelah 8 detik; batas tunggu 45 detik.',
+    'Login pertama: layar yang sama tampil selama semua data dimuat.',
+    'Warna layar awal Android (splash) disamakan hijau.'] },
   { v: '3.18.1', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
     'Siap rebagging terbuka seketika: untuk Master, Captain, dan Admin daftar dihitung dari data yang sudah ada di perangkat (dulu menunggu server ±7 detik).',
     'Viewer: salinan terakhir langsung tampil ("memperbarui…"), lalu diperbarui di belakang.',

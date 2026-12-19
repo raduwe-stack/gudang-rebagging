@@ -1,6 +1,52 @@
 /* ============================================================
    FILE: app.js — Inti aplikasi: login, navigasi, status online, router
    ============================================================ */
+/* 3.18.2: animasi pembuka. Logo tumbuh ±1,4 dtk; bila data belum siap, logo berkilau + keterangan proses sampai siap.
+   Data dianggap siap = pemeriksaan/muat data pertama ke server selesai (atau offline → pakai data tersimpan). */
+const Intro = (() => {
+  const el = () => document.getElementById('intro');
+  const MIN = 1400;
+  let t0 = performance.now(), aktif = !!document.getElementById('intro'), tLama = null, tLewati = null, tBatas = null, tDetik = null, teksNow = '';
+  function teks(t, sub) {
+    if (!aktif) return; teksNow = t;
+    const a = document.getElementById('introTx'), b = document.getElementById('introSub');
+    if (a) a.textContent = t; if (b && sub !== undefined) b.textContent = sub || '\u00a0';
+  }
+  function jadwal(lama) {
+    clearTimeout(tLama); clearTimeout(tLewati); clearTimeout(tBatas); clearInterval(tDetik);
+    tLama = setTimeout(() => { if (aktif) el()?.classList.add('lama'); }, lama ? 0 : 1500);
+    tLewati = setTimeout(() => { const b = document.getElementById('introLewati'); if (aktif && b) b.hidden = false; }, 8000);
+    tBatas = setTimeout(() => { if (aktif) selesai('Jaringan lambat · membuka data tersimpan', true); }, 45000);
+    const mulai = Date.now();
+    tDetik = setInterval(() => { const b = document.getElementById('introSub'); if (aktif && b && Date.now() - mulai > 2500) b.textContent = `${Math.round((Date.now() - mulai) / 1000)} detik${Date.now() - mulai > 10000 ? ' · sinyal lambat, tetap memuat' : ''}`; }, 500);
+  }
+  /** Tampilkan lagi (mis. sesudah login pertama: muat semua data). */
+  function mulai(t) {
+    const e = el(); if (!e) return;
+    aktif = true; t0 = performance.now() - MIN;   // logo langsung utuh (tanpa animasi tumbuh)
+    e.classList.remove('hidden', 'keluar', 'siap');
+    e.querySelectorAll('.lg img').forEach((i) => { i.style.animation = 'none'; i.style.clipPath = 'none'; i.style.opacity = 1; i.style.transform = 'none'; });
+    teks(t || 'Memuat data…', ''); jadwal(true);
+  }
+  function selesai(pesan, cepat) {
+    if (!aktif) return; aktif = false;
+    clearTimeout(tLama); clearTimeout(tLewati); clearTimeout(tBatas); clearInterval(tDetik);
+    const e = el(); if (!e) return;
+    const sisa = Math.max(0, MIN - (performance.now() - t0));
+    setTimeout(() => {
+      e.classList.add('siap'); e.classList.remove('lama');
+      const a = document.getElementById('introTx'), b = document.getElementById('introSub'), lw = document.getElementById('introLewati');
+      if (a) a.textContent = pesan || '✓ Data siap'; if (b) b.textContent = '\u00a0'; if (lw) lw.hidden = true;
+      setTimeout(() => { e.classList.add('keluar'); setTimeout(() => { e.classList.add('hidden'); e.classList.remove('keluar'); }, 400); }, cepat || pesan ? 900 : 250);
+    }, sisa);
+  }
+  if (aktif) {
+    jadwal(false);
+    document.getElementById('introLewati')?.addEventListener('click', () => selesai('Membuka data tersimpan…', true));
+  }
+  return { teks, mulai, selesai, get aktif() { return aktif; } };
+})();
+
 const App = (() => {
   const ctx = { user: null, boot: null, query: {} };
 
@@ -152,6 +198,7 @@ const App = (() => {
 
   // ---------------------------------------------------------------- login / logout
   function showLogin(msg) {
+    Intro.selesai();   // 3.18.2: layar login tidak boleh tertutup animasi
     $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
     const m = $('#loginMsg');
     m.classList.toggle('hidden', !msg); m.textContent = msg || '';
@@ -174,7 +221,8 @@ const App = (() => {
       await DB.kv('user', me);
       await enterApp(me);
       DB.persist();
-      Sync.refresh({ penuh: true }).then(async () => { ctx.boot = await DB.kv('boot'); refreshView(); }).catch(handleError);
+      Intro.mulai('Memuat semua data (login pertama)…');   // 3.18.2
+      Sync.refresh({ penuh: true }).then(async () => { ctx.boot = await DB.kv('boot'); refreshView(); Intro.selesai(); }).catch((e) => { Intro.selesai('Gagal memuat data', true); handleError(e); });
     } catch (err) {
       Auth.signOut();
       showLogin(err.message);
@@ -282,14 +330,23 @@ const App = (() => {
     if (saved && Auth.adaLogin()) {
       await enterApp(saved);                                   // buka langsung, walau offline
       if (navigator.onLine) {
+        // 3.18.2: layar pembuka tetap tampil sampai pemeriksaan data pertama selesai
+        Intro.teks('Memeriksa data terbaru…');
+        const lepas = Sync.on((e) => {
+          if (!Intro.aktif) return lepas();
+          if (e.type === 'start' && e.kirim) Intro.teks(`Mengirim ${e.kirim} data dari perangkat…`);
+          if (e.type === 'muat') Intro.teks('Memuat data dari server…');
+          if (e.type === 'done') { lepas(); Intro.selesai(e.error ? 'Gagal memuat · membuka data tersimpan' : ''); }
+        });
         const go = () => Sync.run().catch(handleError);
         if (Auth.ready || Auth.sesi()) go(); else document.addEventListener('gsi-ready', go, { once: true });
         setTimeout(() => { if (!Auth.ready) go(); }, 4000);
       }
+      else Intro.selesai('Offline · memakai data tersimpan');
     } else if (localStorage.getItem('rb_viewer')) {
-      await enterViewer();
+      await enterViewer(); Intro.selesai();
     } else {
-      showLogin();
+      showLogin(); Intro.selesai();
     }
   }
 

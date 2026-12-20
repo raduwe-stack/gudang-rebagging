@@ -3,7 +3,7 @@
    ============================================================ */
 window.APP_CONFIG = {
   // URL Web App dari Apps Script (Deploy → Web app → URL berakhiran /exec)
-  API_URL: 'https://script.google.com/macros/s/AKfycbyPDXTPUE6GMw546OZfUdyM2oewVtOeFLo0m9PdpvEZTcEzREbXiTl9qTacaIQvhDQt/exec',
+  API_URL: 'https://script.google.com/macros/s/AKfycbxq2LTNEXa8vlcpdKYtJa7RGadm6amhElSxXJKaCB7yuct8n2U34k9bXOHEKm7J4-jm/exec',
 
   // OAuth Client ID (Google Cloud Console). HARUS sama dengan GOOGLE_CLIENT_ID di Config.gs
   GOOGLE_CLIENT_ID: '805899081207-pc5b0tb9urlt9e5jf3akpc52eoc1qmtd.apps.googleusercontent.com',

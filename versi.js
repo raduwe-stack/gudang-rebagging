@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.18.3', tgl: '2026-12-20', jenis: 'Perbaikan', isi: [
+    'Server (Apps Script) pindah ke proyek mandiri "Gudang Rebagging - Server", tidak lagi menempel di spreadsheet Bank Data PWA. Data tetap di Gudang Rebagging - Data Aplikasi.',
+    'Data rebagging 5 Januari–1 April 2026 (100 baris) dari Dashboard Monitor dimasukkan ke Rebagging Lama.'] },
   { v: '3.18.2', tgl: '2026-12-19', jenis: 'Perbaikan', isi: [
     'Animasi pembuka di HP dan laptop: tunas URP tumbuh dari bawah, bercabang 3, lalu tulisan URP muncul.',
     'Layar pembuka tetap tampil dengan keterangan proses (memeriksa / mengirim / memuat data, hitungan detik) dan logo berkilau sampai data terbaru siap, jadi saat masuk aplikasi data sudah terbaru. Offline langsung membuka data tersimpan; tombol "Masuk sekarang" muncul setelah 8 detik; batas tunggu 45 detik.',

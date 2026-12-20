@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.19', tgl: '2026-12-20', jenis: 'Fitur', isi: [
+    'Tahap 9 dimulai: aplikasi baru menjadi satu-satunya sumber data. Data 14–20 Desember sudah dicocokkan dengan aplikasi lama A dan B.',
+    'Nama tim di form laporan: pilihan cepat A–G, tombol "+ Lainnya" untuk mengetik nama sendiri (mis. H, I, J). Nama yang pernah dipakai muncul sebagai pilihan berikutnya. Awalan "Tim" yang diketik dibuang otomatis, nama ganda dalam satu laporan ditolak.',
+    'Fungsi pindah data dari aplikasi lama dikunci agar tidak bisa dijalankan tanpa sengaja.'] },
   { v: '3.18.3', tgl: '2026-12-20', jenis: 'Perbaikan', isi: [
     'Server (Apps Script) pindah ke proyek mandiri "Gudang Rebagging - Server", tidak lagi menempel di spreadsheet Bank Data PWA. Data tetap di Gudang Rebagging - Data Aplikasi.',
     'Data rebagging 5 Januari–1 April 2026 (100 baris) dari Dashboard Monitor dimasukkan ke Rebagging Lama.'] },

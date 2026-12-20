@@ -92,7 +92,11 @@ const Forms = (() => {
     if (qTgl && /^\d{4}-\d{2}-\d{2}$/.test(qTgl) && st.Tanggal !== qTgl) { st.Tanggal = qTgl; st._diubah = Date.now(); }
     // daftar produk dibaca saat dipakai, supaya ikut terbarui jika data selesai dimuat setelah form dibuka
     const prodList = () => ((typeof App !== 'undefined' && App.ctx.boot) || boot).produk || [];
-    const timOpts = Array.from(new Set(['A', 'B', 'C', 'D', 'E', 'F'].concat(boot.tim || [])));
+    // 3.19: nama tim = pilihan A–G + nama yang pernah dipakai; awalan "Tim " dibuang (tampilan sudah menulis "Tim …")
+    const bersihTim = (s) => { const n = String(s || '').trim().replace(/^tim\s+/i, '').replace(/\s+/g, ' '); return n.length === 1 ? n.toUpperCase() : n; };
+    const TIM_UTAMA = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const timOpts = TIM_UTAMA.concat([...new Set((boot.tim || []).map(bersihTim))]
+      .filter((n) => n && !TIM_UTAMA.includes(n.toUpperCase())).sort((a, b) => a.localeCompare(b, 'id', { numeric: true })));
     // 3.0.0: pekerjaan karung yang masih buka (dipilih per baris produk), karung rusak, sortir
     const kerjaBuka = await Karung.terbuka().catch(() => []);
     // 3.6.0: stok akhir per produk (semua batch dijumlahkan); curah CRH diambil otomatis FIFO
@@ -594,8 +598,9 @@ const Forms = (() => {
         return `<label class="pick"><input type="checkbox" value="${esc(r.Nama)}" ${pilih.has(r.Nama) ? 'checked' : ''}><span>${esc(r.Nama)}${lain.length ? ` <span class="badge warn">di Tim ${esc(lain.join(', '))}</span>` : ''}</span><span class="small muted">${esc(r.Tipe || '')}</span></label>`; }).join('')
         || '<p class="muted small">Tidak ada nama cocok. Tambahkan di bawah.</p>';
       openSheet(`<h3>${baru ? 'Tambah tim' : `Tim ${esc(t.NamaTim)} · bagian ${gi + 1}`}</h3>
-        <div class="field"><label>Nama tim</label><input class="input" id="tsn" value="${esc(namaAwal)}" placeholder="Contoh: A" autocomplete="off" ${!baru && gi > 0 ? 'disabled' : ''}>
-          <div class="chips" style="margin-top:6px">${timOpts.map((o) => `<button type="button" class="chip ${o === namaAwal ? 'on' : ''}" data-tn="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>
+        <div class="field"><label>Nama tim</label>
+          <div class="chips">${timOpts.map((o) => `<button type="button" class="chip ${o === namaAwal ? 'on' : ''}" data-tn="${esc(o)}" ${!baru && gi > 0 ? 'disabled' : ''}>${esc(o)}</button>`).join('')}${!baru && gi > 0 ? '' : `<button type="button" class="chip ${namaAwal && !timOpts.includes(namaAwal) ? 'on' : ''}" data-tnl>+ Lainnya</button>`}</div>
+          <input class="input" id="tsn" value="${esc(namaAwal)}" placeholder="Ketik nama tim, mis. H" autocomplete="off" style="margin-top:8px" ${namaAwal && !timOpts.includes(namaAwal) ? '' : 'hidden'} ${!baru && gi > 0 ? 'disabled' : ''}></div>
         <div class="row2"><div class="field"><label>Jam mulai</label>${jamSelect('', g.JamMulai || '07:00', 'tsm')}</div>
           <div class="field"><label>Jam selesai</label>${jamSelect('', g.JamSelesai || '16:00', 'tss')}</div></div>
         <p class="small muted" style="margin:-4px 0 10px">Jam per 30 menit. Jam normal Shift 1 07:00–16:00, Shift 2 16:00–01:00 (9 jam termasuk istirahat 1 jam); kelebihannya dihitung lembur. Jam selesai lebih kecil dari jam mulai = lewat tengah malam.</p>
@@ -605,7 +610,12 @@ const Forms = (() => {
         <div class="row2"><input class="input" id="tsb" placeholder="Nama orang baru" autocomplete="off"><button class="btn" id="tsa">Tambah</button></div>
         <div class="row2" style="margin-top:14px"><button class="btn" id="tsx">Batal</button><button class="btn primary" id="tsok">Simpan</button></div>`, (sh) => {
         const cnt = () => { $('#tsc', sh).textContent = pilih.size; };
-        sh.addEventListener('click', (e) => { const c = e.target.closest('[data-tn]'); if (!c || $('#tsn', sh).disabled) return; $('#tsn', sh).value = c.dataset.tn; $$('[data-tn]', sh).forEach((x) => x.classList.toggle('on', x === c)); });
+        sh.addEventListener('click', (e) => {
+          if ($('#tsn', sh).disabled) return;
+          const l = e.target.closest('[data-tnl]');
+          if (l) { const inp = $('#tsn', sh); inp.hidden = false; inp.value = ''; $$('[data-tn],[data-tnl]', sh).forEach((x) => x.classList.toggle('on', x === l)); inp.focus(); return; }
+          const c = e.target.closest('[data-tn]'); if (!c) return;
+          $('#tsn', sh).value = c.dataset.tn; $('#tsn', sh).hidden = true; $$('[data-tn],[data-tnl]', sh).forEach((x) => x.classList.toggle('on', x === c)); });
         $('#tsq', sh).oninput = (e) => { $('#tsl', sh).innerHTML = listHtml(e.target.value); };
         $('#tsl', sh).onchange = (e) => { const c = e.target; if (c.type !== 'checkbox') return; if (c.checked) pilih.add(c.value); else pilih.delete(c.value); cnt(); };
         $('#tsa', sh).onclick = () => {
@@ -618,8 +628,8 @@ const Forms = (() => {
         };
         $('#tsx', sh).onclick = () => closeSheet();
         $('#tsok', sh).onclick = () => {
-          const nama = $('#tsn', sh).value.trim();
-          if (!nama) return toast('Isi nama tim', 'bad');
+          const nama = bersihTim($('#tsn', sh).value);
+          if (!nama) return toast('Pilih atau ketik nama tim', 'bad');
           if (st.tim.some((x, xi) => xi !== ti && x.NamaTim.toLowerCase() === nama.toLowerCase())) return toast(`Tim ${nama} sudah ada di laporan ini`, 'bad');
           const jm = $('#tsm', sh).value, js = $('#tss', sh).value;
           if (!jm || !js) return toast('Pilih jam mulai dan jam selesai', 'bad');

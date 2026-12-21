@@ -123,7 +123,7 @@ const Views = (() => {
     }
     // 3.18: panel "Stok belum direbagging" (tab Produk jadi | Bahan baku), 4 teratas + "n lainnya"
     const stokPJ = () => { const g = {};
-      B.forEach((b) => { if (b.qc === 'REJECT' || b.jenis === 'FG_BARU' || b.asal === 'DIALIHKAN' || b.sisa <= 0.0001) return;
+      B.forEach((b) => { if (b.qc === 'REJECT' || (b.jenis === 'FG_BARU' && !b.perluRebag) || b.asal === 'DIALIHKAN' || b.sisa <= 0.0001) return;
         const o = g[b.produk] = g[b.produk] || { nama: b.produk, siap: 0, tunggu: 0, n: 0, jenis: new Set() };
         if (b.bisaRebag) o.siap += b.sisa; else if (b.status === 'Menunggu QC') o.tunggu += b.sisa; else return;
         o.n++; o.jenis.add(b.jenisLabel); });

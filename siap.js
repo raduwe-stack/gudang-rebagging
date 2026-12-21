@@ -7,7 +7,7 @@
    Yang sudah direbagging tetap tampil (abu-abu, ditandai) beberapa hari terakhir.
    ============================================================ */
 const Siap = (() => {
-  const JL = { SB: 'SB', FG_SEMENTARA: 'FG sak sementara' };
+  const JL = { SB: 'SB', FG_SEMENTARA: 'FG sak sementara', FG_PERLU: 'FG perlu rebagging' };
   let st = { tab: 'batch', q: '', semua: true };
 
   async function ambil() {
@@ -39,10 +39,11 @@ const Siap = (() => {
       if (!r.IDBatch || del(r)) return;
       const jenis = String(r.Jenis).toUpperCase(), kemasan = String(r.Kemasan).toUpperCase(), asal = String(r.Asal || 'PRODUKSI').toUpperCase();
       if (String(r.QC).toUpperCase() !== 'PASS' || asal === 'DIALIHKAN') return;
-      if (jenis === 'FG' && kemasan === 'SAK BARU') return;
+      const perlu = /PERLU REBAGGING/i.test(String(r.Tanda || ''));   // 3.21
+      if (jenis === 'FG' && kemasan === 'SAK BARU' && !perlu) return;
       const qtt = toNum(r.Qtt), a = ambil[r.IDBatch] || 0, sisa = Math.max(0, qtt - a), selesai = sisa <= 0.0001;
       if (selesai && (ambilTgl[r.IDBatch] || d10(r.Tanggal)) < batas) return;
-      batch.push({ id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), produk: prodKey(r.Produk), jenis: jenis === 'SB' ? 'SB' : 'FG_SEMENTARA', qtt, ambil: a, sisa, selesai });
+      batch.push({ id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), produk: prodKey(r.Produk), jenis: jenis === 'SB' ? 'SB' : perlu ? 'FG_PERLU' : 'FG_SEMENTARA', qtt, ambil: a, sisa, selesai });
     });
     const ked = {};
     t.kedatangan.forEach((k) => { if (!k.ID || del(k) || String(k.Status).trim().toLowerCase() !== 'ready') return;

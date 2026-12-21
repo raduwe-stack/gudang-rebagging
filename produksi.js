@@ -57,13 +57,13 @@ const Prod = (() => {
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.sl.localeCompare(b.sl));
 
     const row = (b, check) => { const s = lastStiker(stk[b.id]);
-      const td = tdk[b.id] && (tdk[b.id].pending || b.tindakan) ? tdk[b.id] : null;   // 3.20.1: tindakan yang sudah dibatalkan (koreksi QC) tidak ditampilkan
+      const td = tdk[b.id] && (tdk[b.id].pending || b.tindakan || b.perluRebag) ? tdk[b.id] : null;   // 3.20.1: tindakan yang sudah dibatalkan (koreksi QC) tidak ditampilkan
       return `<div class="item" data-batch="${esc(b.id)}" style="cursor:pointer">
         ${check ? `<input type="checkbox" class="qc-cb" value="${esc(b.id)}" style="width:20px;height:20px" onclick="event.stopPropagation()">` : `<div class="ic">${icon('layers')}</div>`}
         <div class="body"><div class="t">${esc(b.produk)} · ${fmt.num(b.qtt)} kg</div>
-          <div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''}${b.status === 'Siap rebagging' || b.ambil ? ' · sisa ' + fmt.num(b.sisa) : ''}
+          <div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''}${b.status === 'Siap rebagging' || b.ambil ? ' · sisa ' + fmt.num(b.sisa) : ''}${b.qc === 'REJECT' && b.rwk + b.sel > 0.001 && b.sisaRj > 0.5 ? ' · sisa reject <b>' + fmt.num(b.sisaRj) + '</b>' : ''}
           ${s ? ` · stiker <b>${esc(s.kategori)}</b>` : ''}${stikerBeda(b, s) ? ' <span class="badge warn">cek stiker</span>' : ''}${b.pending ? ' · <i>antrean</i>' : ''}</div>
-          ${td ? `<div class="s"><b>${esc(td.lbl)}</b>${td.ket ? ' · ' + esc(td.ket) : ''}${td.tgl ? ' · ' + fmt.date(td.tgl) : ''}${td.pending ? ' · <i>antrean</i>' : ''}</div>` : ''}</div>
+          ${td ? `<div class="s"><b>${esc(b.rwk + b.sel > 0.001 && /^Rework|^Selisih|^Edit/.test(td.lbl) ? rwkTeks(b) : td.lbl)}</b>${td.ket ? ' · ' + esc(td.ket) : ''}${td.tgl ? ' · ' + fmt.date(td.tgl) : ''}${td.pending ? ' · <i>antrean</i>' : ''}</div>` : ''}</div>
         <div class="r">${badge(b.status)}</div></div>`; };
     const rjBelum = reject.filter((b) => b.status === 'Reject' && !(tdk[b.id] && tdk[b.id].pending)), rjSudah = reject.filter((b) => !rjBelum.includes(b));
 
@@ -92,7 +92,7 @@ const Prod = (() => {
         ${rjBelum.length ? `${isMaster() ? `<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rjAll" style="width:18px;height:18px"> Pilih semua</label></div>` : ''}
           <div class="list">${rjBelum.map((b) => row(b, isMaster())).join('')}</div>
           ${isMaster() ? `<div class="row2" style="margin-top:12px"><button class="btn" data-act="rjmassal" data-p="UJI_ULANG_LOLOS">${icon('check')} Uji ulang lolos</button><button class="btn primary" data-act="rjmassal" data-p="REWORK">${icon('alert')} Rework</button></div>
-          <p class="small muted" style="margin:8px 0 0">Centang beberapa batch lalu pilih tindakan; tanggal dan keterangan diisi sekali untuk semua. "Dialihkan ke FG" tetap per batch: ketuk batchnya.</p>` : ''}`
+          <p class="small muted" style="margin:8px 0 0">Centang batch lalu pilih tindakan. Rework diisi per kg: batch terlama terambil lebih dulu, pembagiannya bisa diubah. "Dialihkan ke FG" tetap per batch: ketuk batchnya.</p>` : ''}`
           : '<p class="small muted">Semua batch reject sudah ditindak.</p>'}
         ${rjSudah.length ? `<details style="margin-top:14px"><summary><b>Sudah ditindak (${rjSudah.length})</b></summary><div class="list" style="margin-top:8px">${rjSudah.map((b) => row(b)).join('')}</div></details>` : ''}
         <p class="small muted" style="margin:10px 0 0">Ketuk batch untuk melihat rincian. Baris reject tidak dihapus.</p>
@@ -134,7 +134,8 @@ const Prod = (() => {
         const ids = $$('.qc-cb:checked', el).map((c) => c.value);
         if (!ids.length) return toast('Centang batch reject yang akan ditindak', 'bad');
         if (ids.some((id) => id.startsWith('antrean:'))) return toast('Ada batch yang belum terkirim. Tunggu sampai terkirim.', 'bad');
-        return tindakanMassal(reject.filter((b) => ids.includes(b.id)), rm.dataset.p);
+        const bs = reject.filter((b) => ids.includes(b.id));
+        return rm.dataset.p === 'REWORK' ? reworkSheet(bs) : tindakanMassal(bs, rm.dataset.p);
       }
       const it = e.target.closest('[data-batch]');
       if (it) detail(it.dataset.batch);
@@ -143,13 +144,20 @@ const Prod = (() => {
 
   /** 3.20: tindakan terakhir per batch (Riwayat QC jenis TINDAKAN + antrean kirim) → { lbl, ket, tgl, pending } */
   function tindakanMap(t, pend) {
-    const LBL = { REWORK: 'Rework', DIALIHKAN: 'Dialihkan ke FG', 'UJI ULANG LOLOS': 'Uji ulang lolos', UJI_ULANG_LOLOS: 'Uji ulang lolos' };
+    const LBL = { REWORK: 'Rework', SELISIH: 'Selisih', DIALIHKAN: 'Dialihkan ke FG', 'UJI ULANG LOLOS': 'Uji ulang lolos', UJI_ULANG_LOLOS: 'Uji ulang lolos', 'PERLU REBAGGING': 'Perlu rebagging' };
     const m = {};
     (t.riwayatQc || []).filter((r) => String(r.Jenis).toUpperCase() === 'TINDAKAN')
       .sort((a, c) => String(a.Waktu || a.Tanggal).localeCompare(String(c.Waktu || c.Tanggal)))
-      .forEach((r) => { const h = String(r.Hasil || '').toUpperCase(); m[r.IDBatch] = { lbl: LBL[h] || r.Hasil, ket: r.Keterangan || '', tgl: String(r.Tanggal || '').slice(0, 10) }; });
+      .forEach((r) => { const h = String(r.Hasil || '').toUpperCase();
+        if (h === 'BATAL TINDAKAN' || h === 'BATAL PERLU REBAGGING') { delete m[r.IDBatch]; return; }
+        if (h === 'HASIL REWORK' && m[r.IDBatch]) return;   // tetap tampilkan keterangan rework
+        m[r.IDBatch] = { lbl: LBL[h] || r.Hasil, ket: r.Keterangan || '', tgl: String(r.Tanggal || '').slice(0, 10) }; });
     (pend || []).filter((x) => x.type === 'tindakan_reject').forEach((x) => { const d = x.data || x.payload || {};
       if (d.IDBatch) m[d.IDBatch] = { lbl: LBL[d.Tindakan] || d.Tindakan, ket: d.Keterangan || '', tgl: d.Tanggal || '', pending: true }; });
+    (pend || []).forEach((x) => { const d = x.data || x.payload || {};
+      if (x.type === 'rework' || x.type === 'rework_edit') (d.alokasi || []).forEach((a) => { m[a.IDBatch] = { lbl: x.type === 'rework' ? 'Rework' : 'Edit pembagian', ket: d.Keterangan || '', tgl: d.Tanggal || '', pending: true }; });
+      if (x.type === 'tindakan_batal') m[d.IDBatch] = { lbl: 'Batalkan tindakan', ket: d.Keterangan || '', tgl: '', pending: true };
+      if (x.type === 'perlu_rebag') m[d.IDBatch] = { lbl: d.Aktif ? 'Perlu rebagging' : 'Batal perlu rebagging', ket: d.Keterangan || '', tgl: '', pending: true }; });
     return m;
   }
 
@@ -171,6 +179,121 @@ const Prod = (() => {
     });
   }
 
+  /** 3.21: "Rework 21.300 kg · selisih 225 kg · sisa reject 0 kg" */
+  function rwkTeks(b) {
+    return `Rework ${fmt.num(b.rwk)} kg` + (b.sel > 0.001 ? ` · selisih ${fmt.num(b.sel)} kg` : '') + (b.sisaRj > 0.5 ? ` · sisa reject ${fmt.num(b.sisaRj)} kg` : '');
+  }
+
+  /** 3.21: Rework per kg. Isi bahan dirework → dibagi FIFO (terlama dulu) ke batch terpilih; kg per batch bisa diubah. */
+  function reworkSheet(bs0) {
+    const bs = bs0.slice().sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.sl.localeCompare(b.sl));
+    const maks = bs.map((b) => Math.max(0, b.sisaRj || 0));
+    const total = maks.reduce((s, x) => s + x, 0);
+    let alok = maks.slice();
+    const fifo = (n) => { let r = n; alok = maks.map((m) => { const k = Math.max(0, Math.min(m, r)); r -= k; return k; }); };
+    const r2 = (n) => Math.round(n * 100) / 100;
+    openSheet(`<h3>Rework · ${bs.length} batch</h3>
+      <p class="small muted" style="margin-top:-6px">Sisa reject terpilih <b>${fmt.kg(total)}</b>. Batch terlama terambil lebih dulu.</p>
+      <div class="row2"><div class="field"><label>Tanggal</label><input class="input" type="date" id="rwTgl" value="${todayISO()}" max="${todayISO()}"></div>
+        <div class="field"><label>Bahan dirework (kg)</label><input class="input" type="number" inputmode="decimal" id="rwTot" value="${r2(total)}"></div></div>
+      <div class="list" id="rwList" style="max-height:34vh;overflow:auto">${bs.map((b, i) => `<div class="item"><div class="body"><div class="t">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)}</div>
+        <div class="s">sisa reject ${fmt.num(maks[i])} kg${b.rwk ? ' · sudah rework ' + fmt.num(b.rwk) : ''}</div></div>
+        <input class="input sm" type="number" inputmode="decimal" data-i="${i}" value="${r2(alok[i])}" style="width:110px;text-align:right"></div>`).join('')}</div>
+      <div class="calc" id="rwSum" style="margin:8px 0"></div>
+      <div id="rwSisa" class="card" style="padding:10px;margin-bottom:8px">
+        <div class="seg" id="rwSeg"><button data-s="REJECT" class="on">Sisa tetap reject</button><button data-s="SELISIH">Tutup sebagai selisih</button></div>
+        <p class="small muted" id="rwSisaTx" style="margin:6px 0 0"></p>
+        <div class="field" id="rwKsWrap" hidden style="margin-top:6px"><label>Keterangan selisih <span class="muted">(opsional)</span></label><input class="input" id="rwKs" placeholder="mis. susut redryer"></div></div>
+      <div class="field"><label>Keterangan <span class="muted">(opsional)</span></label><textarea class="input" id="rwKet" placeholder="mis. Redryer"></textarea></div>
+      <div class="row2"><button class="btn" id="rwX">Batal</button><button class="btn primary" id="rwOk">${icon('check')} Simpan rework</button></div>`, (sh) => {
+      let sisaMode = 'REJECT';
+      const tampil = (dariTotal) => {
+        $$('[data-i]', sh).forEach((inp) => { if (dariTotal) inp.value = r2(alok[+inp.dataset.i]); });
+        const dirw = alok.reduce((s, x) => s + x, 0), sisa = total - dirw;
+        $('#rwSum', sh).innerHTML = `Dirework <b>${fmt.kg(r2(dirw))}</b> · sisa <b>${fmt.kg(r2(Math.max(0, sisa)))}</b>`;
+        $('#rwSisa', sh).hidden = !(sisa > 0.5);
+        $('#rwSisaTx', sh).textContent = sisaMode === 'REJECT' ? `${fmt.num(r2(sisa))} kg tetap di "Belum ditindak" dan bisa ditindak nanti.` : `${fmt.num(r2(sisa))} kg ditutup sebagai selisih (losses), batch dianggap selesai.`;
+        $('#rwKsWrap', sh).hidden = sisaMode !== 'SELISIH';
+      };
+      tampil(true);
+      $('#rwTot', sh).oninput = (e) => { fifo(Math.min(total, toNum(e.target.value))); tampil(true); };
+      $('#rwList', sh).oninput = (e) => { const i = e.target.dataset.i; if (i === undefined) return; alok[+i] = Math.max(0, toNum(e.target.value)); $('#rwTot', sh).value = r2(alok.reduce((s, x) => s + x, 0)); tampil(false); };
+      $('#rwSeg', sh).onclick = (e) => { const q = e.target.closest('[data-s]'); if (!q) return; sisaMode = q.dataset.s; $$('#rwSeg button', sh).forEach((x) => x.classList.toggle('on', x === q)); tampil(false); };
+      $('#rwX', sh).onclick = () => closeSheet();
+      $('#rwOk', sh).onclick = async () => {
+        const tgl = $('#rwTgl', sh).value; if (!tgl) return toast('Isi tanggal', 'bad');
+        const lebih = bs.findIndex((b, i) => alok[i] > maks[i] + 0.5);
+        if (lebih >= 0) return toast(`${bs[lebih].produk} ${fmt.date(bs[lebih].tanggal)} ${bs[lebih].sl}: maksimal ${fmt.num(maks[lebih])} kg`, 'bad');
+        const alokasi = bs.map((b, i) => ({ IDBatch: b.id, Jumlah: r2(alok[i]) })).filter((x) => x.Jumlah > 0);
+        if (!alokasi.length) return toast('Isi bahan dirework', 'bad');
+        const tutup = sisaMode === 'SELISIH' ? bs.map((b, i) => ({ IDBatch: b.id, Jumlah: r2(maks[i] - alok[i]) })).filter((x) => x.Jumlah > 0.001) : [];
+        const tot = alokasi.reduce((s, x) => s + x.Jumlah, 0);
+        await Sync.enqueue('rework', { Tanggal: tgl, Keterangan: $('#rwKet', sh).value.trim(), alokasi, tutup, KetSelisih: $('#rwKs', sh).value.trim() },
+          `Rework ${fmt.kg(tot)} · ${alokasi.length} batch${tutup.length ? ' · selisih ' + fmt.kg(tutup.reduce((s, x) => s + x.Jumlah, 0)) : ''}`);
+        closeSheet(); toast('Rework disimpan', 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  /** 3.21: Master mengubah pembagian rework antar batch reject (total tetap). */
+  function reworkEdit(b, refs, all) {
+    const produk = new Set((b.asal === 'REWORK' && refs.length ? refs : [b]).map((x) => x.produk));
+    const bs = all.filter((x) => x.qc === 'REJECT' && produk.has(x.produk) && x.asal !== 'DIALIHKAN' && x.tindakan !== 'DIALIHKAN' && (x.rwk > 0.001 || x.sisaRj > 0.5))
+      .sort((a, c) => a.tanggal.localeCompare(c.tanggal) || a.sl.localeCompare(c.sl));
+    if (bs.some((x) => x.pending)) return toast('Ada perubahan batch reject yang belum terkirim. Tunggu sampai terkirim.', 'bad');
+    const lama = bs.map((x) => x.rwk), totLama = lama.reduce((s, x) => s + x, 0);
+    const baru = lama.slice(), r2 = (n) => Math.round(n * 100) / 100;
+    openSheet(`<h3>Edit pembagian rework</h3>
+      <p class="small muted" style="margin-top:-6px">Total rework tetap <b>${fmt.kg(r2(totLama))}</b>. Batch yang dikurangi kembali ke "Belum ditindak"; selisih yang sudah ditutup ikut pindah.</p>
+      <div class="list" id="reList" style="max-height:44vh;overflow:auto">${bs.map((x, i) => `<div class="item"><div class="body"><div class="t">${esc(x.produk)} · ${fmt.date(x.tanggal)} · ${esc(x.sl)}</div>
+        <div class="s">batch ${fmt.num(x.qtt)} kg · rework ${fmt.num(x.rwk)}${x.sel ? ' · selisih ' + fmt.num(x.sel) : ''}${x.sisaRj > 0.5 ? ' · sisa reject ' + fmt.num(x.sisaRj) : ''}${refs.some((r) => r.id === x.id) ? ' · <b>asal hasil ini</b>' : ''}</div></div>
+        <input class="input sm" type="number" inputmode="decimal" data-i="${i}" value="${r2(x.rwk)}" style="width:110px;text-align:right"></div>`).join('')}</div>
+      <div class="calc" id="reSum" style="margin:8px 0"></div>
+      <div class="field"><label>Keterangan <span class="muted">(opsional)</span></label><input class="input" id="reKet" placeholder="mis. info lapangan: sisa 225 kg dari batch 14 Des 1/2"></div>
+      <div class="row2"><button class="btn" id="reX">Batal</button><button class="btn primary" id="reOk">${icon('check')} Simpan pembagian</button></div>`, (sh) => {
+      const sum = () => { const n = baru.reduce((s, x) => s + x, 0), beda = r2(n - totLama);
+        $('#reSum', sh).innerHTML = `Total baru <b>${fmt.kg(r2(n))}</b>${Math.abs(beda) >= 0.5 ? ` · <span style="color:var(--bad)">${beda > 0 ? 'lebih' : 'kurang'} ${fmt.kg(Math.abs(beda))}</span>` : ' · sama ✓'}`; };
+      sum();
+      $('#reList', sh).oninput = (e) => { const i = e.target.dataset.i; if (i === undefined) return; baru[+i] = Math.max(0, toNum(e.target.value)); sum(); };
+      $('#reX', sh).onclick = () => closeSheet();
+      $('#reOk', sh).onclick = async () => {
+        const n = baru.reduce((s, x) => s + x, 0);
+        if (Math.abs(n - totLama) >= 0.5) return toast(`Total harus tetap ${fmt.kg(r2(totLama))}`, 'bad');
+        const lewat = bs.findIndex((x, i) => baru[i] > x.qtt + 0.001); if (lewat >= 0) return toast(`${bs[lewat].produk} ${fmt.date(bs[lewat].tanggal)}: maksimal ${fmt.num(bs[lewat].qtt)} kg`, 'bad');
+        if (!bs.some((x, i) => Math.abs(baru[i] - lama[i]) > 0.001)) return toast('Tidak ada perubahan', 'bad');
+        await Sync.enqueue('rework_edit', { Tanggal: todayISO(), Keterangan: $('#reKet', sh).value.trim(), alokasi: bs.map((x, i) => ({ IDBatch: x.id, Jumlah: r2(baru[i]) })) }, `Edit pembagian rework · ${bs.length} batch`);
+        closeSheet(); toast('Pembagian rework diubah', 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  /** 3.21: Master membatalkan tindakan reject (rework/selisih, uji ulang lolos). Alasan opsional. */
+  function tindakanBatal(b) {
+    const apa = b.tindakan === 'UJI ULANG LOLOS' ? 'Uji ulang lolos (batch kembali Reject)' : b.rwk + b.sel > 0.001 ? rwkTeks(b) : (b.tindakan || '').toLowerCase();
+    openSheet(`<h3>Batalkan tindakan?</h3><p class="small muted">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${fmt.num(b.qtt)} kg</p>
+      <p class="small">Dibatalkan: <b>${esc(apa)}</b>. Batch kembali ke "Belum ditindak". Riwayat lama tetap tercatat dengan tanda "dibatalkan".</p>
+      <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="tbKet" placeholder="mis. salah input"></div>
+      <div class="row2"><button class="btn" onclick="closeSheet()">Kembali</button><button class="btn primary danger" id="tbOk">Batalkan tindakan</button></div>`, (sh) => {
+      $('#tbOk', sh).onclick = async () => {
+        await Sync.enqueue('tindakan_batal', { IDBatch: b.id, Keterangan: $('#tbKet', sh).value.trim() }, `Batalkan tindakan · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast('Tindakan dibatalkan', 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  /** 3.21: FG sak baru (lolos QC) ditandai perlu rebagging → masuk Siap rebagging dan bisa dipilih di laporan. */
+  function perluRebag(b, aktif) {
+    openSheet(`<h3>${aktif ? 'Perlu rebagging?' : 'Batalkan perlu rebagging?'}</h3><p class="small muted">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${fmt.num(b.qtt)} kg · FG sak baru</p>
+      <p class="small">${aktif ? 'Batch akan tampil di <b>Siap rebagging</b> dengan label "FG perlu rebagging" dan bisa dipilih di laporan tim.' : 'Batch kembali menjadi FG siap kirim dan hilang dari Siap rebagging.'}</p>
+      <div class="field"><label>Keterangan <span class="muted">(opsional)</span></label><input class="input" id="prKet" placeholder="${aktif ? 'mis. hasil lab: harus ganti sak' : 'mis. salah tandai'}"></div>
+      <div class="row2"><button class="btn" onclick="closeSheet()">Kembali</button><button class="btn primary" id="prOk">${icon('check')} ${aktif ? 'Tandai perlu rebagging' : 'Batalkan tanda'}</button></div>`, (sh) => {
+      $('#prOk', sh).onclick = async () => {
+        await Sync.enqueue('perlu_rebag', { IDBatch: b.id, Aktif: aktif, Keterangan: $('#prKet', sh).value.trim() }, `${aktif ? 'Perlu rebagging' : 'Batal perlu rebagging'} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast('Tersimpan', 'ok'); App.refreshView();
+      };
+    });
+  }
+
   // ---------------------------------------------------------------- detail batch
   async function detail(id) {
     const t = await DB.tables(T_PROD);
@@ -179,19 +302,20 @@ const Prod = (() => {
     const b = all.find((x) => x.id === id); if (!b) return toast('Batch tidak ditemukan', 'bad');
     const stk = stikerMap(t)[id] || [];
     const qc = (t.riwayatQc || []).filter((r) => r.IDBatch === id).sort((a, c) => String(a.Waktu || a.Tanggal).localeCompare(String(c.Waktu || c.Tanggal)));
-    const ref = b.ref ? all.find((x) => x.id === b.ref) : null;
-    const turunan = all.filter((x) => x.ref === id);
+    const refs = String(b.ref || '').split(',').filter(Boolean).map((r) => all.find((x) => x.id === r)).filter(Boolean);
+    const turunan = all.filter((x) => String(x.ref || '').split(',').includes(id));
     const m = isMaster() && !b.pending;
     openSheet(`<h3>${esc(b.produk)} · ${fmt.num(b.qtt)} kg</h3>
       <p class="small muted" style="margin-top:-6px">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''} · ID ${esc(b.id)}</p>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${badge(b.status)}${b.qc ? `<span class="badge">QC ${esc(b.qc)}${b.tglQc ? ' · ' + fmt.date(b.tglQc) : ''}</span>` : ''}${b.lama ? '<span class="badge">dari aplikasi lama</span>' : ''}</div>
       <div class="stats" style="margin-bottom:8px"><div class="stat"><div class="lbl">Diambil rebagging</div><div class="val">${fmt.num(b.ambil)}</div></div><div class="stat"><div class="lbl">Sisa</div><div class="val">${fmt.num(b.sisa)}</div></div></div>
       ${b.ket ? `<p class="small"><b>Keterangan:</b> ${esc(b.ket)}</p>` : ''}${b.peringatan ? `<p class="small" style="color:var(--warn)">${esc(b.peringatan)}</p>` : ''}
-      ${ref ? `<p class="small">Berasal dari batch reject <a href="#" data-open="${esc(ref.id)}">${fmt.date(ref.tanggal)} · ${esc(ref.sl)} · ${esc(ref.produk)}</a></p>` : ''}
+      ${b.qc === 'REJECT' && b.rwk + b.sel > 0.001 ? `<p class="small"><b>${esc(rwkTeks(b))}</b></p>` : ''}
+      ${refs.length ? `<p class="small">Berasal dari batch reject ${refs.map((ref) => `<a href="#" data-open="${esc(ref.id)}">${fmt.date(ref.tanggal)} · ${esc(ref.sl)} · ${esc(ref.produk)}${ref.rwk ? ' (rework ' + fmt.num(ref.rwk) + ' kg)' : ''}</a>`).join(', ')}${refs.length > 1 ? ` · total rework <b>${fmt.num(refs.reduce((s, x) => s + x.rwk, 0))} kg</b>` : ''}</p>` : ''}
       ${turunan.length ? `<p class="small">Turunan: ${turunan.map((x) => `<a href="#" data-open="${esc(x.id)}">${esc(x.asal === 'DIALIHKAN' ? 'dialihkan' : 'rework')} ${fmt.date(x.tanggal)} · ${esc(x.produk)} ${fmt.num(x.qtt)} kg</a>`).join(', ')}</p>` : ''}
       <h4 style="margin:12px 0 6px">Riwayat QC & tindakan</h4>
-      ${qc.length ? `<div class="list">${qc.map((r, i) => `<div class="item"><div class="body"><div class="t">${esc(r.Jenis)} · ${esc(r.Hasil)}${String(r.Jenis).toUpperCase() === 'TINDAKAN' && qc.slice(i + 1).some((x) => String(x.Jenis).toUpperCase() === 'KOREKSI') ? ' <span class="badge">dibatalkan</span>' : ''}</div>
-        <div class="s">${r.Tanggal ? fmt.date(r.Tanggal) : 'tanggal tidak tercatat'} · ${esc(r.Oleh || '')}${r.ProdukTujuan ? ' · ke ' + esc(r.ProdukTujuan) + ' ' + fmt.num(r.Jumlah) + ' kg' : ''}${r.Penyetuju ? ' · disetujui ' + esc(r.Penyetuju) : ''}</div>
+      ${qc.length ? `<div class="list">${qc.map((r, i) => `<div class="item"><div class="body"><div class="t">${esc(r.Jenis)} · ${esc(r.Hasil)}${/^(REWORK|SELISIH|UJI ULANG|DIALIHKAN|PERLU)/.test(String(r.Hasil).toUpperCase()) && qc.slice(i + 1).some((x) => { const h = String(x.Hasil).toUpperCase(); return h === 'BATAL TINDAKAN' || h === 'BATAL PERLU REBAGGING' || (String(x.Jenis).toUpperCase() !== 'TINDAKAN' && h.indexOf('REJECT') !== 0); }) ? ' <span class="badge">dibatalkan</span>' : ''}</div>
+        <div class="s">${r.Tanggal ? fmt.date(r.Tanggal) : 'tanggal tidak tercatat'} · ${esc(r.Oleh || '')}${r.ProdukTujuan ? ' · ke ' + esc(r.ProdukTujuan) + ' ' + fmt.num(r.Jumlah) + ' kg' : /^(REWORK|SELISIH)$/i.test(r.Hasil) && String(r.Jumlah ?? '').trim() !== '' ? ' · ' + fmt.num(r.Jumlah) + ' kg' : ''}${r.Penyetuju ? ' · disetujui ' + esc(r.Penyetuju) : ''}</div>
         ${r.Keterangan ? `<div class="s">${esc(r.Keterangan)}</div>` : ''}</div></div>`).join('')}</div>` : '<p class="small muted">Belum ada.</p>'}
       <h4 style="margin:12px 0 6px">Diambil laporan & stiker lapangan</h4>
       ${stk.length ? `<div class="list">${stk.map((s) => `<div class="item"><div class="body"><div class="t">${s.lama ? 'Rebagging aplikasi A' : fmt.date(s.tanggal) + ' · tim ' + esc(s.tim)} · ${fmt.num(s.qtt)} kg${s.kategori ? ' · stiker <b>' + esc(s.kategori) + '</b>' : ''}</div>
@@ -199,8 +323,12 @@ const Prod = (() => {
       ${m ? `<div class="row2" style="margin-top:14px">
           <button class="btn" data-a="ubah">${icon('note')} Ubah data</button><button class="btn danger" data-a="hapus">${icon('trash')} Hapus</button></div>
         <button class="btn block" data-a="ubahqc" style="margin-top:8px">${icon('check')} Ubah status QC</button>
-        ${b.qc === 'REJECT' && b.asal !== 'DIALIHKAN' && !b.tindakan ? `<button class="btn primary block" data-a="tindakan" style="margin-top:8px">${icon('alert')} Catat tindakan reject</button>` : ''}
-        ${b.qc === 'REJECT' && b.tindakan === 'REWORK' ? `<p class="small muted" style="margin-top:8px">Hasil rework diinput lewat Input produksi → Hasil rework, pilih batch ini sebagai asal.</p>` : ''}` : ''}
+        ${b.qc === 'REJECT' && b.asal !== 'DIALIHKAN' && b.tindakan !== 'DIALIHKAN' && b.sisaRj > 0.5 ? `<button class="btn primary block" data-a="tindakan" style="margin-top:8px">${icon('alert')} Catat tindakan reject${b.rwk + b.sel > 0.001 ? ' (sisa ' + fmt.num(b.sisaRj) + ' kg)' : ''}</button>` : ''}
+        ${(b.qc === 'REJECT' && b.rwk > 0.001) || (b.asal === 'REWORK' && refs.length) ? `<button class="btn block" data-a="rwedit" style="margin-top:8px">${icon('note')} Edit pembagian rework</button>` : ''}
+        ${(b.qc === 'REJECT' && b.tindakan !== 'DIALIHKAN' && (b.rwk + b.sel > 0.001 || b.tindakan)) || (b.tindakan === 'UJI ULANG LOLOS' && !(b.ambil > 0)) ? `<button class="btn danger block" data-a="tdbatal" style="margin-top:8px">${icon('x')} Batalkan tindakan</button>` : ''}
+        ${b.jenis === 'FG_BARU' && b.qc === 'PASS' && b.asal !== 'DIALIHKAN' && !b.perluRebag ? `<button class="btn block" data-a="perlu" style="margin-top:8px">${icon('alert')} Perlu rebagging</button>` : ''}
+        ${b.perluRebag && !(b.ambil > 0) ? `<button class="btn block" data-a="perlubatal" style="margin-top:8px">${icon('x')} Batalkan perlu rebagging</button>` : ''}
+        ${b.qc === 'REJECT' && b.rwk > 0.001 ? `<p class="small muted" style="margin-top:8px">Hasil rework diinput lewat Input produksi → centang "Hasil rework dari batch reject", lalu centang batch asalnya.</p>` : ''}` : ''}
       ${b.pending ? '<p class="small muted" style="margin-top:12px">Masih di antrean HP. Ubah/hapus bisa setelah terkirim.</p>' : ''}`, (sh) => {
       sh.onclick = (e) => {
         const o = e.target.closest('[data-open]'); if (o) { e.preventDefault(); detail(o.dataset.open); return; }
@@ -209,6 +337,10 @@ const Prod = (() => {
         if (a.dataset.a === 'hapus') hapusBatch(b);
         if (a.dataset.a === 'tindakan') tindakan(b);
         if (a.dataset.a === 'ubahqc') ubahQc(b);
+        if (a.dataset.a === 'rwedit') reworkEdit(b, refs, all);
+        if (a.dataset.a === 'tdbatal') tindakanBatal(b);
+        if (a.dataset.a === 'perlu') perluRebag(b, true);
+        if (a.dataset.a === 'perlubatal') perluRebag(b, false);
       };
     });
   }
@@ -291,6 +423,7 @@ const Prod = (() => {
       render(sh);
       $('#tdSeg', sh).onclick = (e) => { const p = e.target.closest('[data-p]'); if (!p) return; pilih = p.dataset.p; $$('#tdSeg button', sh).forEach((x) => x.classList.toggle('on', x === p)); render(sh); };
       $('#tdSave', sh).onclick = async () => {
+        if (pilih === 'REWORK') return reworkSheet([b]);   // 3.21: rework per kg
         const d = { IDBatch: b.id, Tindakan: pilih, Tanggal: $('#tdTgl', sh).value, Keterangan: $('#tdKet', sh).value.trim() };
         if (pilih === 'DIALIHKAN') {
           Object.assign(d, { ProdukTujuan: prodKey($('#tdProd', sh).value), Jumlah: toNum($('#tdQtt', sh).value), JenisHasil: $('#tdJenis', sh).value, Penyetuju: $('#tdSetuju', sh).value.trim() });
@@ -314,7 +447,13 @@ const Prod = (() => {
     const all = Data.batches(t, await pendingItems());
     const prodList = () => ((typeof App !== 'undefined' && App.ctx.boot) || boot).produk || [];
     const save = () => DB.kv('draft_produksi', st);
-    const rejectOf = (p) => all.filter((b) => b.qc === 'REJECT' && b.tindakan === 'REWORK' && (!p || b.produk === prodKey(p))).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+    const t2 = await DB.tables(['riwayatQc']); t.riwayatQc = t2.riwayatQc;
+    const all2 = Data.batches(t, await pendingItems());
+    const punyaHasil = (id) => all2.some((x) => String(x.ref || '').split(',').includes(id));
+    // 3.21: batch reject yang sudah dirework (sebagian/seluruh), produk sama; kalau tidak ada, semua produk
+    const rejectOf = (p) => { const rw = all2.filter((b) => b.qc === 'REJECT' && b.rwk > 0.001).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.sl.localeCompare(b.sl));
+      const sama = rw.filter((b) => !p || b.produk === prodKey(p)); return sama.length ? sama : rw; };
+    const refsOf = (b) => (b.Refs = Array.isArray(b.Refs) ? b.Refs : b.RefBatch ? [b.RefBatch] : []);
 
     const totText = () => {
       const isi = st.baris.filter((b) => toNum(b.Qtt) > 0);
@@ -351,20 +490,25 @@ const Prod = (() => {
           <div class="field"><label>QC langsung</label><select class="input" data-b="${i}" data-f="QC"><option value="">Belum (on process)</option><option value="PASS" ${b.QC === 'PASS' ? 'selected' : ''}>Pass</option><option value="REJECT" ${b.QC === 'REJECT' ? 'selected' : ''}>Reject</option></select></div>
         </div>
         <label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" data-b="${i}" data-f="rework" ${b.rework ? 'checked' : ''} style="width:18px;height:18px"> Hasil rework dari batch reject</label>
-        ${b.rework ? `<div class="field"><label>Batch reject asal</label><select class="input" data-b="${i}" data-f="RefBatch"><option value="">— pilih —</option>${rj.map((x) => `<option value="${esc(x.id)}" ${b.RefBatch === x.id ? 'selected' : ''}>${fmt.date(x.tanggal)} · ${esc(x.sl)} · ${esc(x.produk)} · ${fmt.num(x.qtt)} kg</option>`).join('')}</select>
-          <div class="small muted" style="margin-top:4px">${rj.length ? 'Urut dari yang terlama. Batch terlama dipilih otomatis bila laporan rework tidak menyebut batch.' : 'Tidak ada batch reject bertindakan rework untuk produk ini.'}</div></div>` : ''}
+        ${b.rework ? (() => { const rf = refsOf(b), bahan = rj.filter((x) => rf.includes(x.id)).reduce((s, x) => s + x.rwk, 0);
+          return `<div class="field"><label>Batch reject asal <span class="muted">(boleh lebih dari satu)</span></label>
+          ${rj.length ? `<div class="list" style="max-height:36vh;overflow:auto">${rj.map((x) => `<label class="item" style="cursor:pointer"><input type="checkbox" data-b="${i}" data-ref="${esc(x.id)}" ${rf.includes(x.id) ? 'checked' : ''} style="width:20px;height:20px">
+            <div class="body"><div class="t">${esc(x.produk)} · rework ${fmt.num(x.rwk)} kg</div><div class="s">${fmt.date(x.tanggal)} · ${esc(x.sl)} · batch ${fmt.num(x.qtt)} kg${punyaHasil(x.id) ? ' · sudah punya hasil' : ''}</div></div></label>`).join('')}</div>
+            <div class="calc" style="margin-top:6px">Bahan dirework dari batch terpilih <b>${fmt.kg(bahan)}</b>${toNum(b.Qtt) > 0 && bahan ? ` · hasil ${fmt.kg(toNum(b.Qtt))} · selisih <b>${fmt.kg(bahan - toNum(b.Qtt))}</b>` : ''}</div>`
+          : '<div class="small muted">Belum ada batch reject yang dicatat Rework. Catat dulu di Produksi & QC → Reject → Rework.</div>'}</div>`; })() : ''}
         <div class="field"><label>Keterangan</label><input class="input" data-b="${i}" data-f="Keterangan" value="${esc(b.Keterangan)}" placeholder="opsional"></div>
       </div>`;
     }
     el.oninput = el.onchange = (e) => {
       const d = e.target.dataset;
       if (d.k) { st[d.k] = e.target.value; save(); return; }
+      if (d.b !== undefined && d.ref) { const b = st.baris[+d.b], rf = refsOf(b); b.Refs = e.target.checked ? [...new Set(rf.concat(d.ref))] : rf.filter((x) => x !== d.ref); save(); if (e.type === 'change') render(); return; }
       if (d.b === undefined || !d.f) return;
       const b = st.baris[+d.b];
       if (d.f === 'rework') {
         b.rework = e.target.checked;
-        if (b.rework && !b.RefBatch) b.RefBatch = (rejectOf(b.Produk)[0] || {}).id || '';
-        if (!b.rework) b.RefBatch = '';
+        if (b.rework && !refsOf(b).length) b.Refs = rejectOf(b.Produk).filter((x) => !punyaHasil(x.id)).map((x) => x.id);
+        if (!b.rework) { b.Refs = []; b.RefBatch = ''; }
         save(); return render();
       }
       b[d.f] = e.target.value; save();
@@ -391,7 +535,7 @@ const Prod = (() => {
         if (!st.Tanggal) return toast('Tanggal wajib diisi', 'bad');
         const bad = st.baris.findIndex((b) => !String(b.Produk).trim() || !(toNum(b.Qtt) > 0));
         if (bad >= 0) return toast(`Baris ${bad + 1}: produk dan Qtt wajib diisi`, 'bad');
-        const badRef = st.baris.findIndex((b) => b.rework && !b.RefBatch);
+        const badRef = st.baris.findIndex((b) => b.rework && !refsOf(b).length);
         if (badRef >= 0) return toast(`Baris ${badRef + 1}: pilih batch reject asal`, 'bad');
         // peringatan seperti aplikasi A: data ganda & Qtt bukan kelipatan 25 (tidak untuk curah)
         const warn = [];
@@ -407,7 +551,7 @@ const Prod = (() => {
         });
         if (warn.length && !(await confirmSheet('Periksa dulu', warn.join(' · '), 'Tetap simpan'))) return;
         const data = { Tanggal: st.Tanggal, baris: st.baris.map((b) => ({ Shift: b.Line === 'CRH' ? '' : b.Shift, Line: b.Line, Produk: prodKey(b.Produk), JenisHasil: b.JenisHasil,
-          Qtt: toNum(b.Qtt), QC: b.QC, RefBatch: b.rework ? b.RefBatch : '', Keterangan: b.Keterangan, Peringatan: (b._w || []).length ? 'Tetap disimpan meski ada peringatan: ' + b._w.join('; ') : '' })) };
+          Qtt: toNum(b.Qtt), QC: b.QC, RefBatch: b.rework ? refsOf(b).join(',') : '', Keterangan: b.Keterangan, Peringatan: (b._w || []).length ? 'Tetap disimpan meski ada peringatan: ' + b._w.join('; ') : '' })) };
         await Sync.enqueue('produksi', data, `Produksi ${fmt.date(st.Tanggal)} · ${data.baris.length} batch · ${fmt.kg(data.baris.reduce((s, b) => s + b.Qtt, 0))}`);
         await DB.kv('draft_produksi', null);
         toast(navigator.onLine ? 'Produksi disimpan dan sedang dikirim' : 'Tersimpan di HP. Akan dikirim saat ada sinyal', 'ok');

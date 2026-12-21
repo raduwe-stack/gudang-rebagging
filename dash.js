@@ -293,7 +293,7 @@ const Dash = (() => {
   }
   /** Stok → Produksi → produk: daftar batch + riwayat rebagging (kapan, tim, qtt, batch asal). */
   function riwayatProduk(t, P) {
-    const bs = Data.batches(t).filter((b) => b.produk === P && b.qc !== 'REJECT' && b.jenis !== 'FG_BARU' && b.asal !== 'DIALIHKAN').sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+    const bs = Data.batches(t).filter((b) => b.produk === P && b.qc !== 'REJECT' && (b.jenis !== 'FG_BARU' || b.perluRebag) && b.asal !== 'DIALIHKAN').sort((a, b) => b.tanggal.localeCompare(a.tanggal));
     const byId = {}; bs.forEach((b) => { byId[b.id] = b; });
     const asal = asalBlok(t);
     const rows = (t.batchDiambil || []).filter((x) => byId[x.IDBatch] && String(x.Hitung).toUpperCase() !== 'TIDAK').map((x) => {

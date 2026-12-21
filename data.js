@@ -292,34 +292,65 @@ const Data = (() => {
         const crh = String(b.Line).toUpperCase() === 'CRH';
         const j = b.JenisHasil === 'SB' ? { Jenis: 'SB', Kemasan: 'SAK BEKAS' } : b.JenisHasil === 'FG_BARU' ? { Jenis: 'FG', Kemasan: 'SAK BARU' } : { Jenis: 'FG', Kemasan: 'SAK BEKAS', Tanda: 'SAK SEMENTARA' };
         const r = { IDBatch: 'antrean:' + it.uuid + ':' + i, Tanggal: d.Tanggal, Shift: crh ? '' : b.Shift, Line: crh ? 'CRH' : b.Line, 'Shift/Line': crh ? 'CRH' : b.Shift + '/' + b.Line,
-          Produk: prodKey(b.Produk), ...j, Asal: b.RefBatch ? 'REWORK' : 'PRODUKSI', RefBatch: b.RefBatch || '', Qtt: b.Qtt, QC: b.QC || '', Keterangan: b.Keterangan, _pending: true };
+          Produk: prodKey(b.Produk), ...j, Asal: b.RefBatch ? 'REWORK' : 'PRODUKSI', RefBatch: [].concat(b.RefBatch || []).join(','), Qtt: b.Qtt, QC: b.QC || '', Keterangan: b.Keterangan, _pending: true };
         prod.push(r); byId[r.IDBatch] = r;
       });
       if (it.type === 'qc') (d.items || []).forEach((x) => { const r = byId[x.IDBatch]; if (r) { const bt = x.Hasil === 'BATAL'; r.QC = bt ? '' : x.Hasil; r.TglQC = bt ? '' : d.Tanggal; if (bt || x.Hasil === 'PASS') r.Tindakan = ''; r._pending = true; } });
       if (it.type === 'tindakan_reject') { const r = byId[d.IDBatch]; if (r) { r.Tindakan = d.Tindakan === 'UJI_ULANG_LOLOS' ? 'UJI ULANG LOLOS' : d.Tindakan; if (d.Tindakan === 'UJI_ULANG_LOLOS') r.QC = 'PASS'; r._pending = true; } }
+      if (it.type === 'tindakan_batal') { const r = byId[d.IDBatch]; if (r) { if (String(r.Tindakan).toUpperCase() === 'UJI ULANG LOLOS') r.QC = 'REJECT'; r.Tindakan = ''; r._pending = true; } }
+      if (it.type === 'perlu_rebag') { const r = byId[d.IDBatch]; if (r) { const tn = String(r.Tanda || '').split(/,\s*/).filter((x) => x && x !== 'PERLU REBAGGING'); if (d.Aktif) tn.push('PERLU REBAGGING'); r.Tanda = tn.join(', '); r._pending = true; } }
+      if (['rework', 'rework_edit'].includes(it.type)) (d.alokasi || []).concat(d.tutup || []).forEach((x) => { if (byId[x.IDBatch]) byId[x.IDBatch]._pending = true; });
       if (it.type === 'produksi_hapus') { const r = byId[d.IDBatch]; if (r) r.Dihapus = 'antrean'; }
       if (it.type === 'produksi_ubah') { const r = byId[d.IDBatch]; const u = d.ubah || {}; if (r) {
         const crh = String(u.Line).toUpperCase().indexOf('CRH') === 0;
         Object.assign(r, { Tanggal: u.Tanggal, Produk: prodKey(u.Produk), Qtt: u.Qtt, Keterangan: u.Keterangan, 'Shift/Line': crh ? r['Shift/Line'] : u.Shift + '/' + u.Line,
           Jenis: u.JenisHasil === 'SB' ? 'SB' : 'FG', Kemasan: u.JenisHasil === 'FG_BARU' ? 'SAK BARU' : 'SAK BEKAS', _pending: true }); } }
     });
+    const net = reworkNet(t, pend || [], prod);
     return prod.filter((r) => r.IDBatch && !isDel(r)).map((r) => {
       const qtt = toNum(r.Qtt), qc = String(r.QC || '').toUpperCase(), tdk = String(r.Tindakan || '').toUpperCase();
-      const jk = jenisKey(r), fgBaru = jk === 'FG_BARU', asal = String(r.Asal || 'PRODUKSI').toUpperCase();
+      const perluRebag = /PERLU REBAGGING/i.test(String(r.Tanda || ''));   // 3.21: FG sak baru ditandai perlu rebagging = seperti FG sak sementara
+      const jk = jenisKey(r), fgBaru = jk === 'FG_BARU' && !perluRebag, asal = String(r.Asal || 'PRODUKSI').toUpperCase();
+      const n = net[r.IDBatch] || { rwk: 0, sel: 0 }, sisaRj = qc === 'REJECT' ? Math.max(0, qtt - n.rwk - n.sel) : 0;
       const a = ambil[r.IDBatch] || 0;
       let status, sisa = 0;
       if (asal === 'DIALIHKAN') status = 'Dialihkan ke FG';
-      else if (qc === 'REJECT') status = tdk === 'REWORK' ? 'Rework' : tdk === 'DIALIHKAN' ? 'Reject dialihkan' : 'Reject';
+      else if (qc === 'REJECT') status = tdk === 'DIALIHKAN' ? 'Reject dialihkan' : (n.rwk + n.sel > 0.001 && sisaRj <= 0.5) ? 'Rework' : 'Reject';
       else if (fgBaru) status = 'FG siap kirim';
       else { sisa = Math.max(0, qtt - a); status = !qc ? 'Menunggu QC' : sisa > 0.0001 ? 'Siap rebagging' : 'Selesai'; }
       return {
         id: r.IDBatch, tanggal: d10(r.Tanggal), sl: fixSL(r['Shift/Line']), shift: String(r.Shift || ''), line: fixSL(r.Line),
         produk: prodKey(r.Produk), jenis: jk, jenisLabel: JENIS[jk].short, kemasan: r.Kemasan, tanda: String(r.Tanda || ''), asal, ref: r.RefBatch || '',
-        qtt, qc, tglQc: d10(r.TglQC), tindakan: tdk, ambil: a, sisa, status,
+        qtt, qc, tglQc: d10(r.TglQC), tindakan: tdk, ambil: a, sisa, status, perluRebag: perluRebag && jk === 'FG_BARU', rwk: n.rwk, sel: n.sel, sisaRj,
         bisaRebag: qc === 'PASS' && !fgBaru && asal !== 'DIALIHKAN' && sisa > 0.0001,
         ket: r.Keterangan || '', peringatan: r.Peringatan || '', pending: !!r._pending, lama: !!String(r.SumberLama || '').trim(), raw: r
       };
     });
+  }
+
+  /**
+   * 3.21: jumlah rework & selisih per batch reject dari Riwayat QC (+ antrean). Sama dengan reworkNet_ di Rework.gs.
+   * Diulang dari 0 setelah BATAL TINDAKAN atau setelah QC berubah ke selain REJECT. REWORK tanpa Jumlah (data lama) = seluruh Qtt.
+   */
+  function reworkNet(t, pend, prod) {
+    const qtt = {}; (prod || t.produksi || []).forEach((r) => { qtt[r.IDBatch] = toNum(r.Qtt); });
+    const m = {}, get = (id) => (m[id] = m[id] || { rwk: 0, sel: 0 });
+    const rows = (t.riwayatQc || []).slice();
+    if (!t.riwayatQc) (prod || t.produksi || []).forEach((r) => { const td = String(r.Tindakan || '').toUpperCase(); if (td === 'REWORK') get(r.IDBatch).rwk = toNum(r.Qtt); });
+    const pakai = (r) => { const id = r.IDBatch; if (!id) return; const j = String(r.Jenis || '').toUpperCase(), h = String(r.Hasil || '').toUpperCase(), x = get(id);
+      if (h === 'BATAL TINDAKAN' || (j !== 'TINDAKAN' && h.indexOf('REJECT') !== 0)) { x.rwk = 0; x.sel = 0; return; }
+      if (j !== 'TINDAKAN') return;
+      const v = String(r.Jumlah === undefined || r.Jumlah === null ? '' : r.Jumlah).trim();
+      if (h === 'REWORK') x.rwk += v === '' ? (qtt[id] || 0) : toNum(v);
+      if (h === 'SELISIH') x.sel += toNum(v); };
+    rows.forEach(pakai);
+    (pend || []).forEach((it) => { const d = it.data || it.payload || {};
+      if (it.type === 'rework') { (d.alokasi || []).forEach((x) => pakai({ IDBatch: x.IDBatch, Jenis: 'TINDAKAN', Hasil: 'REWORK', Jumlah: toNum(x.Jumlah) })); (d.tutup || []).forEach((x) => pakai({ IDBatch: x.IDBatch, Jenis: 'TINDAKAN', Hasil: 'SELISIH', Jumlah: toNum(x.Jumlah) })); }
+      if (it.type === 'rework_edit') (d.alokasi || []).forEach((x) => { get(x.IDBatch).rwk = toNum(x.Jumlah); });
+      if (it.type === 'tindakan_batal') pakai({ IDBatch: d.IDBatch, Jenis: 'TINDAKAN', Hasil: 'BATAL TINDAKAN' });
+      if (it.type === 'tindakan_reject' && d.Tindakan === 'REWORK') { const x = get(d.IDBatch); x.rwk = Math.max(0, (qtt[d.IDBatch] || 0) - x.sel); }
+      if (it.type === 'qc') (d.items || []).forEach((x) => { if (x.Hasil !== 'REJECT') pakai({ IDBatch: x.IDBatch, Jenis: 'KOREKSI', Hasil: x.Hasil }); }); });
+    return m;
   }
 
   /**
@@ -388,7 +419,7 @@ const Data = (() => {
   function stokProduksi(t) {
     const m = {};
     batches(t).forEach((b) => {
-      if (b.qc === 'REJECT' || b.jenis === 'FG_BARU' || b.asal === 'DIALIHKAN') return;
+      if (b.qc === 'REJECT' || (b.jenis === 'FG_BARU' && !b.perluRebag) || b.asal === 'DIALIHKAN') return;
       const s = (m[b.produk] = m[b.produk] || { produk: b.produk, masuk: 0, keluar: 0, batch: 0, sisaBatch: 0 });
       s.masuk += b.qtt; s.keluar += Math.min(b.ambil, b.qtt); s.batch++;
       if (b.sisa > 0.0001) s.sisaBatch++;
@@ -397,5 +428,5 @@ const Data = (() => {
   }
 
   return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
-    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, jenisKey, JENIS, isDel };
+    fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, reworkNet, jenisKey, JENIS, isDel };
 })();

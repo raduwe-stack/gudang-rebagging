@@ -8,6 +8,13 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.21', tgl: '2026-12-21', jenis: 'Fitur', isi: [
+    'Rework per kg: centang batch reject, isi "Bahan dirework (kg)", lalu batch terlama terambil lebih dulu (FIFO). Kg per batch bisa diubah sebelum disimpan.',
+    'Sisa reject setelah rework bisa tetap reject (tetap di "Belum ditindak") atau ditutup sebagai selisih (losses).',
+    'Input produksi hasil rework: satu hasil bisa tertaut ke beberapa batch asal (centang), lengkap dengan total bahan dirework dan selisihnya.',
+    'Edit pembagian rework (Master): ubah kg per batch dengan total tetap; batch yang dikurangi kembali ke "Belum ditindak", selisih ikut pindah.',
+    'Tombol "Batalkan tindakan" (Master) di rincian batch reject; alasan opsional, riwayat tetap tercatat.',
+    'Tombol "Perlu rebagging" untuk batch FG sak baru yang lolos QC: batch masuk Siap rebagging dan bisa dipilih di laporan. Bisa dibatalkan.'] },
   { v: '3.20.1', tgl: '2026-12-21', jenis: 'Perbaikan', isi: [
     'Tindakan reject yang sudah dibatalkan (lewat Ubah status QC) tidak lagi tampil di daftar batch.',
     'Di rincian batch, tindakan yang sudah dibatalkan diberi tanda "dibatalkan"; catatannya tetap disimpan di Riwayat QC.',

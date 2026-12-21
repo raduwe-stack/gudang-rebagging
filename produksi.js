@@ -18,6 +18,7 @@ const Prod = (() => {
   const badge = (s) => `<span class="badge ${STATUS_CLS[s] || ''}">${esc(s)}</span>`;
   const iso30 = () => { const d = new Date(Date.now() - 29 * 864e5); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
   const SAK = 25;
+  let pilihMode = false;   // 3.21.1: mode centang di tab Semua batch
 
   /** Stiker lapangan per batch dari laporan (BatchDiambil.Kategori). */
   function stikerMap(t) {
@@ -56,10 +57,10 @@ const Prod = (() => {
       (!f.stiker || (f.stiker === 'BEDA' ? stikerBeda(b, lastStiker(stk[b.id])) : (stk[b.id] || []).some((s) => s.kategori === f.stiker))))
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.sl.localeCompare(b.sl));
 
-    const row = (b, check) => { const s = lastStiker(stk[b.id]);
+    const row = (b, check, cls = 'qc-cb') => { const s = lastStiker(stk[b.id]);
       const td = tdk[b.id] && (tdk[b.id].pending || b.tindakan || b.perluRebag) ? tdk[b.id] : null;   // 3.20.1: tindakan yang sudah dibatalkan (koreksi QC) tidak ditampilkan
       return `<div class="item" data-batch="${esc(b.id)}" style="cursor:pointer">
-        ${check ? `<input type="checkbox" class="qc-cb" value="${esc(b.id)}" style="width:20px;height:20px" onclick="event.stopPropagation()">` : `<div class="ic">${icon('layers')}</div>`}
+        ${check ? `<input type="checkbox" class="${cls}" value="${esc(b.id)}" style="width:20px;height:20px" onclick="event.stopPropagation()">` : `<div class="ic">${icon('layers')}</div>`}
         <div class="body"><div class="t">${esc(b.produk)} · ${fmt.num(b.qtt)} kg</div>
           <div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''}${b.status === 'Siap rebagging' || b.ambil ? ' · sisa ' + fmt.num(b.sisa) : ''}${b.qc === 'REJECT' && b.rwk + b.sel > 0.001 && b.sisaRj > 0.5 ? ' · sisa reject <b>' + fmt.num(b.sisaRj) + '</b>' : ''}
           ${s ? ` · stiker <b>${esc(s.kategori)}</b>` : ''}${stikerBeda(b, s) ? ' <span class="badge warn">cek stiker</span>' : ''}${b.pending ? ' · <i>antrean</i>' : ''}</div>
@@ -92,9 +93,10 @@ const Prod = (() => {
         ${rjBelum.length ? `${isMaster() ? `<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rjAll" style="width:18px;height:18px"> Pilih semua</label></div>` : ''}
           <div class="list">${rjBelum.map((b) => row(b, isMaster())).join('')}</div>
           ${isMaster() ? `<div class="row2" style="margin-top:12px"><button class="btn" data-act="rjmassal" data-p="UJI_ULANG_LOLOS">${icon('check')} Uji ulang lolos</button><button class="btn primary" data-act="rjmassal" data-p="REWORK">${icon('alert')} Rework</button></div>
-          <p class="small muted" style="margin:8px 0 0">Centang batch lalu pilih tindakan. Rework diisi per kg: batch terlama terambil lebih dulu, pembagiannya bisa diubah. "Dialihkan ke FG" tetap per batch: ketuk batchnya.</p>` : ''}`
+          <button class="btn block" data-act="rjmassal" data-p="DIALIHKAN" style="margin-top:8px">${icon('layers')} Dialihkan ke FG</button>
+          <p class="small muted" style="margin:8px 0 0">Centang batch lalu pilih tindakan. Rework diisi per kg: batch terlama terambil lebih dulu, pembagiannya bisa diubah. Dialihkan: seluruh sisa reject tiap batch.</p>` : ''}`
           : '<p class="small muted">Semua batch reject sudah ditindak.</p>'}
-        ${rjSudah.length ? `<details style="margin-top:14px"><summary><b>Sudah ditindak (${rjSudah.length})</b></summary><div class="list" style="margin-top:8px">${rjSudah.map((b) => row(b)).join('')}</div></details>` : ''}
+        ${rjSudah.length ? `<details style="margin-top:14px"><summary><b>Sudah ditindak (${rjSudah.length})</b></summary>${isMaster() ? `<div class="field" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sdAll" style="width:18px;height:18px"> Pilih semua</label></div>` : ''}<div class="list" style="margin-top:8px">${rjSudah.map((b) => row(b, isMaster(), 'sd-cb')).join('')}</div>${isMaster() ? `<button class="btn danger block" data-act="sdbatal" style="margin-top:10px">${icon('x')} Batalkan tindakan</button>` : ''}</details>` : ''}
         <p class="small muted" style="margin:10px 0 0">Ketuk batch untuk melihat rincian. Baris reject tidak dihapus.</p>
       </div>` : `<div class="card">
         <div class="row2">
@@ -107,8 +109,13 @@ const Prod = (() => {
           <div class="field"><label>Jenis hasil</label><select class="input" data-f="jenis"><option value="">Semua</option>${Object.entries(Data.JENIS).map(([k, v]) => `<option value="${k}" ${f.jenis === k ? 'selected' : ''}>${esc(v.short)}</option>`).join('')}</select></div>
           <div class="field"><label>Stiker lapangan</label><select class="input" data-f="stiker"><option value="">Semua</option>${['SBH', 'SBM', 'FGH', 'FGM'].map((s) => `<option ${f.stiker === s ? 'selected' : ''}>${s}</option>`).join('')}<option value="BEDA" ${f.stiker === 'BEDA' ? 'selected' : ''}>Beda dengan QC lab</option></select></div>
         </div>
-        <div class="small muted" style="margin:4px 0 10px">${list.length} batch · ${fmt.ton(list.reduce((s, b) => s + b.qtt, 0))}</div>
-        ${list.length ? `<div class="list">${list.slice(0, 300).map((b) => row(b)).join('')}</div>` : emptyState('search', 'Tidak ada batch', 'Ubah filter tanggal atau pencarian.')}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 10px"><span class="small muted">${list.length} batch · ${fmt.ton(list.reduce((s, b) => s + b.qtt, 0))}</span>
+          ${isMaster() && list.length ? `<button class="btn sm ${pilihMode ? 'primary' : ''}" data-act="pilih">${pilihMode ? 'Selesai memilih' : 'Pilih'}</button>` : ''}</div>
+        ${pilihMode && isMaster() && list.length ? `<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sbAll" style="width:18px;height:18px"> Pilih semua (${Math.min(list.length, 300)})</label></div>` : ''}
+        ${list.length ? `<div class="list">${list.slice(0, 300).map((b) => row(b, pilihMode && isMaster(), 'sb-cb')).join('')}</div>` : emptyState('search', 'Tidak ada batch', 'Ubah filter tanggal atau pencarian.')}
+        ${pilihMode && isMaster() && list.length ? `<div class="card" style="position:sticky;bottom:72px;z-index:5;padding:10px;margin-top:10px"><div class="small muted" id="sbN" style="margin-bottom:6px">0 dipilih</div>
+          <div class="row2"><button class="btn" data-act="sbmassal" data-p="qc">${icon('check')} Ubah status QC</button><button class="btn danger" data-act="sbmassal" data-p="hapus">${icon('trash')} Hapus</button></div>
+          <div class="row2" style="margin-top:8px"><button class="btn" data-act="sbmassal" data-p="perlu">${icon('alert')} Perlu rebagging</button><button class="btn" data-act="sbmassal" data-p="perlubatal">${icon('x')} Batal perlu rebag</button></div></div>` : ''}
       </div>`}
     </div>`;
 
@@ -116,6 +123,9 @@ const Prod = (() => {
       const k = e.target.dataset.f;
       if (k) { f[k] = e.target.value; await DB.kv('prodFilter', f); if (e.type === 'change') App.refreshView(); return; }
       if (e.target.id === 'qcAll' || e.target.id === 'rjAll') $$('.qc-cb', el).forEach((c) => { c.checked = e.target.checked; });
+      if (e.target.id === 'sdAll') $$('.sd-cb', el).forEach((c) => { c.checked = e.target.checked; });
+      if (e.target.id === 'sbAll') $$('.sb-cb', el).forEach((c) => { c.checked = e.target.checked; });
+      const n = $('#sbN', el); if (n) n.textContent = `${$$('.sb-cb:checked', el).length} dipilih`;
     };
     el.onclick = async (e) => {
       const tb = e.target.closest('[data-tab]'); if (tb) { location.hash = '#/produksi?tab=' + tb.dataset.tab; return; }
@@ -129,13 +139,21 @@ const Prod = (() => {
         await Sync.enqueue('qc', { Tanggal: tgl, items: ids.map((id) => ({ IDBatch: id, Hasil: h })) }, `QC ${h} · ${ids.length} batch · ${fmt.date(tgl)}`);
         toast('Hasil QC disimpan', 'ok'); App.refreshView(); return;
       }
+      if (e.target.closest('[data-act=pilih]')) { pilihMode = !pilihMode; App.refreshView(); return; }
+      const sdb = e.target.closest('[data-act=sdbatal]');
+      if (sdb) { const ids = $$('.sd-cb:checked', el).map((c) => c.value); if (!ids.length) return toast('Centang batch yang tindakannya dibatalkan', 'bad');
+        return batalMassal(rjSudah.filter((b) => ids.includes(b.id))); }
+      const sbm = e.target.closest('[data-act=sbmassal]');
+      if (sbm) { const ids = $$('.sb-cb:checked', el).map((c) => c.value); if (!ids.length) return toast('Centang batch dulu', 'bad');
+        const bs = list.filter((b) => ids.includes(b.id)), p = sbm.dataset.p;
+        return p === 'qc' ? qcMassal(bs) : p === 'hapus' ? hapusMassal(bs) : perluMassal(bs, p === 'perlu'); }
       const rm = e.target.closest('[data-act=rjmassal]');
       if (rm) {
         const ids = $$('.qc-cb:checked', el).map((c) => c.value);
         if (!ids.length) return toast('Centang batch reject yang akan ditindak', 'bad');
         if (ids.some((id) => id.startsWith('antrean:'))) return toast('Ada batch yang belum terkirim. Tunggu sampai terkirim.', 'bad');
         const bs = reject.filter((b) => ids.includes(b.id));
-        return rm.dataset.p === 'REWORK' ? reworkSheet(bs) : tindakanMassal(bs, rm.dataset.p);
+        return rm.dataset.p === 'REWORK' ? reworkSheet(bs) : rm.dataset.p === 'DIALIHKAN' ? dialihkanMassal(bs) : tindakanMassal(bs, rm.dataset.p);
       }
       const it = e.target.closest('[data-batch]');
       if (it) detail(it.dataset.batch);
@@ -175,6 +193,113 @@ const Prod = (() => {
         if (!tgl) return toast('Isi tanggal', 'bad');
         for (const b of bs) await Sync.enqueue('tindakan_reject', { IDBatch: b.id, Tindakan: pilih, Tanggal: tgl, Keterangan: ket }, `${lbl} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
         closeSheet(); toast(`${lbl} disimpan · ${bs.length} batch`, 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  // ================================================================ 3.21.1: TINDAKAN MASSAL
+  /** Sheet konfirmasi massal: daftar batch yang ikut + yang dilewati (dengan alasan). */
+  function daftarMassal(ikut, lewat) {
+    return `<div class="list" style="max-height:26vh;overflow:auto;margin-bottom:8px">${ikut.map((b) => `<div class="item"><div class="body"><div class="t">${esc(b.produk)} · ${fmt.num(b.qtt)} kg</div><div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.status)}</div></div></div>`).join('')}</div>
+      ${lewat.length ? `<p class="small" style="color:var(--warn)">${lewat.length} dilewati: ${lewat.map(([b, why]) => `${esc(b.produk)} ${fmt.date(b.tanggal)} ${esc(b.sl)} (${esc(why)})`).join('; ')}</p>` : ''}`;
+  }
+  const pisah = (bs, cek) => { const ikut = [], lewat = []; bs.forEach((b) => { const why = b.pending ? 'masih di antrean' : cek(b); if (why) lewat.push([b, why]); else ikut.push(b); }); return { ikut, lewat }; };
+
+  function qcMassal(bs) {
+    const L = { BATAL: 'Menunggu QC', PASS: 'Pass', REJECT: 'Reject' };
+    let pilih = 'PASS';
+    openSheet(`<h3>Ubah status QC · ${bs.length} batch</h3>
+      <div class="seg" id="mqSeg" style="margin-bottom:10px">${['BATAL', 'PASS', 'REJECT'].map((k) => `<button data-q="${k}" class="${k === pilih ? 'on' : ''}">${L[k]}</button>`).join('')}</div>
+      <div class="field"><label>Tanggal QC</label><input class="input" type="date" id="mqTgl" value="${todayISO()}" max="${todayISO()}"></div>
+      <div id="mqList"></div>
+      <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="mqKet" placeholder="mis. hasil resampling lab"></div>
+      <button class="btn primary block" id="mqOk">${icon('check')} Simpan</button>`, (sh) => {
+      let grp;
+      const hitung = () => {
+        const tgl = $('#mqTgl', sh).value;
+        grp = pisah(bs, (b) => b.asal === 'DIALIHKAN' || b.tindakan === 'DIALIHKAN' ? 'sudah dialihkan'
+          : pilih !== 'PASS' && b.ambil > 0 ? 'sudah diambil laporan'
+          : pilih === 'BATAL' && !b.qc ? 'memang menunggu QC'
+          : (b.qc || 'BATAL') === pilih && (pilih === 'BATAL' || b.tglQc === tgl) ? 'status sudah sama' : '');
+        $('#mqList', sh).innerHTML = daftarMassal(grp.ikut, grp.lewat);
+        $('#mqOk', sh).textContent = `Simpan ${grp.ikut.length} batch → ${L[pilih]}`;
+      };
+      hitung();
+      $('#mqSeg', sh).onclick = (e) => { const q = e.target.closest('[data-q]'); if (!q) return; pilih = q.dataset.q; $$('#mqSeg button', sh).forEach((x) => x.classList.toggle('on', x === q)); hitung(); };
+      $('#mqTgl', sh).onchange = hitung;
+      $('#mqOk', sh).onclick = async () => {
+        if (!grp.ikut.length) return toast('Tidak ada batch yang bisa diubah', 'bad');
+        const tgl = $('#mqTgl', sh).value || todayISO(), ket = $('#mqKet', sh).value.trim();
+        await Sync.enqueue('qc', { Tanggal: tgl, Koreksi: true, items: grp.ikut.map((b) => ({ IDBatch: b.id, Hasil: pilih, Keterangan: ket })) }, `Ubah QC → ${L[pilih]} · ${grp.ikut.length} batch · ${fmt.date(tgl)}`);
+        closeSheet(); toast(`Status QC ${grp.ikut.length} batch diubah`, 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  function hapusMassal(bs) {
+    const { ikut, lewat } = pisah(bs, (b) => b.ambil > 0 ? 'sudah diambil laporan' : '');
+    openSheet(`<h3>Hapus ${ikut.length} batch?</h3>${daftarMassal(ikut, lewat)}
+      <p class="small muted">Baris tidak dihapus dari spreadsheet, hanya ditandai Dihapus dan tercatat di Histori.</p>
+      <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="mhAl" placeholder="mis. salah input, dobel"></div>
+      <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary danger" id="mhOk">Hapus ${ikut.length} batch</button></div>`, (sh) => {
+      $('#mhOk', sh).onclick = async () => {
+        if (!ikut.length) return toast('Tidak ada batch yang bisa dihapus', 'bad');
+        const al = $('#mhAl', sh).value.trim();
+        for (const b of ikut) await Sync.enqueue('produksi_hapus', { IDBatch: b.id, Alasan: al }, `Hapus batch ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast(`${ikut.length} batch ditandai dihapus`, 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  function perluMassal(bs, aktif) {
+    const { ikut, lewat } = pisah(bs, aktif
+      ? (b) => b.jenis !== 'FG_BARU' ? 'bukan FG sak baru' : b.qc !== 'PASS' ? 'belum lolos QC' : b.asal === 'DIALIHKAN' ? 'hasil pengalihan' : b.perluRebag ? 'sudah ditandai' : ''
+      : (b) => !b.perluRebag ? 'tidak bertanda' : b.ambil > 0 ? 'sudah diambil laporan' : '');
+    openSheet(`<h3>${aktif ? 'Perlu rebagging' : 'Batal perlu rebagging'} · ${ikut.length} batch</h3>${daftarMassal(ikut, lewat)}
+      <div class="field"><label>Keterangan <span class="muted">(opsional)</span></label><input class="input" id="mpKet" placeholder="${aktif ? 'mis. hasil lab: harus ganti sak' : 'mis. salah tandai'}"></div>
+      <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary" id="mpOk">${icon('check')} Simpan ${ikut.length} batch</button></div>`, (sh) => {
+      $('#mpOk', sh).onclick = async () => {
+        if (!ikut.length) return toast('Tidak ada batch yang memenuhi syarat', 'bad');
+        const ket = $('#mpKet', sh).value.trim();
+        for (const b of ikut) await Sync.enqueue('perlu_rebag', { IDBatch: b.id, Aktif: aktif, Keterangan: ket }, `${aktif ? 'Perlu rebagging' : 'Batal perlu rebagging'} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast('Tersimpan', 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  function batalMassal(bs) {
+    const { ikut, lewat } = pisah(bs, (b) => b.tindakan === 'DIALIHKAN' || b.asal === 'DIALIHKAN' ? 'dialihkan: hapus batch pengalihannya' : '');
+    openSheet(`<h3>Batalkan tindakan · ${ikut.length} batch</h3>${daftarMassal(ikut, lewat)}
+      <p class="small">Batch kembali ke "Belum ditindak". Riwayat lama tetap tercatat dengan tanda "dibatalkan".</p>
+      <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="mbKet" placeholder="mis. salah input"></div>
+      <div class="row2"><button class="btn" onclick="closeSheet()">Kembali</button><button class="btn primary danger" id="mbOk">Batalkan ${ikut.length} tindakan</button></div>`, (sh) => {
+      $('#mbOk', sh).onclick = async () => {
+        if (!ikut.length) return toast('Tidak ada tindakan yang bisa dibatalkan', 'bad');
+        const ket = $('#mbKet', sh).value.trim();
+        for (const b of ikut) await Sync.enqueue('tindakan_batal', { IDBatch: b.id, Keterangan: ket }, `Batalkan tindakan · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast(`${ikut.length} tindakan dibatalkan`, 'ok'); App.refreshView();
+      };
+    });
+  }
+
+  function dialihkanMassal(bs) {
+    const { ikut, lewat } = pisah(bs, (b) => !(b.sisaRj > 0.5) ? 'tidak ada sisa reject' : '');
+    const tot = ikut.reduce((s, b) => s + b.sisaRj, 0);
+    openSheet(`<h3>Dialihkan ke FG · ${ikut.length} batch</h3>${daftarMassal(ikut, lewat)}
+      <p class="small muted">Jumlah tiap batch = seluruh sisa reject (total ${fmt.kg(tot)}).</p>
+      <div class="field"><label>Tanggal</label><input class="input" type="date" id="mdTgl" value="${todayISO()}" max="${todayISO()}"></div>
+      <div class="field"><label>Produk tujuan</label><input class="input" id="mdProd" value="${esc((ikut[0] || {}).produk || '')}"></div>
+      <div class="row2"><div class="field"><label>Masuk sebagai</label><select class="input" id="mdJenis"><option value="FG_BARU">FG sak baru</option><option value="FG_SEMENTARA">FG sak sementara</option></select></div>
+        <div class="field"><label>Disetujui oleh</label><input class="input" id="mdSetuju" placeholder="nama penyetuju"></div></div>
+      <div class="field"><label>Keterangan <span class="muted">(opsional)</span></label><input class="input" id="mdKet"></div>
+      <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary" id="mdOk">${icon('check')} Simpan ${ikut.length} batch</button></div>`, (sh) => {
+      $('#mdOk', sh).onclick = async () => {
+        if (!ikut.length) return toast('Tidak ada batch yang bisa dialihkan', 'bad');
+        const d0 = { Tindakan: 'DIALIHKAN', Tanggal: $('#mdTgl', sh).value, ProdukTujuan: prodKey($('#mdProd', sh).value), JenisHasil: $('#mdJenis', sh).value, Penyetuju: $('#mdSetuju', sh).value.trim(), Keterangan: $('#mdKet', sh).value.trim() };
+        if (!d0.Tanggal || !d0.ProdukTujuan) return toast('Tanggal dan produk tujuan wajib diisi', 'bad');
+        if (!d0.Penyetuju) return toast('Nama penyetuju wajib diisi', 'bad');
+        for (const b of ikut) await Sync.enqueue('tindakan_reject', { ...d0, IDBatch: b.id, Jumlah: Math.round(b.sisaRj * 100) / 100 }, `Dialihkan · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        closeSheet(); toast(`${ikut.length} batch dialihkan`, 'ok'); App.refreshView();
       };
     });
   }

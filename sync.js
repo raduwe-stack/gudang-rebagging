@@ -55,11 +55,15 @@ const Sync = (() => {
       const items = (await pending()).sort((a, b) => a.createdAt - b.createdAt);
       if (!diam || items.length) emit({ type: 'start', kirim: items.length });   // 3.8.3: label "Mengirim…" hanya bila memang ada data dikirim
       if (refreshData) lastCek = Date.now();
+      let segarIkut = null;   // 3.21.1: data yang berubah ikut di jawaban kirim (tanpa permintaan "Memuat data" terpisah)
       for (let i = 0; i < items.length; i += 20) {
-        const batch = items.slice(i, i + 20);
+        const batch = items.slice(i, i + 20), akhirBatch = i + 20 >= items.length;
+        const sg = akhirBatch ? await segarParam() : null;
         const res = await Api.call('sync', {
-          items: batch.map((x) => ({ uuid: x.uuid, type: x.type, data: x.data, clientTime: x.clientTime }))
+          items: batch.map((x) => ({ uuid: x.uuid, type: x.type, data: x.data, clientTime: x.clientTime })),
+          ...(sg ? { segar: sg.p } : {})
         });
+        if (sg && res.segar) segarIkut = { sg, res: res.segar };
         for (const r of res.results) {
           const it = batch.find((x) => x.uuid === r.uuid);
           if (!it) continue;
@@ -72,7 +76,8 @@ const Sync = (() => {
       }
       await prune();
       if (sent || rejected) emit({ type: 'sent', sent, rejected });   // langsung tampil "Terkirim"
-      if (refreshData || sent) { if (!diam || sent) emit({ type: 'muat' }); await refresh(); }
+      if (segarIkut) await terapkan(segarIkut.sg, segarIkut.res);
+      else if (refreshData || sent) { if (!diam || sent) emit({ type: 'muat' }); await refresh(); }
       await DB.kv('lastSync', Date.now());
     } catch (e) {
       error = e;
@@ -86,6 +91,13 @@ const Sync = (() => {
   /** Ambil data dari server ke HP. Default pintar (hanya tabel berubah); { penuh: true } = semua tabel. */
   async function refresh({ penuh = false } = {}) {
     if (!navigator.onLine) return;
+    const sg = await segarParam(penuh);
+    const res = await Api.call('segar', sg.p);
+    return terapkan(sg, res);
+  }
+
+  /** 3.21.1: parameter permintaan data (dipakai aksi segar & ikut di aksi sync). */
+  async function segarParam(penuh = false) {
     const lastFull = (await DB.kv('lastFull')) || 0;
     if (Date.now() - lastFull > PENUH_TIAP) penuh = true;
     const tv = penuh ? {} : Object.assign({}, (await DB.kv('tv')) || {});
@@ -94,7 +106,11 @@ const Sync = (() => {
     // 3.17: kirim nomor baris terakhir per tabel → server cukup mengirim baris baru & baris yang diubah
     const akhir = {};
     if (!penuh) for (const n of Object.keys(tv)) { const r = await DB.get('cache', n); if (r) akhir[n] = r.akhir || r.rows.reduce((m, x) => Math.max(m, toNum(x._row)), 0); }
-    const res = await Api.call('segar', { tables: DATA_TABLES, versi: tv, bootVersi, penuh, sebagian: true, akhir });
+    return { penuh, p: { tables: DATA_TABLES, versi: tv, bootVersi, penuh, sebagian: true, akhir } };
+  }
+
+  /** Simpan jawaban data dari server ke HP. */
+  async function terapkan({ penuh }, res) {
     if (res.boot) { await DB.kv('boot', res.boot); await DB.kv('user', res.boot.user); }
     for (const [name, rows] of Object.entries(res.data || {})) await DB.saveTable(name, rows);
     for (const [name, d] of Object.entries(res.sebagian || {})) {

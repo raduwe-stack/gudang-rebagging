@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.21.1', tgl: '2026-12-21', jenis: 'Perbaikan', isi: [
+    'Lebih cepat: kirim data dan muat data perubahan kini satu kali jalan ke server (tahap "Memuat data" terpisah hilang).',
+    'Server lebih ringan saat mencatat kiriman (tab Sync ditulis sekali per data).',
+    'Tampilan tenang: tombol Online tidak lagi berganti tulisan "Mengirim/Memuat"; cukup titik berkedip lalu tanda ✓.',
+    'Tindakan massal di Produksi & QC: Dialihkan ke FG (seluruh sisa reject), Batalkan tindakan di "Sudah ditindak", dan tombol Pilih di Semua batch untuk Ubah status QC, Perlu rebagging / batal, dan Hapus. Batch yang tidak memenuhi syarat dilewati dan disebutkan.'] },
   { v: '3.21', tgl: '2026-12-21', jenis: 'Fitur', isi: [
     'Rework per kg: centang batch reject, isi "Bahan dirework (kg)", lalu batch terlama terambil lebih dulu (FIFO). Kg per batch bisa diubah sebelum disimpan.',
     'Sisa reject setelah rework bisa tetap reject (tetap di "Belum ditindak") atau ditutup sebagai selisih (losses).',

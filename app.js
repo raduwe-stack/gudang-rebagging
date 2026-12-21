@@ -193,7 +193,8 @@ const App = (() => {
     const pend = ctx.user ? (await Sync.pending()).length : 0;
     n.classList.toggle('off', !navigator.onLine);
     n.classList.toggle('syncing', !!state?.syncing);
-    t.textContent = state?.syncing ? (state.kirim ? 'Mengirim…' : 'Memuat data…') : !navigator.onLine ? (pend ? `Offline · ${pend}` : 'Offline') : (pend ? `${pend} menunggu` : 'Online');
+    // 3.21.1: saat kirim/muat cukup titik berkedip, tulisan tetap "Online" (tidak berganti-ganti)
+    t.textContent = !navigator.onLine ? (pend ? `Offline · ${pend}` : 'Offline') : state?.syncing ? 'Online' : (pend ? `${pend} menunggu` : 'Online');
   }
 
   // ---------------------------------------------------------------- login / logout
@@ -308,7 +309,7 @@ const App = (() => {
         if (!currentRoute().startsWith('input/')) refreshView();   // jangan ganggu form yang sedang diisi
       }
       if (e.type === 'sent') {   // 3.8.2: langsung saat server menerima, sebelum data dimuat ulang
-        if (e.sent) toast(`${e.sent} data terkirim ke spreadsheet`, 'ok');
+        if (e.sent && !e.rejected) { const n = $('#net'); n.classList.add('ok-flash'); setTimeout(() => n.classList.remove('ok-flash'), 1200); }   // 3.21.1: tanpa toast kedua; tombol Online berkedip ✓
         if (e.rejected) toast(`${e.rejected} data ditolak server. Cek di Riwayat.`, 'bad', { label: 'Lihat', fn: () => { location.hash = '#/riwayat'; } });
         if (e.sent || e.rejected) { const r = currentRoute(); if (!r.startsWith('input/')) refreshView(); }
       }

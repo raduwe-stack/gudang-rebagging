@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.20.1', tgl: '2026-12-21', jenis: 'Perbaikan', isi: [
+    'Tindakan reject yang sudah dibatalkan (lewat Ubah status QC) tidak lagi tampil di daftar batch.',
+    'Di rincian batch, tindakan yang sudah dibatalkan diberi tanda "dibatalkan"; catatannya tetap disimpan di Riwayat QC.'] },
   { v: '3.20', tgl: '2026-12-21', jenis: 'Fitur', isi: [
     'Produksi & QC → Reject: dibagi "Belum ditindak" dan "Sudah ditindak" (dilipat).',
     'Tindakan massal: centang beberapa batch reject (atau Pilih semua), lalu Rework atau Uji ulang lolos dengan tanggal dan keterangan diisi sekali. Dialihkan ke FG tetap per batch.',

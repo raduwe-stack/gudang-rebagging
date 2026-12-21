@@ -57,12 +57,13 @@ const Prod = (() => {
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.sl.localeCompare(b.sl));
 
     const row = (b, check) => { const s = lastStiker(stk[b.id]);
+      const td = tdk[b.id] && (tdk[b.id].pending || b.tindakan) ? tdk[b.id] : null;   // 3.20.1: tindakan yang sudah dibatalkan (koreksi QC) tidak ditampilkan
       return `<div class="item" data-batch="${esc(b.id)}" style="cursor:pointer">
         ${check ? `<input type="checkbox" class="qc-cb" value="${esc(b.id)}" style="width:20px;height:20px" onclick="event.stopPropagation()">` : `<div class="ic">${icon('layers')}</div>`}
         <div class="body"><div class="t">${esc(b.produk)} · ${fmt.num(b.qtt)} kg</div>
           <div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''}${b.status === 'Siap rebagging' || b.ambil ? ' · sisa ' + fmt.num(b.sisa) : ''}
           ${s ? ` · stiker <b>${esc(s.kategori)}</b>` : ''}${stikerBeda(b, s) ? ' <span class="badge warn">cek stiker</span>' : ''}${b.pending ? ' · <i>antrean</i>' : ''}</div>
-          ${tdk[b.id] ? `<div class="s"><b>${esc(tdk[b.id].lbl)}</b>${tdk[b.id].ket ? ' · ' + esc(tdk[b.id].ket) : ''}${tdk[b.id].tgl ? ' · ' + fmt.date(tdk[b.id].tgl) : ''}${tdk[b.id].pending ? ' · <i>antrean</i>' : ''}</div>` : ''}</div>
+          ${td ? `<div class="s"><b>${esc(td.lbl)}</b>${td.ket ? ' · ' + esc(td.ket) : ''}${td.tgl ? ' · ' + fmt.date(td.tgl) : ''}${td.pending ? ' · <i>antrean</i>' : ''}</div>` : ''}</div>
         <div class="r">${badge(b.status)}</div></div>`; };
     const rjBelum = reject.filter((b) => b.status === 'Reject' && !(tdk[b.id] && tdk[b.id].pending)), rjSudah = reject.filter((b) => !rjBelum.includes(b));
 
@@ -190,7 +191,7 @@ const Prod = (() => {
       ${ref ? `<p class="small">Berasal dari batch reject <a href="#" data-open="${esc(ref.id)}">${fmt.date(ref.tanggal)} · ${esc(ref.sl)} · ${esc(ref.produk)}</a></p>` : ''}
       ${turunan.length ? `<p class="small">Turunan: ${turunan.map((x) => `<a href="#" data-open="${esc(x.id)}">${esc(x.asal === 'DIALIHKAN' ? 'dialihkan' : 'rework')} ${fmt.date(x.tanggal)} · ${esc(x.produk)} ${fmt.num(x.qtt)} kg</a>`).join(', ')}</p>` : ''}
       <h4 style="margin:12px 0 6px">Riwayat QC & tindakan</h4>
-      ${qc.length ? `<div class="list">${qc.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Jenis)} · ${esc(r.Hasil)}</div>
+      ${qc.length ? `<div class="list">${qc.map((r, i) => `<div class="item"><div class="body"><div class="t">${esc(r.Jenis)} · ${esc(r.Hasil)}${String(r.Jenis).toUpperCase() === 'TINDAKAN' && qc.slice(i + 1).some((x) => String(x.Jenis).toUpperCase() === 'KOREKSI') ? ' <span class="badge">dibatalkan</span>' : ''}</div>
         <div class="s">${r.Tanggal ? fmt.date(r.Tanggal) : 'tanggal tidak tercatat'} · ${esc(r.Oleh || '')}${r.ProdukTujuan ? ' · ke ' + esc(r.ProdukTujuan) + ' ' + fmt.num(r.Jumlah) + ' kg' : ''}${r.Penyetuju ? ' · disetujui ' + esc(r.Penyetuju) : ''}</div>
         ${r.Keterangan ? `<div class="s">${esc(r.Keterangan)}</div>` : ''}</div></div>`).join('')}</div>` : '<p class="small muted">Belum ada.</p>'}
       <h4 style="margin:12px 0 6px">Diambil laporan & stiker lapangan</h4>

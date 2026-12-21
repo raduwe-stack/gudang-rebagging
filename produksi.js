@@ -159,13 +159,12 @@ const Prod = (() => {
     openSheet(`<h3>${lbl} · ${bs.length} batch</h3>
       <div class="list" style="max-height:28vh;overflow:auto;margin-bottom:10px">${bs.map((b) => `<div class="item"><div class="body"><div class="t">${esc(b.produk)} · ${fmt.num(b.qtt)} kg</div><div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)}</div></div></div>`).join('')}</div>
       <div class="field"><label>Tanggal</label><input class="input" type="date" id="tmTgl" value="${todayISO()}" max="${todayISO()}"></div>
-      <div class="field"><label>Keterangan ${pilih === 'UJI_ULANG_LOLOS' ? '(opsional)' : '(wajib, berlaku untuk semua)'}</label><textarea class="input" id="tmKet" placeholder="${pilih === 'REWORK' ? 'mis. Redryer' : 'mis. hasil resampling lab'}"></textarea></div>
+      <div class="field"><label>Keterangan (opsional, berlaku untuk semua)</label><textarea class="input" id="tmKet" placeholder="${pilih === 'REWORK' ? 'mis. Redryer' : 'mis. hasil resampling lab'}"></textarea></div>
       <div class="row2"><button class="btn" id="tmX">Batal</button><button class="btn primary" id="tmOk">${icon('check')} Simpan ${bs.length} batch</button></div>`, (sh) => {
       $('#tmX', sh).onclick = () => closeSheet();
       $('#tmOk', sh).onclick = async () => {
         const tgl = $('#tmTgl', sh).value, ket = $('#tmKet', sh).value.trim();
         if (!tgl) return toast('Isi tanggal', 'bad');
-        if (pilih === 'REWORK' && !ket) return toast('Keterangan wajib diisi', 'bad');
         for (const b of bs) await Sync.enqueue('tindakan_reject', { IDBatch: b.id, Tindakan: pilih, Tanggal: tgl, Keterangan: ket }, `${lbl} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
         closeSheet(); toast(`${lbl} disimpan · ${bs.length} batch`, 'ok'); App.refreshView();
       };
@@ -223,15 +222,15 @@ const Prod = (() => {
       ${b.ambil > 0 ? `<p class="small" style="color:var(--warn)">Batch ini sudah diambil laporan ${fmt.num(b.ambil)} kg, jadi hanya bisa Pass.</p>` : ''}
       <div class="seg" id="qSeg" style="margin-bottom:10px">${['BATAL', 'PASS', 'REJECT'].map((k) => `<button data-q="${k}" class="${k === pilih ? 'on' : ''}" ${b.ambil > 0 && k !== 'PASS' ? 'disabled' : ''}>${L[k]}</button>`).join('')}</div>
       <div class="field"><label>Tanggal QC</label><input class="input" type="date" id="qTgl" value="${esc(b.tglQc || todayISO())}" max="${todayISO()}"></div>
-      <div class="field"><label>Alasan / keterangan <span class="muted">(wajib bila mengubah QC yang sudah ada)</span></label><textarea class="input" id="qKet" placeholder="mis. salah input saat uji coba / hasil resampling lab"></textarea></div>
+      <div class="field"><label>Alasan / keterangan <span class="muted">(opsional)</span></label><textarea class="input" id="qKet" placeholder="mis. salah input saat uji coba / hasil resampling lab"></textarea></div>
       <button class="btn primary block" id="qSave">${icon('check')} Simpan status QC</button>`, (sh) => {
       $('#qSeg', sh).onclick = (e) => { const q = e.target.closest('[data-q]'); if (!q || q.disabled) return; pilih = q.dataset.q; $$('#qSeg button', sh).forEach((x) => x.classList.toggle('on', x === q)); };
       $('#qSave', sh).onclick = async () => {
-        if (pilih === now) return toast('Status tidak berubah', 'bad');
         const ket = $('#qKet', sh).value.trim();
-        if (b.qc && !ket) return toast('Isi alasan perubahan QC', 'bad');
         const tgl = $('#qTgl', sh).value || todayISO();
-        await Sync.enqueue('qc', { Tanggal: tgl, Koreksi: !!b.qc, items: [{ IDBatch: b.id, Hasil: pilih, Keterangan: ket }] }, `Ubah QC ${L[now]} → ${L[pilih]} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+        // 3.20.1: boleh ganti tanggal QC saja (status sama); alasan opsional
+        if (pilih === now && (now === 'BATAL' || tgl === String(b.tglQc || '').slice(0, 10))) return toast('Status dan tanggal QC tidak berubah', 'bad');
+        await Sync.enqueue('qc', { Tanggal: tgl, Koreksi: !!b.qc, items: [{ IDBatch: b.id, Hasil: pilih, Keterangan: ket }] }, `Ubah QC ${pilih === now ? L[now] + ' · tanggal ' + fmt.date(tgl) : L[now] + ' → ' + L[pilih]} · ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
         closeSheet(); toast('Status QC diubah', 'ok'); App.refreshView();
       };
     });
@@ -264,10 +263,10 @@ const Prod = (() => {
   function hapusBatch(b) {
     if (b.ambil > 0) return toast('Batch sudah direbagging sebagian, tidak bisa dihapus', 'bad');
     openSheet(`<h3>Hapus batch?</h3><p class="muted">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${fmt.num(b.qtt)} kg. Baris tidak dihapus dari spreadsheet, hanya ditandai Dihapus dan tercatat di Histori.</p>
-      <div class="field"><label>Alasan</label><input class="input" id="hAl" placeholder="mis. salah input, dobel"></div>
+      <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="hAl" placeholder="mis. salah input, dobel"></div>
       <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary danger" id="hOk">Hapus</button></div>`, (sh) => {
       $('#hOk', sh).onclick = async () => {
-        const al = $('#hAl', sh).value.trim(); if (!al) return toast('Isi alasan', 'bad');
+        const al = $('#hAl', sh).value.trim();
         await Sync.enqueue('produksi_hapus', { IDBatch: b.id, Alasan: al }, `Hapus batch ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
         closeSheet(); toast('Batch ditandai dihapus', 'ok'); App.refreshView();
       };
@@ -282,7 +281,7 @@ const Prod = (() => {
           <div class="row2"><div class="field"><label>Jumlah (kg)</label><input class="input" type="number" inputmode="decimal" id="tdQtt" value="${b.qtt}"></div>
           <div class="field"><label>Masuk sebagai</label><select class="input" id="tdJenis"><option value="FG_BARU">FG sak baru</option><option value="FG_SEMENTARA">FG sak sementara</option></select></div></div>
           <div class="field"><label>Disetujui oleh (manajemen)</label><input class="input" id="tdSetuju" placeholder="nama penyetuju"></div>` : ''}
-        <div class="field"><label>Keterangan ${pilih === 'UJI_ULANG_LOLOS' ? '(opsional)' : ''}</label><textarea class="input" id="tdKet" placeholder="${pilih === 'REWORK' ? 'mis. diolah ulang di line 3, oleh tim produksi' : pilih === 'DIALIHKAN' ? 'alasan dialihkan' : 'mis. hasil resampling lab'}"></textarea></div>`;
+        <div class="field"><label>Keterangan <span class="muted">(opsional)</span></label><textarea class="input" id="tdKet" placeholder="${pilih === 'REWORK' ? 'mis. diolah ulang di line 3, oleh tim produksi' : pilih === 'DIALIHKAN' ? 'alasan dialihkan' : 'mis. hasil resampling lab'}"></textarea></div>`;
     };
     openSheet(`<h3>Tindakan batch reject</h3><p class="small muted">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${fmt.num(b.qtt)} kg</p>
       <div class="field"><label>Tanggal</label><input class="input" type="date" id="tdTgl" value="${todayISO()}" max="${todayISO()}"></div>
@@ -293,7 +292,6 @@ const Prod = (() => {
       $('#tdSeg', sh).onclick = (e) => { const p = e.target.closest('[data-p]'); if (!p) return; pilih = p.dataset.p; $$('#tdSeg button', sh).forEach((x) => x.classList.toggle('on', x === p)); render(sh); };
       $('#tdSave', sh).onclick = async () => {
         const d = { IDBatch: b.id, Tindakan: pilih, Tanggal: $('#tdTgl', sh).value, Keterangan: $('#tdKet', sh).value.trim() };
-        if (pilih !== 'UJI_ULANG_LOLOS' && !d.Keterangan) return toast('Keterangan wajib diisi', 'bad');
         if (pilih === 'DIALIHKAN') {
           Object.assign(d, { ProdukTujuan: prodKey($('#tdProd', sh).value), Jumlah: toNum($('#tdQtt', sh).value), JenisHasil: $('#tdJenis', sh).value, Penyetuju: $('#tdSetuju', sh).value.trim() });
           if (!d.ProdukTujuan || !(d.Jumlah > 0) || d.Jumlah > b.qtt) return toast('Produk tujuan dan jumlah (maks. Qtt batch) wajib benar', 'bad');
@@ -548,9 +546,9 @@ const Prod = (() => {
       $('#kdHapus', sh).onclick = () => {
         if (tr.some((x) => String(x.Dikerjakan || '').trim() || pakai[x['Kode tier']])) return toast('Sudah ada tier yang dikerjakan/dipakai, tidak bisa dihapus', 'bad');
         openSheet(`<h3>Hapus kedatangan?</h3><p class="muted">${esc(k.ID)} · ${esc(k.Bahan)} · ${esc(k.Plat)}. Ditandai Dihapus, tercatat di Histori.</p>
-          <div class="field"><label>Alasan</label><input class="input" id="khAl"></div>
+          <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="khAl"></div>
           <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary danger" id="khOk">Hapus</button></div>`, (s2) => {
-          $('#khOk', s2).onclick = async () => { const al = $('#khAl', s2).value.trim(); if (!al) return toast('Isi alasan', 'bad');
+          $('#khOk', s2).onclick = async () => { const al = $('#khAl', s2).value.trim();
             await Sync.enqueue('kedatangan_hapus', { ID: id, Alasan: al }, `Hapus kedatangan ${k.ID}`); closeSheet(); toast('Ditandai dihapus', 'ok'); App.refreshView(); };
         });
       };

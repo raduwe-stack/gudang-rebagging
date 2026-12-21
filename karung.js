@@ -254,9 +254,9 @@ const Karung = (() => {
   function formBatal(k) {
     openSheet(`<h3>Batalkan pekerjaan · ${esc(k.nama)}</h3>
       <p class="small muted">${esc(k.id)} · diambil ${fmt.num(r2(k.diambil))} lembar. Pekerjaan belum dipakai di laporan, jadi bisa dibatalkan. Pekerjaan hilang dari daftar dan tidak masuk KPI; catatannya tetap ada di spreadsheet (Status BATAL).</p>
-      <div class="field"><label>Alasan (wajib)</label><input class="input" id="ka" placeholder="mis. salah jenis karung"></div>
+      <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="ka" placeholder="mis. salah jenis karung"></div>
       <button class="btn danger block" id="ksave">Batalkan pekerjaan</button>`, (sh) => {
-      $('#ksave', sh).onclick = () => { const alasan = $('#ka', sh).value.trim(); if (!alasan) return toast('Isi alasan pembatalan', 'bad');
+      $('#ksave', sh).onclick = () => { const alasan = $('#ka', sh).value.trim();
         kirim('karung_batal', { IDKerja: k.id, Alasan: alasan }, `Batalkan pekerjaan karung ${k.nama}`); };
     });
   }

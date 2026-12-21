@@ -287,9 +287,9 @@ const Lap = (() => {
   /** 3.5.0: Master mengembalikan laporan ke penulis dengan catatan. */
   function kembalikan(l) {
     openSheet(`<h3>Kembalikan ke penulis</h3><p class="small muted">${esc(l.Foreman || '-')} · ${fmt.date(d10(l.Tanggal))} · ${esc(l.IDLaporan)}. Penulis memperbaiki lalu mengirim ulang.</p>
-      <div class="field"><label>Apa yang harus diperbaiki? (wajib)</label><textarea class="input" id="kc" rows="3" placeholder="mis. Tim B batch belum dipilih, hasil INABOR10 BGA salah"></textarea></div>
+      <div class="field"><label>Apa yang harus diperbaiki? <span class="muted">(opsional)</span></label><textarea class="input" id="kc" rows="3" placeholder="mis. Tim B batch belum dipilih, hasil INABOR10 BGA salah"></textarea></div>
       <button class="btn primary block" id="ks">Kembalikan</button>`, (sh) => {
-      $('#ks', sh).onclick = async () => { const c = $('#kc', sh).value.trim(); if (!c) return toast('Tulis catatan perbaikan', 'bad');
+      $('#ks', sh).onclick = async () => { const c = $('#kc', sh).value.trim();
         await Sync.enqueue('laporan_kembalikan', { IDLaporan: l.IDLaporan, Catatan: c }, `Kembalikan laporan ${fmt.date(d10(l.Tanggal))} · ${l.Foreman || ''}`);
         closeSheet(); toast('Laporan dikembalikan ke penulis', 'ok'); App.refreshView(); };
     });

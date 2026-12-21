@@ -10,7 +10,9 @@
 const CHANGELOG = [
   { v: '3.20.1', tgl: '2026-12-21', jenis: 'Perbaikan', isi: [
     'Tindakan reject yang sudah dibatalkan (lewat Ubah status QC) tidak lagi tampil di daftar batch.',
-    'Di rincian batch, tindakan yang sudah dibatalkan diberi tanda "dibatalkan"; catatannya tetap disimpan di Riwayat QC.'] },
+    'Di rincian batch, tindakan yang sudah dibatalkan diberi tanda "dibatalkan"; catatannya tetap disimpan di Riwayat QC.',
+    'Ubah status QC: bisa mengganti tanggal QC saja (status tetap), tercatat sebagai KOREKSI "Tanggal QC lama → baru".',
+    'Alasan/keterangan kini boleh kosong di: Ubah status QC, Hapus batch, Hapus kedatangan, Batalkan pekerjaan karung, Tindakan reject (Rework/Dialihkan), Kembalikan laporan.'] },
   { v: '3.20', tgl: '2026-12-21', jenis: 'Fitur', isi: [
     'Produksi & QC → Reject: dibagi "Belum ditindak" dan "Sudah ditindak" (dilipat).',
     'Tindakan massal: centang beberapa batch reject (atau Pilih semua), lalu Rework atau Uji ulang lolos dengan tanggal dan keterangan diisi sekali. Dialihkan ke FG tetap per batch.',

@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.20', tgl: '2026-12-21', jenis: 'Fitur', isi: [
+    'Produksi & QC → Reject: dibagi "Belum ditindak" dan "Sudah ditindak" (dilipat).',
+    'Tindakan massal: centang beberapa batch reject (atau Pilih semua), lalu Rework atau Uji ulang lolos dengan tanggal dan keterangan diisi sekali. Dialihkan ke FG tetap per batch.',
+    'Tindakan dan keterangannya tampil di daftar batch, mis. "Rework · Redryer · 21 Des".'] },
   { v: '3.19', tgl: '2026-12-20', jenis: 'Fitur', isi: [
     'Tahap 9 dimulai: aplikasi baru menjadi satu-satunya sumber data. Data 14–20 Desember sudah dicocokkan dengan aplikasi lama A dan B.',
     'Nama tim di form laporan: pilihan cepat A–G, tombol "+ Lainnya" untuk mengetik nama sendiri (mis. H, I, J). Nama yang pernah dipakai muncul sebagai pilihan berikutnya. Awalan "Tim" yang diketik dibuang otomatis, nama ganda dalam satu laporan ditolak.',

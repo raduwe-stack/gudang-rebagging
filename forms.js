@@ -201,9 +201,10 @@ const Forms = (() => {
             <input class="input" type="number" inputmode="numeric" data-path="rusak.${esc(x.id)}" value="${esc(st.rusak[x.id] || '')}" placeholder="0"></div>`).join('')}`
           : '<p class="small muted" style="margin:0 0 8px">Belum ada pekerjaan karung yang dibuka Master.</p>'}
         <p class="small" style="margin:6px 0 6px"><b>Sortir sak FG → sablon</b> <span class="small muted">(per produk, lembar)</span></p>
-        ${st.sortirFG.map((x, i) => `<div class="row2" style="align-items:end"><div class="field"><label>Produk</label><input class="input" list="dl-produk" data-path="sortirFG.${i}.Prod" value="${esc(x.Prod || '')}" placeholder="mis. 10/10/10" autocomplete="off"></div>
-          <div class="field" style="display:flex;gap:6px;align-items:end"><div style="flex:1"><label>Lembar</label><input class="input" type="number" inputmode="numeric" data-path="sortirFG.${i}.Lembar" value="${esc(x.Lembar || '')}" placeholder="0"></div>
-          <button class="btn sm ghost" data-act="delSortir" data-i="${i}" title="Hapus baris" style="margin-bottom:2px">${icon('x')}</button></div></div>`).join('')}
+        ${st.sortirFG.length ? `<div class="sr-row sr-head"><label>Produk</label><label>Lembar</label><span></span></div>` : ''}
+        ${st.sortirFG.map((x, i) => `<div class="sr-row"><input class="input" list="dl-produk" data-path="sortirFG.${i}.Prod" value="${esc(x.Prod || '')}" placeholder="mis. 10/10/10" autocomplete="off" aria-label="Produk">
+          <input class="input" type="number" inputmode="numeric" data-path="sortirFG.${i}.Lembar" value="${esc(x.Lembar || '')}" placeholder="0" aria-label="Lembar">
+          <button class="btn sm ghost" data-act="delSortir" data-i="${i}" title="Hapus baris">${icon('x')}</button></div>`).join('')}
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><button class="btn sm ghost" data-act="addSortir">${icon('plus')} Tambah produk</button>
           <span class="small">Total <b data-sortir-total>${fmt.num(sortirTotal(st))}</b> lembar</span></div>
         <div class="field"><label>Sortir sak bekas → produksi <span class="small muted">(lembar, tanpa BAST)</span></label><input class="input" type="number" inputmode="numeric" data-path="sortirIn.SAK_BEKAS_PRODUKSI" value="${esc(st.sortirIn.SAK_BEKAS_PRODUKSI || '')}" placeholder="lembar"></div>

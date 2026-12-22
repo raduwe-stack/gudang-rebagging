@@ -701,3 +701,10 @@ html[data-theme="dark"] .item.sel { background: #127a63 !important; border-color
 @keyframes introGeser{from{left:-40%}to{left:100%}}
 .intro #introLewati{margin-top:14px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:7px 16px;font:inherit;font-size:13px;cursor:pointer}
 @media (prefers-reduced-motion:reduce){.intro .lc,.intro .ll,.intro .lr,.intro .tx{animation-duration:.01s!important;animation-delay:0s!important}.intro .kilap::before,.intro .titik i{animation:none!important}}
+
+/* 3.23.1: baris sortir per produk — Produk, Lembar, ✕ sejajar */
+.sr-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sr-row .input { min-width: 0; width: 100%; box-sizing: border-box; }
+.sr-row.sr-head { margin-bottom: 4px; }
+.sr-row.sr-head label { font-size: 13px; font-weight: 650; color: var(--navy-800); }
+.sr-row .btn { width: 40px; padding-left: 0; padding-right: 0; justify-content: center; }

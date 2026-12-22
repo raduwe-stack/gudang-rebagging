@@ -8,6 +8,9 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.22.2', tgl: '2026-12-22', jenis: 'Perbaikan', isi: [
+    'Batas losses di Dashboard (kotak Losses, garis tren, tabel per tim), Laporan, rincian KPI, form laporan, dan Rekap PDF kini mengikuti target KPI losses di halaman KPI (sekarang 1%), tidak lagi angka tetap 0,1%.',
+    'Admin ikut memakai batas yang sama. Bila target KPI diubah, cukup di satu tempat.'] },
   { v: '3.22.1', tgl: '2026-12-22', jenis: 'Perbaikan', isi: [
     'Riwayat Rebagging per Batch kini memuat produk jadi yang dikerjakan semua tim (Rebagging, Granul, Supply, …), agar total stok bisa dicek. Bahan baku tetap tidak ikut.',
     'Kolom baru "Tim" di ujung kanan. Batch yang sama di tanggal yang sama dari tim berbeda menjadi baris terpisah.',

@@ -15,6 +15,8 @@
 const Data = (() => {
   let TARGET_KG_PER_ORANG = 4000;          // bawaan jika tab PWA_Target belum ada
   let targets = [];                         // [{dari:'2026-01-01', kg:4000}] urut naik
+  let BATAS_LOSSES = 0.001;                 // 3.22.2: batas losses = target KPI losses (boot.batasLosses / tab KPI)
+  function setBatas(v) { const x = Number(v); if (x > 0 && x < 1) BATAS_LOSSES = x; }
   /** Riwayat target dari tab PWA_Target (+ antrean yang belum terkirim). */
   function setTargets(rows) {
     targets = (rows || []).filter((r) => r.BerlakuMulai && toNum(r.TargetKgPerOrangHari) > 0)
@@ -427,6 +429,6 @@ const Data = (() => {
     return Object.values(m).map((s) => ({ ...s, saldo: s.masuk - s.keluar })).filter((s) => s.masuk > 0).sort((a, b) => b.saldo - a.saldo);
   }
 
-  return { TARGET_KG_PER_ORANG, setTargets, targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
+  return { TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
     fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, reworkNet, jenisKey, JENIS, isDel };
 })();

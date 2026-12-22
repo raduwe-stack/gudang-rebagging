@@ -91,7 +91,7 @@ const Lap = (() => {
       <div class="stats">
         <div class="stat"><div class="lbl">${cari ? fmt.date(cari) : bulanLabel(ym)}</div><div class="val">${list.length}</div><div class="sub">laporan</div></div>
         <div class="stat"><div class="lbl">Hasil</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">bahan ${fmt.ton(S.b)}</div></div>
-        <div class="stat ${pctAll > 0.001 ? 'bad' : 'good'}"><div class="lbl">Losses</div><div class="val">${fmt.pct(pctAll, 3)}</div><div class="sub">${fmt.kg(S.b - S.h)}</div></div>
+        <div class="stat ${Data.lossBad(pctAll) ? 'bad' : 'good'}"><div class="lbl">Losses</div><div class="val">${fmt.pct(pctAll, 3)}</div><div class="sub">${fmt.kg(S.b - S.h)}</div></div>
       </div>
       <div class="card">${list.length ? `<div class="list" id="lapList">${list.map((x) => `
         <div class="item tap" data-id="${esc(x.l.IDLaporan)}"><div class="ic">${icon('clipboard')}</div>

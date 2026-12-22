@@ -224,7 +224,7 @@ const Pdf = (() => {
         <td style="vertical-align:top;text-align:right;font-size:11pt"><b>Periode: ${esc(x.periodLabel)}</b>${filt ? `<br><span style="font-size:9pt">${esc(filt)}</span>` : ''}</td></tr></table>
       <table style="width:100%;border-collapse:collapse;margin:3px 0 6px"><tr><td style="background:#0f172a;height:2px;font-size:1pt">&nbsp;</td></tr></table>
       <table style="width:100%;border-collapse:collapse"><tr>${stat('HASIL REBAGGING', fmt.ton(S.h), n(S.h) + ' kg')}${stat('TOTAL BAHAN', fmt.ton(S.b), n(S.b) + ' kg')}
-        ${stat('LOSSES', fmt.pct(S.pct, 3), n(S.loss) + ' kg · batas 0,1%')}${stat('PENCAPAIAN TARGET', T && T.pct !== null ? fmt.pct(T.pct, 1) : '–', T && T.target ? fmt.ton(T.hasil) + ' dari ' + fmt.ton(T.target) : 'tanpa data kehadiran')}</tr></table>
+        ${stat('LOSSES', fmt.pct(S.pct, 3), n(S.loss) + ' kg · ' + Data.batasTeks())}${stat('PENCAPAIAN TARGET', T && T.pct !== null ? fmt.pct(T.pct, 1) : '–', T && T.target ? fmt.ton(T.hasil) + ' dari ' + fmt.ton(T.target) : 'tanpa data kehadiran')}</tr></table>
       ${x.belumFinal ? tbl([td(`Termasuk ${n(x.belumFinal)} kg hasil dari laporan yang belum Final.`, 'background:#fff7d6;border-color:#e9d98a')], 'margin-top:4px') : ''}
       ${bar('#1d4ed8', 'PER TANGGAL', 'Hasil, losses, dan pencapaian target harian (tim Rebagging 4 ton)')}
       ${tab(['Tanggal', 'Bahan (kg)', 'Hasil (kg)', 'Losses (kg · %)', 'Target (kg)', 'Capaian'], per.map((p) => r([fmt.date(p.d), n(p.b), n(p.h), lossCell(p), p.tgt ? n(p.tgt) : '–', p.cap === null ? '–' : fmt.pct(p.cap, 1)]))

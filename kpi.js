@@ -40,6 +40,7 @@ const Kpi = (() => {
     const defs = [...defMap.values()].filter((d) => String(d.Aktif ?? 'YA').toUpperCase() !== 'TIDAK').sort((a, b) => toNum(a.No) - toNum(b.No))
       .map((d) => ({ ...d, No: toNum(d.No), Bobot: toNum(d.Bobot), Target: toNum(d.Target), Sumber: sumberEff(d),
         KPI: toNum(d.No) === 6 && d.KPI === 'Akurasi stok karung dan FG di area Opersak' ? 'Akurasi stok karung dan FG menunggu rebagging di area Opersak' : d.KPI }));   // KPI 6 di-ACC 13 Des 2026
+    const dLoss = defs.find((d) => d.Sumber === 'OTOMATIS_LOSSES'); if (dLoss && dLoss.Satuan === 'Persentase') Data.setBatas(dLoss.Target / 100);   // 3.22.2
     // nilai: baris terakhir per Tahun|Bulan|No
     const nilai = {};
     const putN = (n, pending) => { nilai[`${toNum(n.Tahun)}|${toNum(n.Bulan)}|${toNum(n.No)}`] = { v: n.Nilai === '' || n.Nilai === null || n.Nilai === undefined ? null : toNum(n.Nilai), jenis: n.Jenis || 'MANUAL', catatan: n.Catatan, oleh: n.Oleh, pending }; };
@@ -296,7 +297,7 @@ const Kpi = (() => {
             <div class="s">${x.tims.length} tim · ${x.orang} orang · bahan ${fmt.kg(x.s.b)} · hasil ${fmt.kg(x.s.h)}</div>
             <details class="more"><summary>Rincian</summary><div class="table-wrap"><table class="tbl"><thead><tr><th>Tim</th><th>Produk</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
               ${x.rr.map((r) => `<tr><td>${esc(r.NamaTim)}</td><td>${esc(r.Produk)}</td><td class="n">${fmt.num(r.bahan)}</td><td class="n">${fmt.num(r.hasil)}</td><td class="n">${fmt.pct(r.bahan ? (r.bahan - r.hasil + (r.excess || 0) - (r.tutup || 0)) / r.bahan : 0, 3)}${r.excess ? `<div class="small muted">excess ${fmt.num(r.excess)}</div>` : ''}${r.tutup ? `<div class="small muted">ditutup saldo ${fmt.num(r.tutup)}</div>` : ''}</td></tr>`).join('')}</tbody></table></div></details></div>
-          <div class="r"><span class="badge ${x.s.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(x.s.pct, 3)}</span></div></div>`; }).join('')}</div></div>
+          <div class="r"><span class="badge ${Data.lossBad(x.s.pct) ? 'bad' : 'ok'}">${fmt.pct(x.s.pct, 3)}</span></div></div>`; }).join('')}</div></div>
       <p class="small muted">Menyetujui mengisi kolom Rekap = "Direkap", DirekapOleh, DirekapWaktu di sheet Laporan (sama seperti aplikasi lama). Laporan Draft tidak muncul di sini.</p>`
       : `<div class="card">${emptyState('check', 'Tidak ada laporan menunggu', 'Laporan yang dikirim penulis akan muncul di sini. Untuk mengembalikan laporan, buka rinciannya di halaman Laporan.')}</div>`;
     if (!list.length) return;

@@ -223,7 +223,7 @@ const App = (() => {
       await enterApp(me);
       DB.persist();
       Intro.mulai('Memuat semua data (login pertama)…');   // 3.18.2
-      Sync.refresh({ penuh: true }).then(async () => { ctx.boot = await DB.kv('boot'); refreshView(); Intro.selesai(); }).catch((e) => { Intro.selesai('Gagal memuat data', true); handleError(e); });
+      Sync.refresh({ penuh: true }).then(async () => { ctx.boot = await DB.kv('boot'); Data.setBatas(ctx.boot && ctx.boot.batasLosses); refreshView(); Intro.selesai(); }).catch((e) => { Intro.selesai('Gagal memuat data', true); handleError(e); });
     } catch (err) {
       Auth.signOut();
       showLogin(err.message);
@@ -246,6 +246,7 @@ const App = (() => {
   async function enterApp(user) {
     ctx.user = user; Data.setSaldo(['MASTER', 'CAPTAIN'].includes(user && user.peran));   // 3.15: losses setelah saldo excess hanya untuk Master/Captain
     ctx.boot = (await DB.kv('boot')) || { produk: [], bahan: [], tim: [], roster: [] };
+    Data.setBatas(ctx.boot.batasLosses);
     $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
     await refreshView();
     updateNet();
@@ -300,7 +301,7 @@ const App = (() => {
       if (e.type === 'muat') updateNet({ syncing: true, kirim: 0 });
       if (e.type === 'queue') { updateNet(); if (currentRoute() === 'beranda') refreshView(); }   // 3.16: laporan baru langsung tampil "sedang dikirim"
       if (e.type === 'data') {
-        ctx.boot = await DB.kv('boot');
+        ctx.boot = await DB.kv('boot'); Data.setBatas(ctx.boot && ctx.boot.batasLosses);
         // 3.18: nama pengguna yang diubah di spreadsheet langsung terpakai (dulu baru setelah aplikasi ditutup penuh)
         const u = await DB.kv('user');
         if (u && ctx.user && u.email === ctx.user.email && (u.nama !== ctx.user.nama || u.peran !== ctx.user.peran)) {

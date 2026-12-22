@@ -69,7 +69,7 @@ const Dash = (() => {
     const byProd = [...Data.groupBy(rows, (r) => r.Produk).entries()].map(([p, rr]) => ({ produk: p, ...Data.sum(rr) })).sort((a, b) => b.h - a.h);
     const byTim = [...Data.groupBy(rows.filter((r) => r.NamaTim !== '-'), (r) => r.NamaTim).entries()].map(([n, rr]) => ({ tim: n, ...Data.sum(rr) })).sort((a, b) => b.h - a.h);
     const pctAch = T ? T.pct : null;
-    const lossCls = S.pct > 0.001 ? 'bad' : 'good';
+    const lossCls = Data.lossBad(S.pct) ? 'bad' : 'good';
     const periodLabel = f.dari === f.sampai ? fmt.date(f.dari) : `${fmt.date(f.dari)} – ${fmt.date(f.sampai)}`;
 
     el.innerHTML = `<div class="view">
@@ -91,7 +91,7 @@ const Dash = (() => {
       <div class="stats">
         <div class="stat"><div class="lbl">Hasil rebagging</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">${fmt.kg(S.h)}${belumFinal ? ` · <span class="badge warn">${fmt.kg(belumFinal)} belum Final</span>` : ''}</div></div>
         <div class="stat"><div class="lbl">Total bahan</div><div class="val">${fmt.ton(S.b)}</div><div class="sub">${S.n} catatan</div></div>
-        <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · batas 0,1%${S.tt ? ` · ditutup saldo excess ${fmt.kg(S.tt)}` : ''}${S.ex ? ` · excess ${fmt.kg(S.ex)}` : ''}</div></div>
+        <div class="stat ${lossCls}"><div class="lbl">Losses</div><div class="val">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · ${Data.batasTeks()}${S.tt ? ` · ditutup saldo excess ${fmt.kg(S.tt)}` : ''}${S.ex ? ` · excess ${fmt.kg(S.ex)}` : ''}</div></div>
         ${isMaster ? `<div class="stat ${pctAch === null ? '' : pctAch >= 1 ? 'good' : 'warn'}"><div class="lbl">Pencapaian target</div><div class="val">${pctAch === null ? '–' : fmt.pct(pctAch, 1)}</div><div class="sub">${T.target ? fmt.ton(T.hasil) + ' dari target ' + fmt.ton(T.target) : 'belum ada data kehadiran'}</div></div>` : ''}
         <div class="stat"><div class="lbl">Bahan masuk</div><div class="val">${fmt.ton(masuk)}</div><div class="sub">${kedIn.length} truk</div></div>
       </div>
@@ -99,12 +99,12 @@ const Dash = (() => {
         <div class="card"><h3>Hasil rebagging ${daily ? 'per hari' : 'per bulan'}${isMaster ? ' vs target' : ''}</h3>
           ${series.length ? Charts.bars(series, { showTarget: isMaster }) : emptyState('chart', 'Belum ada hasil', '')}
           ${isMaster ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (tim Rebagging 4 ton: orang × target + lembur)</span></div>' : ''}</div>
-        <div class="card"><h3>Tren losses</h3>${series.length ? Charts.line(series.map((s) => ({ label: s.label, value: s.pct })), { limit: 0.001, limitLabel: 'batas 0,1%' }) : emptyState('chart', 'Belum ada data', '')}</div>
+        <div class="card"><h3>Tren losses</h3>${series.length ? Charts.line(series.map((s) => ({ label: s.label, value: s.pct })), { limit: Data.batasLosses(), limitLabel: Data.batasTeks() }) : emptyState('chart', 'Belum ada data', '')}</div>
       </div>
       <div class="grid two" style="margin-top:12px">
         <div class="card"><h3>Hasil per produk</h3>${byProd.length ? Charts.hbars(byProd.slice(0, 10).map((p) => ({ label: p.produk, value: p.h, sub: `losses ${fmt.pct(p.pct, 3)}` })), { unit: 'ton' }) : emptyState('box', 'Belum ada data', '')}</div>
         <div class="card"><h3>Per tim</h3>${byTim.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tim</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
-          ${byTim.map((x) => `<tr><td><b>${esc(x.tim)}</b></td><td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n"><span class="badge ${x.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span></td></tr>`).join('')}
+          ${byTim.map((x) => `<tr><td><b>${esc(x.tim)}</b></td><td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n"><span class="badge ${Data.lossBad(x.pct) ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span></td></tr>`).join('')}
           </tbody></table></div>` : emptyState('users', 'Belum ada data per tim', 'Data per tim tersedia sejak memakai laporan harian.')}</div>
       </div>
       <div class="card" style="margin-top:12px">${rekap(rows, S, f)}
@@ -175,7 +175,7 @@ const Dash = (() => {
       return { k, ...Data.sum(rr), subs, terakhir: tgl[tgl.length - 1] };
     });
     groups.sort((a, b) => (mode === 'produk' ? b.h - a.h : b.k.localeCompare(a.k)));
-    const badge = (x) => `<span class="badge ${x.pct > 0.001 ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span>`;
+    const badge = (x) => `<span class="badge ${Data.lossBad(x.pct) ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span>`;
     const lbl = (k) => (mode === 'produk' ? esc(k) : fmt.date(k));
     const subLbl = (k) => (mode === 'produk' ? fmt.date(k) : esc(k));
     return `<div class="card-h"><h3>Rekap ${mode === 'produk' ? 'per produk' : 'per tanggal'}</h3>

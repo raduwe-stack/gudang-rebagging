@@ -71,7 +71,7 @@ const Forms = (() => {
     const loss = b - h - s + ex;   // 3.13.1: excess tidak menutupi losses blok lain
     return { b, h, s, ex, loss, pct: b - s > 0 ? loss / (b - s) : 0, orang: orang.size };
   }
-  const calcHtml = (c) => c.ex ? `<span>Excess <b>${fmt.kg(c.ex)}</b></span><span class="badge warn">${fmt.pct(c.ex / c.b, 2)}</span><span class="small muted">losses dihitung 0</span>${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}` : `<span>Losses <b>${fmt.kg(c.loss)}</b></span><span class="${c.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(c.pct, 3)}</span>${c.s ? `<span>disimpan <b>${fmt.kg(c.s)}</b></span>` : ''}${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}`;
+  const calcHtml = (c) => c.ex ? `<span>Excess <b>${fmt.kg(c.ex)}</b></span><span class="badge warn">${fmt.pct(c.ex / c.b, 2)}</span><span class="small muted">losses dihitung 0</span>${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}` : `<span>Losses <b>${fmt.kg(c.loss)}</b></span><span class="${Data.lossBad(c.pct) ? 'badge bad' : 'badge ok'}">${fmt.pct(c.pct, 3)}</span>${c.s ? `<span>disimpan <b>${fmt.kg(c.s)}</b></span>` : ''}${c.sak ? `<span>≈ <b>${fmt.num(Math.round(c.sak))}</b> sak</span>` : ''}`;
   const isLainTim = (t) => t.Mode === 'lain' || !!String(t.PekerjaanTim || '').trim();   // 3.8.0: tim pekerjaan lain (tanpa produk)
   const hasBahanBaku = (t) => t.bagian.some((g) => g.blok.some((k) => String(k.Jenis || '').toLowerCase() === 'bahan baku'));
   /** 3.7.0: target tim dalam kg + status tercapai. Tim 2/1 ton: semua personel (kecuali pekerjaan lain) dihitung. */
@@ -200,8 +200,8 @@ const Forms = (() => {
     const totalsHtml = (T) => `<h3>Ringkasan</h3><div class="row3 small">
         <div><div class="muted">Bahan</div><b class="num">${fmt.kg(T.b)}</b></div>
         <div><div class="muted">Hasil</div><b class="num">${fmt.kg(T.h)}</b></div>
-        <div><div class="muted">Losses</div><b class="num">${fmt.kg(T.loss)}</b> <span class="${T.pct > 0.001 ? 'badge bad' : 'badge ok'}">${fmt.pct(T.pct, 3)}</span></div>
-      </div><div class="small muted" style="margin-top:8px">${T.orang} orang hadir · target KPI losses maks. 0,1%</div>`;
+        <div><div class="muted">Losses</div><b class="num">${fmt.kg(T.loss)}</b> <span class="${Data.lossBad(T.pct) ? 'badge bad' : 'badge ok'}">${fmt.pct(T.pct, 3)}</span></div>
+      </div><div class="small muted" style="margin-top:8px">${T.orang} orang hadir · target KPI losses maks. ${fmt.pct(Data.batasLosses(), 3)}</div>`;
 
     // 3.14: pilihan tetap seperti aplikasi B
     const FORKLIFT = ['D1', 'D2', 'L1', 'L2', 'L3', 'L4', 'L5'], ISI = ['25', '50'];

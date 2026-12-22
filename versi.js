@@ -8,6 +8,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.24', tgl: '2026-12-22', jenis: 'Fitur', isi: [
+    'Target per tim 5 Januari–22 November 2026 kini terisi dari laporan PDF (tab baru "Target Lama": orang-hari dan hasil tim Rebagging 4 ton per hari). Garis target di Dashboard dan KPI produktivitas Januari–November ikut terisi; hasil, stok, dan losses tidak berubah.',
+    'Tim Supply: bahan yang tidak direbagging (keluar ke produksi sebagai bahan) tidak lagi dihitung losses di Dashboard, KPI, dan PDF rekap. Laporan, stok, dan batch tetap apa adanya.',
+  ] },
   { v: '3.23', tgl: '2026-12-22', jenis: 'Fitur', isi: [
     'Menu "Karung & sortir" berganti nama menjadi "Karung FG", dengan tab Pekerjaan, Hasil sortir, Riwayat, dan Opname.',
     'Laporan harian: sortir sak FG → sablon diisi per produk (tombol "+ Tambah produk"), totalnya dihitung otomatis. Sak bekas → produksi tetap satu angka tanpa BAST.',

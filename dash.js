@@ -4,7 +4,7 @@
    Pencapaian vs target hanya tampil untuk MASTER (bagian dari KPI).
    ============================================================ */
 const Dash = (() => {
-  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus', 'pembersihan', 'riwayatQc'];
+  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus', 'pembersihan', 'riwayatQc', 'targetLama'];
   const isDel = (r) => Data.isDel(r);
 
   // ---------------------------------------------------------------- periode

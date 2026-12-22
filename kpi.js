@@ -17,7 +17,7 @@
    ============================================================ */
 const Kpi = (() => {
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'rebaggingLog', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai'];
+  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'rebaggingLog', 'simpananHapus', 'pwaTarget', 'pwaKpi', 'pwaKpiNilai', 'targetLama'];
 
   // ---------------------------------------------------------------- data + antrean lokal
   async function pendingOf(type) {
@@ -78,9 +78,9 @@ const Kpi = (() => {
       // Target harian ikut lembur, jadi nilai dibandingkan per bulan dengan target bulan itu.
       let hasil = 0, oh = 0, tgtSum = 0;
       [...new Set(rr.map((r) => r.Tanggal))].forEach((d) => {
-        const h = hd[d]; if (!h || !h.all.size) return;
-        hasil += rr.filter((r) => r.Tanggal === d && r.kpi).reduce((a, r) => a + r.hasil, 0);
-        oh += h.all.size; tgtSum += h.tgt;
+        const h = hd[d]; if (!Data.orangHari(h)) return;
+        hasil += Data.hasilKpiHari(h, rr.filter((r) => r.Tanggal === d));   // 22 Des: data lama memakai HasilKpi (Target Lama)
+        oh += Data.orangHari(h); tgtSum += h.tgt;
       });
       if (oh) { out.prod[m] = hasil / 1000 / oh; out.prodTarget[m] = tgtSum / 1000 / oh; }
       out.detail[m] = { bahan: s.b, hasil: s.h, orangHari: oh };

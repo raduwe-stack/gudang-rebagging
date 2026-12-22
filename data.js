@@ -28,6 +28,7 @@ const Data = (() => {
     for (const t of targets) { if (t.dari <= date) kg = t.kg; else break; }
     return kg;
   }
+  const KELUAR_TANPA_LOSSES = ['supply'];   // divisi yang sisa bahannya keluar ke produksi (sama dengan RIWAYAT_BAHAN_SAMA_HASIL di server)
   const CUTOVER_MODE = 'auto';   // 'auto' | 'blok-saja' | 'log-saja'
 
   const d10 = (v) => String(v || '').slice(0, 10);
@@ -107,9 +108,12 @@ const Data = (() => {
       const simpan = toNum(b.SisaSimpan);
       return { Tanggal: d10(l.Tanggal), Produk: prodKey(b.ProdukHasil || b.Produk), NamaTim: tm.NamaTim || '-', Divisi: divisiOf(tm, l), Jenis: b.Jenis || '',
         IDLaporan: tm.IDLaporan, IDBlok: b.IDBlok, Bahan: prodKey(b.Produk), bb: String(b.Jenis || '').toLowerCase() === 'bahan baku',
-        bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan',
+        bahan: toNum(b.QttBahan) - simpan, hasil: toNum(b.QttHasil), simpan, kpi: timKpi(tm, l), src: 'laporan', keluar: 0,
         excess: toNum(b.QttBahan) > 0 && toNum(b.QttHasil) > toNum(b.QttBahan) + 0.001 ? toNum(b.QttHasil) - toNum(b.QttBahan) : 0, KetExcess: b.KetExcess || '' };   // 3.13.1
     }).filter((r) => r.Tanggal);
+    // 22 Des: tim Supply hanya merebagging sebagian; sisanya keluar ke produksi sebagai bahan, bukan losses.
+    //   Untuk hitungan rebagging bahan = hasil; r.keluar menyimpan selisihnya. Laporan, stok, dan batch tetap apa adanya.
+    blok.forEach((r) => { if (!r.bb && KELUAR_TANPA_LOSSES.includes(String(r.Divisi).toLowerCase()) && r.hasil < r.bahan) { r.keluar = r.bahan - r.hasil; r.bahan = r.hasil; } });
     const saldo = saldoExcess(blok, t.simpananHapus);   // 3.15: r.tutup = losses yang ditutup saldo excess bahan baku
     (t.simpananHapus || []).forEach((x) => {
       const b = blokById[x.IDBlokAsal]; if (!b) return;
@@ -150,6 +154,15 @@ const Data = (() => {
       x.nama.forEach((nm) => { o.all.add(nm); (o.tim[n] = o.tim[n] || new Set()).add(nm); });
       o.tgt += x.kg; o.timTgt[n] = (o.timTgt[n] || 0) + x.kg; o.lembur += x.lembur;
     });
+    // 22 Des: target harian sebelum absensi ada di aplikasi (tab Target Lama, dari laporan PDF; tim Rebagging 4 ton).
+    //   Hanya untuk tanggal tanpa data kehadiran. Pembanding = HasilKpi (hasil tim 4 ton saja, tim harian tidak ikut).
+    (t.targetLama || []).forEach((r) => {
+      const d = d10(r.Tanggal), n = toNum(r.OrangHari), kg = toNum(r.TargetKg); if (!d || !(n > 0) || !(kg > 0)) return;
+      if (out[d] && !out[d].lama) return;
+      const o = (out[d] = out[d] || { all: new Set(), tim: {}, tgt: 0, timTgt: {}, lembur: 0, lama: true, n: 0, hasilKpi: 0 });
+      o.n += n; o.tgt += kg; o.hasilKpi += toNum(r.HasilKpi);
+      String(r.Anggota || '').split(',').map((x) => x.trim()).filter(Boolean).forEach((x) => o.all.add(x));
+    });
     return out;
   }
 
@@ -188,27 +201,34 @@ const Data = (() => {
     return { b, h, ex, tt, loss, pct: b ? loss / b : 0, n: rows.length };
   }
 
+  /** Jumlah orang-hari yang dihitung (data lama: dari laporan PDF, satu orang di dua tim terhitung dua). */
+  const orangHari = (h) => (h ? (h.lama ? h.n : h.all.size) : 0);
+  /** Hasil pembanding target satu hari: tim KPI saja. Data lama memakai HasilKpi dari Target Lama. */
+  const hasilKpiHari = (h, dayRows) => (h && h.lama ? h.hasilKpi : dayRows.filter((r) => r.kpi).reduce((s, r) => s + r.hasil, 0));
+
   /** Target sesuai filter. Hanya tim yang masuk KPI. Produk dipilih → target dibagi sesuai porsi hasil produk itu pada hari tsb. */
   function target(allRows, fRows, hd, f) {
     const days = new Set(fRows.map((r) => r.Tanggal));
-    let tgt = 0, orangHari = 0, hasil = 0;
+    let tgt = 0, oh = 0, hasil = 0;
     if (f.divisi && !isUtama(f.divisi)) return { target: 0, orangHari: 0, hasil: 0, pct: null };
     days.forEach((d) => {
       const h = hd[d]; if (!h) return;
-      hasil += fRows.filter((r) => r.Tanggal === d && r.kpi).reduce((s, r) => s + r.hasil, 0);
-      const n = f.tim ? (h.tim[f.tim]?.size || 0) : h.all.size;
-      orangHari += n;
+      if (h.lama && f.tim) return;   // data lama tidak dipisah per tim A–G
+      let dayH = h.lama ? h.hasilKpi : fRows.filter((r) => r.Tanggal === d && r.kpi).reduce((s, r) => s + r.hasil, 0);
+      const n = f.tim ? (h.tim[f.tim]?.size || 0) : orangHari(h);
+      oh += n;
       let dayT = f.tim ? (h.timTgt[f.tim] || 0) : h.tgt;
       if (f.produk) {
         const dayRows = allRows.filter((r) => r.Tanggal === d && r.kpi && (!f.tim || r.NamaTim === f.tim));
         const tot = dayRows.reduce((s, r) => s + r.hasil, 0);
         const part = dayRows.filter((r) => r.Produk === prodKey(f.produk)).reduce((s, r) => s + r.hasil, 0);
         dayT = tot ? dayT * part / tot : 0;
+        if (h.lama) dayH = tot ? dayH * part / tot : 0;
       }
-      tgt += dayT;
+      hasil += dayH; tgt += dayT;
     });
     // pencapaian hanya membandingkan hari yang punya data kehadiran (data historis tanpa absensi diabaikan)
-    return { target: tgt, orangHari, hasil, pct: tgt ? hasil / tgt : null };
+    return { target: tgt, orangHari: oh, hasil, pct: tgt ? hasil / tgt : null };
   }
 
   /**
@@ -446,6 +466,6 @@ const Data = (() => {
     return Object.values(m).map((s) => ({ ...s, saldo: s.masuk - s.keluar })).filter((s) => s.masuk > 0).sort((a, b) => b.saldo - a.saldo);
   }
 
-  return { TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, sum, target, filterRows, groupBy,
+  return { TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, orangHari, hasilKpiHari, sum, target, filterRows, groupBy,
     fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, reworkNet, penyesuaian, jenisKey, JENIS, isDel };
 })();

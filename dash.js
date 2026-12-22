@@ -151,7 +151,7 @@ const Dash = (() => {
       const L = await Api.call('riwayat_batch', perbarui ? { perbarui: true } : {}, { timeout: 300000 });
       closeSheet();
       openSheet(`<h3>Riwayat rebagging per batch</h3>
-        <p class="small muted">Satu spreadsheet per tahun. Isinya produk jadi yang dikerjakan tim Rebagging dari laporan Final, satu baris per batch per tanggal rebagging. Diperbarui otomatis setiap malam (±01.00).</p>
+        <p class="small muted">Satu spreadsheet per tahun. Isinya produk jadi dari laporan Final, semua tim (kolom Tim: Rebagging, Granul, Supply, …), satu baris per batch per tanggal rebagging per tim. Diperbarui otomatis setiap malam (±01.00).</p>
         ${L.length ? L.map((x) => `<div class="item" style="display:block">
             <b>${esc(x.tahun)}</b> · ${fmt.num(x.baris)} baris · bahan ${fmt.kg(x.bahan)} · hasil ${fmt.kg(x.hasil)}
             <div class="small muted">${x.diperbarui ? 'Diperbarui ' + esc(x.diperbarui) : 'Belum diperbarui'}</div>

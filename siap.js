@@ -27,7 +27,8 @@ const Siap = (() => {
   const TAMPIL_HARI = 14;
   const d10 = (v) => String(v || '').slice(0, 10);
   async function lokal() {
-    const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil', 'laporan', 'tim', 'blok']);
+    const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil', 'laporan', 'tim', 'blok', 'riwayatQc']);
+    const adj = Data.penyesuaian(t, (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));   // 3.23
     if (!t.produksi.length && !t.kedatangan.length) return null;   // cache belum terisi → pakai server
     const del = (r) => !!String(r.Dihapus || '').trim();
     const bd = new Date(Date.now() - TAMPIL_HARI * 864e5), batas = `${bd.getFullYear()}-${String(bd.getMonth() + 1).padStart(2, '0')}-${String(bd.getDate()).padStart(2, '0')}`;
@@ -41,7 +42,7 @@ const Siap = (() => {
       if (String(r.QC).toUpperCase() !== 'PASS' || asal === 'DIALIHKAN') return;
       const perlu = /PERLU REBAGGING/i.test(String(r.Tanda || ''));   // 3.21
       if (jenis === 'FG' && kemasan === 'SAK BARU' && !perlu) return;
-      const qtt = toNum(r.Qtt), a = ambil[r.IDBatch] || 0, sisa = Math.max(0, qtt - a), selesai = sisa <= 0.0001;
+      const qtt = toNum(r.Qtt), a = ambil[r.IDBatch] || 0, sisa = Math.max(0, qtt - a + ((adj[r.IDBatch] || {}).net || 0)), selesai = sisa <= 0.0001;
       if (selesai && (ambilTgl[r.IDBatch] || d10(r.Tanggal)) < batas) return;
       batch.push({ id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), produk: prodKey(r.Produk), jenis: jenis === 'SB' ? 'SB' : perlu ? 'FG_PERLU' : 'FG_SEMENTARA', qtt, ambil: a, sisa, selesai });
     });

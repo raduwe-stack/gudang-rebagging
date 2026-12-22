@@ -26,7 +26,7 @@ const Views = (() => {
       Laporan yang masih di antrean HP (belum tersimpan / belum dimuat) langsung tampil sebagai "sedang dikirim". */
   async function beranda(el, ctx) {
     const peran = ctx.user.peran, M = peran === 'MASTER', C = peran === 'CAPTAIN', A = peran === 'ADMIN';
-    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori', 'tierDiambil', 'pembersihan', 'catatan', 'master']);
+    const t = await DB.tables(['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'rebaggingLog', 'simpananHapus', 'produksi', 'batchDiambil', 'roster', 'histori', 'tierDiambil', 'pembersihan', 'catatan', 'master', 'riwayatQc']);
     const outbox = (await DB.all('outbox')).filter((x) => x.email === ctx.user.email);
     const pend = outbox.filter((x) => x.status === 'menunggu').length;
     const lastRefresh = await DB.kv('lastRefresh');
@@ -66,7 +66,7 @@ const Views = (() => {
       stok: tileB('#/stok', 'box', 'c4', 'Stok', tonS(siapKg), 'siap rebagging'),
       dash: tileB('#/dashboard', 'chart', 'c2', 'Dashboard', fmt.pct(sM.pct, 2), 'losses bulan ini'),
       kpi: tileB('#/kpi', 'target', 'c1', 'KPI', tungguFinal, M ? 'menunggu persetujuan' : 'nilai bulanan · belum Final'),
-      karung: tileB('#/karung', 'box', 'c4', 'Karung &amp; sortir', kerjaBuka, 'pekerjaan buka'),
+      karung: tileB('#/karung', 'box', 'c4', 'Karung FG', kerjaBuka, 'pekerjaan buka'),
       roster: tileB(M ? '#/master?tab=roster' : '#/roster', 'users', 'c2', 'Roster', rBaru && M ? rBaru : rAktif, rBaru && M ? 'nama baru' : 'nama aktif'),
       antrean: tileB('#/riwayat', 'cloud', 'c5', 'Antrean', pend, pend ? 'belum terkirim' : 'semua terkirim'),
       catatan: tileB('#/input/catatan', 'note', 'c3', 'Catatan', catHari, 'catatan hari ini'),

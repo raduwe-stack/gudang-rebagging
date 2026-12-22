@@ -8,6 +8,13 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.23', tgl: '2026-12-22', jenis: 'Fitur', isi: [
+    'Menu "Karung & sortir" berganti nama menjadi "Karung FG", dengan tab Pekerjaan, Hasil sortir, Riwayat, dan Opname.',
+    'Laporan harian: sortir sak FG → sablon diisi per produk (tombol "+ Tambah produk"), totalnya dihitung otomatis. Sak bekas → produksi tetap satu angka tanpa BAST.',
+    'Hasil sortir dari laporan Final otomatis masuk ke Karung FG → Hasil sortir sebagai "Belum diserahkan". Master mencentang produk lalu menekan "Tutup BAST"; jumlahnya sudah terisi dan bisa diubah sesuai yang diterima sablon (alasan wajib bila berbeda). Jumlah diterima masuk KPI 5; selisihnya tidak dihitung hilang.',
+    'BAST sortir yang salah bisa dibatalkan Master dengan alasan; catatannya tetap ada. Laporan yang diedit setelah BAST tetap terhitung benar (angka minus ditandai "perlu dicek").',
+    'Opname: Master bisa mengubah angka satu item (alasan wajib) atau membatalkan satu opname. Yang dibatalkan tetap terlihat dengan tanda "dibatalkan" dan tidak dihitung di KPI 6.',
+    'Penyesuaian stok batch FG/SB: di rincian batch, Master menekan "Sesuaikan stok (opname)", mengisi sisa fisik dan alasan. Selisih tercatat di riwayat batch, bisa dibatalkan, tidak dihitung sebagai losses rebagging, dan KPI 6 tetap memakai angka opname. Sisa fisik 0 = batch habis.'] },
   { v: '3.22.2', tgl: '2026-12-22', jenis: 'Perbaikan', isi: [
     'Batas losses di Dashboard (kotak Losses, garis tren, tabel per tim), Laporan, rincian KPI, form laporan, dan Rekap PDF kini mengikuti target KPI losses di halaman KPI (sekarang 1%), tidak lagi angka tetap 0,1%.',
     'Admin ikut memakai batas yang sama. Bila target KPI diubah, cukup di satu tempat.'] },

@@ -65,7 +65,7 @@ const App = (() => {
     { id: 'riwayat', label: 'Antrean kirim', icon: 'list', roles: INP },
     { id: 'produksi', label: 'Produksi & QC', icon: 'layers', roles: MC },
     { id: 'kedatangan', label: 'Kedatangan bahan', icon: 'truck', roles: MC },
-    { id: 'karung', label: 'Karung & sortir', icon: 'box', roles: MC },
+    { id: 'karung', label: 'Karung FG', icon: 'box', roles: MC },
     { id: 'input/laporan', label: 'Buat laporan harian', icon: 'plus', roles: INP },
     { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER'] },   // 3.16: catatan hanya Master (seperti aplikasi B)
     { sec: 'MASTER', roles: MC },

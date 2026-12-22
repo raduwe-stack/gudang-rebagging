@@ -35,8 +35,12 @@ const Karung = (() => {
       if (it.type === 'karung_koreksi') mut.push({ IDKerja: d.IDKerja, Tanggal: '', Jenis: 'KOREKSI', Lembar: d.Delta, IDBlok: d.IDMutasi, Keterangan: (toNum(d.Lembar) ? 'Ubah jadi ' + d.Lembar + ' lembar' : 'Hapus') + ' · ' + d.Alasan, _pending: true });
       if (it.type === 'karung_batal') { const k = kerja.find((x) => x.IDKerja === d.IDKerja); if (k) Object.assign(k, { Status: 'BATAL', _pending: true }); }
       if (it.type === 'karung_tutup') { const k = kerja.find((x) => x.IDKerja === d.IDKerja); if (k) Object.assign(k, { Status: 'TUTUP', Ditutup: d.Ditutup, BASTLembar: d.BASTLembar, NoBAST: d.NoBAST, _pending: true }); }
-      if (it.type === 'sortir_bast') bast.push({ ...d, _pending: true });
-      if (it.type === 'opname') d.items.forEach((x) => opname.push({ ...x, Periode: d.Bulan, Tanggal: d.Tanggal, _pending: true }));
+      if (it.type === 'sortir_bast') { if (Array.isArray(d.items)) d.items.forEach((x) => bast.push({ IDBast: id, Tanggal: d.Tanggal, NoBAST: d.NoBAST, Keterangan: d.Keterangan, Produk: prodKey(x.Produk), Sortir: x.Sortir, Lembar: x.Lembar, Alasan: x.Alasan, _pending: true }));
+        else bast.push({ ...d, IDBast: id, _pending: true }); }
+      if (it.type === 'sortir_bast_batal') bast.forEach((b) => { if (b.IDBast === d.IDBast) Object.assign(b, { Status: 'BATAL', Alasan: [b.Alasan, 'Dibatalkan: ' + d.Alasan].filter(Boolean).join(' · '), _pending: true }); });
+      if (it.type === 'opname') d.items.forEach((x) => opname.push({ ...x, IDOpname: id, Periode: d.Bulan, Tanggal: d.Tanggal, _pending: true }));
+      if (it.type === 'opname_ubah') opname.forEach((o) => { if (o.IDOpname === d.IDOpname && String(o.Item).trim() === String(d.Item).trim()) Object.assign(o, { Sistem: d.Sistem, Fisik: d.Fisik, Diubah: [o.Diubah, 'Diubah: ' + d.Alasan].filter(Boolean).join(' | '), _pending: true }); });
+      if (it.type === 'opname_batal') opname.forEach((o) => { if (o.IDOpname === d.IDOpname) Object.assign(o, { Status: 'BATAL', Diubah: [o.Diubah, 'Dibatalkan: ' + d.Alasan].filter(Boolean).join(' | '), _pending: true }); });
       if (it.type === 'laporan_harian') {
         (d.tim || []).forEach((tm) => (tm.bagian || []).forEach((g) => (g.blok || []).forEach((k) => {
           if (!k.IDKerja) return; const kr = kerja.find((x) => x.IDKerja === k.IDKerja);
@@ -46,7 +50,14 @@ const Karung = (() => {
         (d.sortir || []).forEach((x) => { if (toNum(x.Lembar)) sortir.push({ ...x, Tanggal: d.Tanggal, _pending: true }); });
       }
     });
-    return { kerja: hitung(kerja, mut).filter((k) => !k.batal), mut, sortir, bast, opname };
+    // 3.23: sortir sak FG per produk dari laporan FINAL − BAST yang tidak dibatalkan
+    const fin = new Set(t.laporan.filter((l) => String(l.Rekap).toLowerCase() === 'direkap' && String(l.Status).toLowerCase() !== 'diganti').map((l) => l.IDLaporan));
+    const pool = {}, gp = (p) => (pool[p] = pool[p] || { produk: p, masuk: 0, ditutup: 0, tunggu: 0 });
+    sortir.forEach((x) => { if (x.Jenis !== 'SAK_FG_SABLON') return; const P = prodKey(x.Produk || ''); if (!P) return;
+      if (!x._pending && fin.has(x.IDLaporan)) gp(P).masuk += toNum(x.Lembar); else gp(P).tunggu += toNum(x.Lembar); });
+    bast.forEach((b) => { if (String(b.Status).toUpperCase() === 'BATAL' || !b.Produk) return; gp(prodKey(b.Produk)).ditutup += toNum(b.Sortir); });
+    Object.values(pool).forEach((p) => { p.belum = p.masuk - p.ditutup; });
+    return { kerja: hitung(kerja, mut).filter((k) => !k.batal), mut, sortir, bast, opname, pool: Object.values(pool).sort((a, b) => a.produk.localeCompare(b.produk, 'id', { numeric: true })) };
   }
 
   function hitung(kerja, mut) {
@@ -82,9 +93,9 @@ const Karung = (() => {
         out.k1[m] = Math.max(0, 100 - tt.reduce((s, k) => s + Math.abs(k.selisih), 0) / ambil * 100);
         out.k4[m] = tt.reduce((s, k) => s + k.rusak + k.hilang, 0) / ambil * 100;
       }
-      const b = c.bast.filter((x) => d10(x.Tanggal).slice(0, 7) === ym);
+      const b = c.bast.filter((x) => d10(x.Tanggal).slice(0, 7) === ym && String(x.Status).toUpperCase() !== 'BATAL');
       if (b.length) out.k5[m] = b.reduce((s, x) => s + toNum(x.Lembar), 0);
-      const op = c.opname.filter((x) => String(x.Periode || '').slice(0, 7) === ym);
+      const op = c.opname.filter((x) => String(x.Periode || '').slice(0, 7) === ym && String(x.Status).toUpperCase() !== 'BATAL');
       const sis = op.reduce((s, x) => s + toNum(x.Sistem), 0);
       if (op.length && sis) out.k6[m] = Math.max(0, 100 - op.reduce((s, x) => s + Math.abs(toNum(x.Fisik) - toNum(x.Sistem)), 0) / sis * 100);
     }
@@ -98,31 +109,21 @@ const Karung = (() => {
     const M = isM();
     const buka = c.kerja.filter((k) => !k.tutup), tutup = c.kerja.filter((k) => k.tutup);
     const y = String(new Date().getFullYear());
-    const fgSortir = c.sortir.filter((x) => x.Jenis === 'SAK_FG_SABLON' && d10(x.Tanggal).startsWith(y)).reduce((s, x) => s + toNum(x.Lembar), 0);
-    const sbSortir = c.sortir.filter((x) => x.Jenis === 'SAK_BEKAS_PRODUKSI' && d10(x.Tanggal).startsWith(y)).reduce((s, x) => s + toNum(x.Lembar), 0);
-    const bastY = c.bast.filter((x) => d10(x.Tanggal).startsWith(y)).reduce((s, x) => s + toNum(x.Lembar), 0);
     const n = (v) => fmt.num(r2(v));
 
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>Karung &amp; sortir</h1><p>Pekerjaan karung per jenis karung · ${M ? 'Master' : 'hanya lihat'}</p></div>
+      <div class="view-head"><h1>Karung FG</h1><p>Pekerjaan karung dari sablon dan hasil sortir · ${M ? 'Master' : 'hanya lihat'}</p></div>
       <div class="seg" style="margin-bottom:12px">
         <button data-tab="kerja" class="${tab === 'kerja' ? 'on' : ''}">Pekerjaan (${buka.length})</button>
+        <button data-tab="sortir" class="${tab === 'sortir' ? 'on' : ''}">Hasil sortir${c.pool.some((p) => p.belum > 0) ? ' (' + c.pool.filter((p) => p.belum > 0).length + ')' : ''}</button>
         <button data-tab="riwayat" class="${tab === 'riwayat' ? 'on' : ''}">Riwayat</button>
-        <button data-tab="sortir" class="${tab === 'sortir' ? 'on' : ''}">Sortir</button>
         <button data-tab="opname" class="${tab === 'opname' ? 'on' : ''}">Opname</button></div>
       ${tab === 'kerja' ? `
         ${M ? `<button class="btn primary" data-act="buka" style="margin-bottom:12px">${icon('plus')} Buka pekerjaan karung</button>` : ''}
         ${buka.length ? buka.map((k) => kartu(k, M)).join('') : emptyState('box', 'Tidak ada pekerjaan terbuka', M ? 'Buka pekerjaan saat karung diambil dari gudang sablon.' : '')}
         ${tutup.length ? `<h3 style="margin:18px 0 8px">Sudah ditutup (BAST)</h3>${tutup.map((k) => kartu(k, false)).join('')}` : ''}`
       : tab === 'riwayat' ? await riwayatHtml(c)
-      : tab === 'sortir' ? `
-        <div class="stats">
-          <div class="stat"><div class="lbl">BAST sortir ke sablon ${y}</div><div class="val">${n(bastY)}</div><div class="sub">lembar layak · KPI 5 (target 1.000)</div></div>
-          <div class="stat"><div class="lbl">Sortir sak FG → sablon ${y}</div><div class="val">${n(fgSortir)}</div><div class="sub">dari laporan foreman</div></div>
-          <div class="stat"><div class="lbl">Sortir sak bekas → produksi ${y}</div><div class="val">${n(sbSortir)}</div><div class="sub">tidak masuk KPI foreman</div></div></div>
-        ${M ? `<button class="btn primary" data-act="bast" style="margin:12px 0">${icon('plus')} Input BAST sortir ke sablon</button>` : ''}
-        <div class="card" data-more><h3>BAST sortir</h3>${c.bast.length ? [...c.bast].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}${x.NoBAST ? ' · ' + esc(x.NoBAST) : ''}</div><div class="s">${esc(x.Keterangan || '')}${x._pending ? ' · antrean' : ''}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada.</p>'}</div>
-        <div class="card" data-more><h3>Sortir dari laporan</h3>${c.sortir.length ? [...c.sortir].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).map((x) => `<div class="item"><div class="body"><div class="t">${fmt.date(d10(x.Tanggal))}</div><div class="s">${esc(SORTIR[x.Jenis] || x.Jenis)}</div></div><div class="r"><b>${n(x.Lembar)}</b> lembar</div></div>`).join('') : '<p class="small muted">Belum ada. Foreman mengisi sortir di laporan harian.</p>'}</div>`
+      : tab === 'sortir' ? sortirHtml(c, M)
       : `
         <p class="small muted" style="margin:0 0 8px">KPI 6 · Akurasi stok karung dan FG menunggu rebagging di area Opersak. FG siap kirim tidak termasuk.</p>
         ${M ? `<button class="btn primary" data-act="opname" style="margin:12px 0">${icon('plus')} Input opname bulanan</button>` : ''}
@@ -139,8 +140,13 @@ const Karung = (() => {
       if (a.dataset.act === 'tutup') return formTutup(k);
       if (a.dataset.act === 'detail') return detail(k, M);
       if (a.dataset.act === 'batal') return formBatal(k);
-      if (a.dataset.act === 'bast') return formBast();
+      if (a.dataset.act === 'srall') { $$('.sr-cb', el).forEach((x) => { x.checked = a.checked; }); return; }
+      if (a.dataset.act === 'bast') { const ids = $$('.sr-cb:checked', el).map((x) => x.value); if (!ids.length) return toast('Centang produk yang diserahkan ke sablon', 'bad');
+        return formTutupBast(c.pool.filter((p) => ids.includes(p.produk))); }
+      if (a.dataset.act === 'bastbatal') return formBastBatal(c.bast.filter((b) => b.IDBast === a.dataset.id));
       if (a.dataset.act === 'opname') return formOpname(c);
+      if (a.dataset.act === 'opubah') { const o = c.opname.find((x) => x.IDOpname === a.dataset.id && String(x.Item).trim() === a.dataset.item); if (o) return formOpnameUbah(o); }
+      if (a.dataset.act === 'opbatal') return formOpnameBatal(c.opname.filter((x) => x.IDOpname === a.dataset.id));
     };
   }
 
@@ -321,25 +327,108 @@ const Karung = (() => {
         kirim('karung_tutup', { IDKerja: k.id, Ditutup: $('#kd', sh).value, BASTLembar: Math.round(toNum($('#kb', sh).value)), NoBAST: $('#kno', sh).value.trim(), Keterangan: $('#kk', sh).value.trim() }, `Tutup pekerjaan ${k.nama} · BAST ${$('#kb', sh).value} lembar`); };
     });
   }
-  function formBast() {
-    openSheet(`<h3>BAST sortir ke sablon</h3><p class="small muted">Karung sak FG hasil sortir yang diserahkan ke sablon dan dinyatakan layak. Masuk KPI 5.</p>
+  // ---------------------------------------------------------------- 3.23 Hasil sortir (per produk) + Tutup BAST
+  function sortirHtml(c, M) {
+    const n = (v) => fmt.num(r2(v)), y = String(new Date().getFullYear());
+    const aktif = (b) => String(b.Status).toUpperCase() !== 'BATAL';
+    const bastY = c.bast.filter((x) => aktif(x) && d10(x.Tanggal).startsWith(y)).reduce((s, x) => s + toNum(x.Lembar), 0);
+    const belum = c.pool.filter((p) => Math.abs(p.belum) > 0.5 || p.tunggu > 0);
+    const totBelum = c.pool.reduce((s, p) => s + Math.max(0, p.belum), 0);
+    const sbSortir = c.sortir.filter((x) => x.Jenis === 'SAK_BEKAS_PRODUKSI' && d10(x.Tanggal).startsWith(y)).reduce((s, x) => s + toNum(x.Lembar), 0);
+    const tanpaProduk = c.sortir.filter((x) => x.Jenis === 'SAK_FG_SABLON' && !String(x.Produk || '').trim()).reduce((s, x) => s + toNum(x.Lembar), 0);
+    const grp = new Map(); [...c.bast].sort((a, b) => d10(b.Tanggal).localeCompare(d10(a.Tanggal))).forEach((b) => { const k = b.IDBast || ('lama:' + d10(b.Tanggal)); if (!grp.has(k)) grp.set(k, []); grp.get(k).push(b); });
+    return `<div class="stats">
+        <div class="stat"><div class="lbl">Belum diserahkan</div><div class="val">${n(totBelum)}</div><div class="sub">lembar · dari laporan Final</div></div>
+        <div class="stat"><div class="lbl">BAST ke sablon ${y}</div><div class="val">${n(bastY)}</div><div class="sub">lembar diterima · KPI 5 (target 1.000)</div></div>
+        <div class="stat"><div class="lbl">Sak bekas → produksi ${y}</div><div class="val">${n(sbSortir)}</div><div class="sub">tanpa BAST · tidak masuk KPI</div></div></div>
+      <div class="card" style="margin-top:12px"><div class="card-h"><h3>Belum diserahkan</h3>${M && belum.some((p) => p.belum > 0.5) ? `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-act="srall"> semua</label>` : ''}</div>
+        ${belum.length ? belum.map((p) => `<div class="item">${M && p.belum > 0.5 ? `<input type="checkbox" class="sr-cb" value="${esc(p.produk)}" style="margin-right:10px">` : ''}
+          <div class="body"><div class="t">${esc(p.produk)}</div><div class="s">masuk ${n(p.masuk)} · diserahkan ${n(p.ditutup)}${p.tunggu ? ` · <i>${n(p.tunggu)} menunggu laporan Final</i>` : ''}</div></div>
+          <div class="r"><b class="num">${n(p.belum)}</b> lbr${p.belum < -0.5 ? '<div><span class="badge bad">perlu dicek</span></div>' : ''}</div></div>`).join('')
+          : '<p class="small muted">Tidak ada. Admin mengisi sortir per produk di laporan harian (bagian Karung &amp; sortir); angkanya masuk ke sini setelah laporan Final.</p>'}
+        ${belum.some((p) => p.belum < -0.5) ? '<p class="small muted">Minus = laporan diubah setelah BAST sehingga sortir lebih kecil dari yang sudah diserahkan. Cek laporannya, atau batalkan BAST yang salah.</p>' : ''}
+        ${tanpaProduk ? `<p class="small muted">${n(tanpaProduk)} lembar sortir dari laporan sebelum 3.23 tidak punya produk, jadi tidak masuk daftar ini.</p>` : ''}
+        ${M && belum.some((p) => p.belum > 0.5) ? `<button class="btn primary block" data-act="bast" style="margin-top:10px">${icon('check')} Tutup BAST (produk dicentang)</button>` : ''}</div>
+      <div class="card" data-more><h3>Sudah diserahkan (BAST)</h3>${grp.size ? [...grp.entries()].map(([id, rows]) => { const b0 = rows[0], bt = !aktif(b0);
+        return `<div class="item" style="${bt ? 'opacity:.55' : ''}"><div class="body"><div class="t">${fmt.date(d10(b0.Tanggal))}${b0.NoBAST ? ' · ' + esc(b0.NoBAST) : ''}${bt ? ' <span class="badge bad">dibatalkan</span>' : ''}${b0._pending ? ' · <i>antrean</i>' : ''}</div>
+          ${rows.map((b) => `<div class="s">${b.Produk ? esc(b.Produk) + ' · sortir ' + n(b.Sortir) + ' → diterima <b>' + n(b.Lembar) + '</b>' : 'tanpa produk · ' + n(b.Lembar) + ' lembar'}${b.Alasan && !bt ? ' · ' + esc(b.Alasan) : ''}</div>`).join('')}
+          ${bt && b0.Alasan ? `<div class="s">${esc(b0.Alasan)}</div>` : ''}${b0.Keterangan ? `<div class="s">${esc(b0.Keterangan)}</div>` : ''}
+          ${M && !bt && !b0._pending && !String(id).startsWith('lama:') ? `<button class="btn sm ghost" data-act="bastbatal" data-id="${esc(id)}" style="margin-top:6px">Batalkan BAST</button>` : ''}</div>
+          <div class="r"><b>${n(rows.reduce((s, b) => s + toNum(b.Lembar), 0))}</b> lbr</div></div>`; }).join('') : '<p class="small muted">Belum ada.</p>'}</div>`;
+  }
+  function formTutupBast(ps) {
+    openSheet(`<h3>Tutup BAST sortir ke sablon</h3><p class="small muted">Jumlah sudah terisi dari hasil sortir yang belum diserahkan. Ubah "Diterima sablon" bila berbeda; alasannya wajib. Jumlah diterima masuk KPI 5; selisihnya tidak dihitung hilang.</p>
       <div class="row2"><div class="field"><label>Tanggal BAST</label><input class="input" type="date" id="kd" value="${todayISO()}" max="${todayISO()}"></div>
         <div class="field"><label>No. BAST</label><input class="input" id="kno" placeholder="opsional"></div></div>
-      <div class="field"><label>Karung layak (lembar)</label><input class="input" type="number" inputmode="numeric" id="kb"></div>
+      <div style="max-height:45vh;overflow:auto">${ps.map((p, i) => `<div class="sub-card"><b>${esc(p.produk)}</b> <span class="small muted">belum diserahkan ${fmt.num(r2(p.belum))}</span>
+        <div class="row2"><div class="field"><label>Sortir ditutup</label><input class="input" type="number" inputmode="numeric" data-i="${i}" data-f="s" value="${Math.round(p.belum)}"></div>
+        <div class="field"><label>Diterima sablon</label><input class="input" type="number" inputmode="numeric" data-i="${i}" data-f="l" value="${Math.round(p.belum)}"></div></div>
+        <div class="field" data-al="${i}" hidden><label>Alasan beda</label><input class="input" data-i="${i}" data-f="a" placeholder="mis. 3 lembar sobek"></div></div>`).join('')}</div>
       <div class="field"><label>Keterangan</label><input class="input" id="kk" placeholder="opsional"></div>
-      <button class="btn primary block" id="ksave">Simpan</button>`, (sh) => {
-      $('#ksave', sh).onclick = () => { const L = Math.round(toNum($('#kb', sh).value)); if (!(L > 0)) return toast('Isi jumlah karung layak', 'bad');
-        kirim('sortir_bast', { Tanggal: $('#kd', sh).value, Lembar: L, NoBAST: $('#kno', sh).value.trim(), Keterangan: $('#kk', sh).value.trim() }, `BAST sortir · ${L} lembar`); };
+      <button class="btn primary block" id="ksave">Simpan BAST</button>`, (sh) => {
+      const val = (i, f) => $(`[data-i="${i}"][data-f="${f}"]`, sh).value;
+      sh.addEventListener('input', (e) => { const i = e.target.dataset.i; if (i === undefined) return; $(`[data-al="${i}"]`, sh).hidden = toNum(val(i, 's')) === toNum(val(i, 'l')); });
+      $('#ksave', sh).onclick = () => {
+        const items = [];
+        for (let i = 0; i < ps.length; i++) {
+          const s = Math.round(toNum(val(i, 's'))), l = Math.round(toNum(val(i, 'l'))), a = val(i, 'a').trim();
+          if (!(s > 0)) return toast(`${ps[i].produk}: isi jumlah sortir yang ditutup`, 'bad');
+          if (s > Math.round(ps[i].belum)) return toast(`${ps[i].produk}: belum diserahkan hanya ${fmt.num(Math.round(ps[i].belum))}`, 'bad');
+          if (val(i, 'l') === '' || l < 0) return toast(`${ps[i].produk}: isi jumlah diterima sablon`, 'bad');
+          if (l !== s && !a) return toast(`${ps[i].produk}: isi alasan karena jumlah berbeda`, 'bad');
+          items.push({ Produk: ps[i].produk, Sortir: s, Lembar: l, Alasan: l !== s ? a : '' });
+        }
+        const tot = items.reduce((x, it) => x + it.Lembar, 0);
+        kirim('sortir_bast', { Tanggal: $('#kd', sh).value, NoBAST: $('#kno', sh).value.trim(), Keterangan: $('#kk', sh).value.trim(), items }, `BAST sortir · ${items.length} produk · ${tot} lembar`);
+      };
+    });
+  }
+  function formBastBatal(rows) {
+    if (!rows.length) return;
+    const b0 = rows[0];
+    openSheet(`<h3>Batalkan BAST sortir</h3><p class="small muted">${fmt.date(d10(b0.Tanggal))}${b0.NoBAST ? ' · ' + esc(b0.NoBAST) : ''} · ${rows.map((b) => esc(b.Produk || '-') + ' ' + fmt.num(toNum(b.Lembar))).join(', ')}. Catatannya tetap ada dengan tanda dibatalkan; jumlahnya kembali ke "Belum diserahkan" dan keluar dari KPI 5.</p>
+      <div class="field"><label>Alasan (wajib)</label><input class="input" id="ka" placeholder="mis. salah produk"></div>
+      <button class="btn danger block" id="ksave">Batalkan BAST</button>`, (sh) => {
+      $('#ksave', sh).onclick = () => { const a = $('#ka', sh).value.trim(); if (!a) return toast('Isi alasan pembatalan', 'bad');
+        kirim('sortir_bast_batal', { IDBast: b0.IDBast, Alasan: a }, `Batalkan BAST sortir ${b0.NoBAST || fmt.date(d10(b0.Tanggal))}`); };
     });
   }
 
   function opnameList(rows) {
+    const M = isM(), aktif = (x) => String(x.Status).toUpperCase() !== 'BATAL';
     const per = {}; rows.forEach((x) => { const p = String(x.Periode || '').slice(0, 7); (per[p] = per[p] || []).push(x); });
     const ps = Object.keys(per).sort().reverse();
     if (!ps.length) return emptyState('list', 'Belum ada opname', 'Opname dilakukan bulanan oleh Master.');
-    return ps.map((p) => { const L = per[p]; const sis = L.reduce((s, x) => s + toNum(x.Sistem), 0), sel = L.reduce((s, x) => s + Math.abs(toNum(x.Fisik) - toNum(x.Sistem)), 0);
+    return ps.map((p) => { const L = per[p].filter(aktif); const sis = L.reduce((s, x) => s + toNum(x.Sistem), 0), sel = L.reduce((s, x) => s + Math.abs(toNum(x.Fisik) - toNum(x.Sistem)), 0);
+      const sesi = new Map(); per[p].forEach((x) => { const k = x.IDOpname || '-'; if (!sesi.has(k)) sesi.set(k, []); sesi.get(k).push(x); });
       return `<div class="card"><div class="card-h"><h3>${esc(p)}</h3><span class="badge">${sis ? fmt.pct(Math.max(0, 1 - sel / sis), 1) : '–'} akurat</span></div>
-        <table class="tbl small"><tr><th>Item</th><th>Sistem</th><th>Fisik</th><th>Selisih</th></tr>${L.map((x) => `<tr><td>${esc(x.Item)} <span class="tag">${esc(x.Jenis)}</span></td><td>${fmt.num(toNum(x.Sistem))}</td><td>${fmt.num(toNum(x.Fisik))}</td><td>${fmt.num(toNum(x.Fisik) - toNum(x.Sistem))} ${esc(x.Satuan || '')}</td></tr>`).join('')}</table></div>`; }).join('');
+        ${[...sesi.entries()].map(([id, xs]) => { const bt = !aktif(xs[0]), bisa = M && !bt && id !== '-' && !xs.some((x) => x._pending);
+          return `<div style="${bt ? 'opacity:.55' : ''};margin-bottom:10px"><div class="small muted" style="margin-bottom:4px">${xs[0].Tanggal ? fmt.date(d10(xs[0].Tanggal)) + ' · ' : ''}${esc(id)}${xs[0].Oleh ? ' · ' + esc(xs[0].Oleh) : ''}${bt ? ' <span class="badge bad">dibatalkan</span>' : ''}${xs.some((x) => x._pending) ? ' · <i>antrean</i>' : ''}</div>
+          <table class="tbl small"><tr><th>Item</th><th>Sistem</th><th>Fisik</th><th>Selisih</th>${bisa ? '<th></th>' : ''}</tr>${xs.map((x) => `<tr><td>${esc(x.Item)} <span class="tag">${esc(x.Jenis)}</span>${x.Diubah ? `<div class="small muted">${esc(String(x.Diubah).split(' | ').slice(-1)[0])}</div>` : ''}</td><td>${fmt.num(toNum(x.Sistem))}</td><td>${fmt.num(toNum(x.Fisik))}</td><td>${fmt.num(toNum(x.Fisik) - toNum(x.Sistem))} ${esc(x.Satuan || '')}</td>
+            ${bisa ? `<td><button class="btn sm" data-act="opubah" data-id="${esc(id)}" data-item="${esc(String(x.Item).trim())}">Ubah</button></td>` : ''}</tr>`).join('')}</table>
+          ${bisa ? `<button class="btn sm ghost" data-act="opbatal" data-id="${esc(id)}" style="margin-top:6px">Batalkan opname ini</button>` : ''}</div>`; }).join('')}</div>`; }).join('');
+  }
+  function formOpnameUbah(o) {
+    openSheet(`<h3>Ubah opname · ${esc(o.Item)}</h3><p class="small muted">${esc(String(o.Periode || '').slice(0, 7))} · ${esc(o.IDOpname)} · satuan ${esc(o.Satuan || '')}. Angka lama tetap tercatat di kolom Diubah. Nilai KPI 6 dihitung ulang.</p>
+      <div class="row2"><div class="field"><label>Sistem</label><input class="input" type="number" inputmode="decimal" id="os" value="${toNum(o.Sistem)}"></div>
+        <div class="field"><label>Fisik</label><input class="input" type="number" inputmode="decimal" id="of" value="${toNum(o.Fisik)}"></div></div>
+      <div class="field"><label>Alasan (wajib)</label><input class="input" id="oa" placeholder="mis. salah ketik, seharusnya 1.250"></div>
+      <button class="btn primary block" id="osave">Simpan perubahan</button>`, (sh) => {
+      $('#osave', sh).onclick = () => { const S = $('#os', sh).value, F = $('#of', sh).value, a = $('#oa', sh).value.trim();
+        if (S === '' || F === '' || toNum(S) < 0 || toNum(F) < 0) return toast('Isi angka sistem dan fisik', 'bad');
+        if (toNum(S) === toNum(o.Sistem) && toNum(F) === toNum(o.Fisik)) return toast('Angkanya sama dengan sekarang', 'bad');
+        if (!a) return toast('Isi alasan perubahan', 'bad');
+        kirim('opname_ubah', { IDOpname: o.IDOpname, Item: String(o.Item).trim(), Sistem: toNum(S), Fisik: toNum(F), Alasan: a }, `Ubah opname ${o.Item} · fisik ${fmt.num(toNum(o.Fisik))} → ${fmt.num(toNum(F))}`); };
+    });
+  }
+  function formOpnameBatal(xs) {
+    if (!xs.length) return;
+    openSheet(`<h3>Batalkan opname</h3><p class="small muted">${esc(xs[0].IDOpname)} · ${xs.length} item (${xs.map((x) => esc(x.Item)).join(', ')}). Catatannya tetap terlihat dengan tanda dibatalkan dan tidak dihitung di KPI 6. Stok tidak berubah.</p>
+      <div class="field"><label>Alasan (wajib)</label><input class="input" id="oa" placeholder="mis. terinput dua kali"></div>
+      <button class="btn danger block" id="osave">Batalkan opname</button>`, (sh) => {
+      $('#osave', sh).onclick = () => { const a = $('#oa', sh).value.trim(); if (!a) return toast('Isi alasan pembatalan', 'bad');
+        kirim('opname_batal', { IDOpname: xs[0].IDOpname, Alasan: a }, `Batalkan opname ${xs[0].IDOpname}`); };
+    });
   }
 
   function formOpname(c) {

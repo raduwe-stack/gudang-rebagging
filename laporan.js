@@ -251,11 +251,13 @@ const Lap = (() => {
     const str = (v) => (v === null || v === undefined ? '' : String(v));
     const pakai = {}; t.karungMutasi.forEach((m) => { if (m.IDLaporan === id && m.Jenis === 'PAKAI' && m.IDBlok) pakai[m.IDBlok] = m.IDKerja; });
     const rusak = {}; t.karungMutasi.forEach((m) => { if (m.IDLaporan === id && m.Jenis === 'RUSAK') rusak[m.IDKerja] = (toNum(rusak[m.IDKerja]) + toNum(m.Lembar)) || ''; });
-    const sortirIn = {}; t.sortir.forEach((x) => { if (x.IDLaporan === id) sortirIn[x.Jenis] = toNum(sortirIn[x.Jenis]) + toNum(x.Lembar); });
+    const sortirIn = {}, sortirFG = []; t.sortir.forEach((x) => { if (x.IDLaporan !== id) return;   // 3.23: sortir sak FG per produk
+      if (x.Jenis === 'SAK_FG_SABLON') sortirFG.push({ Prod: x.Produk || '', Lembar: String(toNum(x.Lembar)) }); else sortirIn[x.Jenis] = toNum(sortirIn[x.Jenis]) + toNum(x.Lembar); });
+    if (!sortirFG.length) sortirFG.push({ Prod: '', Lembar: '' });
     const tims = t.tim.filter((x) => x.IDLaporan === id);
     if (!tims.length) return toast('Rincian laporan belum termuat. Muat ulang data lalu coba lagi.', 'bad');
     const st = { Tanggal: d10(l.Tanggal), Status: l.Status === 'Draft' ? 'Draft' : 'Final', Divisi: l.Divisi || '',
-      _editId: id, _foreman: l.Foreman || '', _alasan: '', rusak, sortirIn,
+      _editId: id, _foreman: l.Foreman || '', _alasan: '', rusak, sortirIn, sortirFG,
       _final: String(l.Rekap).toLowerCase() === 'direkap', _catatan: l.Status === 'Dikembalikan' ? (l.CatatanMaster || '') : '',
       tim: tims.map((tm) => {
         const had = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);

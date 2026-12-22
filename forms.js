@@ -8,6 +8,14 @@ const Forms = (() => {
 
   // ---------------------------------------------------------------- util path
   const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
+  /** 3.23: sortir sak FG per produk. Draf lama (satu total tanpa produk) jadi satu baris yang produknya harus dipilih. */
+  function sortirNorm(st) {
+    if (!Array.isArray(st.sortirFG)) { const lama = toNum((st.sortirIn || {}).SAK_FG_SABLON); st.sortirFG = lama > 0 ? [{ Prod: '', Lembar: String(lama) }] : []; }
+    if (st.sortirIn) delete st.sortirIn.SAK_FG_SABLON;
+    if (!st.sortirFG.length) st.sortirFG.push({ Prod: '', Lembar: '' });
+    return st;
+  }
+  const sortirTotal = (st) => (st.sortirFG || []).reduce((s, x) => s + Math.max(0, Math.round(toNum(x.Lembar))), 0);
   function setPath(o, p, v) {
     const ks = p.split('.'); let a = o;
     for (let i = 0; i < ks.length - 1; i++) a = a[ks[i]];
@@ -52,7 +60,7 @@ const Forms = (() => {
   const newBlok = () => ({ Produk: '', QttBahan: '', QttHasil: '', Jenis: 'Produk jadi', KgSak: '', PesananKhusus: '' });
   const newBagian = (n) => ({ Bagian: n, JamMulai: '07:00', JamSelesai: '16:00', IstirahatLembur: '', orang: [], blok: [newBlok()] });
   const newTim = (name) => ({ NamaTim: name, Divisi: '', Skema: '', Target: '', Inner: '', InnerJumlah: '', Forklift: '', AlasanSkema: '', SakPolos: '', SakPolosJumlah: '', bagian: [newBagian(1)] });
-  const newLaporan = () => ({ Tanggal: todayISO(), Status: 'Final', tim: [newTim('A')], rusak: {}, sortirIn: {} });   // 3.11.0: rusak/sortirIn ikut (tombol Kosongkan dulu error)
+  const newLaporan = () => ({ Tanggal: todayISO(), Status: 'Final', tim: [newTim('A')], rusak: {}, sortirIn: {}, sortirFG: [{ Prod: '', Lembar: '' }] });   // 3.11.0: rusak/sortirIn ikut (tombol Kosongkan dulu error)
 
   // 3.7.0: losses = bahan − hasil − disimpan (simpanan belum dihitung losses sampai dihapus Master)
   function blokCalc(k) {
@@ -114,7 +122,7 @@ const Forms = (() => {
       bahanB = Object.values(per).map((o) => ({ ...o, ked: o.ked.size })).sort((a, b) => a.nama.localeCompare(b.nama));
     } catch (e) { stokB = []; } };
     const bahanOpsi = (cur) => { const l = bahanB.slice(); const C = prodKey(cur || ''); if (C && !l.some((b) => b.nama === C)) l.unshift({ nama: C, ked: 0 }); return l; };
-    st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {};
+    st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {}; sortirNorm(st);
     // 3.7.0: divisi per tim (Master), simpanan bahan, target 4/2/1 ton
     const me = ((typeof App !== 'undefined' && App.ctx.user) || {});
     const isMaster = me.peran === 'MASTER';
@@ -192,10 +200,14 @@ const Forms = (() => {
           ${kerjaBuka.map((x) => `<div class="field"><label>Rusak · ${esc(x.nama)} <span class="small muted">(sisa ${fmt.num(x.sisa)})</span></label>
             <input class="input" type="number" inputmode="numeric" data-path="rusak.${esc(x.id)}" value="${esc(st.rusak[x.id] || '')}" placeholder="0"></div>`).join('')}`
           : '<p class="small muted" style="margin:0 0 8px">Belum ada pekerjaan karung yang dibuka Master.</p>'}
-        <div class="row2">
-          <div class="field"><label>Sortir sak FG → sablon</label><input class="input" type="number" inputmode="numeric" data-path="sortirIn.SAK_FG_SABLON" value="${esc(st.sortirIn.SAK_FG_SABLON || '')}" placeholder="lembar"></div>
-          <div class="field"><label>Sortir sak bekas → produksi</label><input class="input" type="number" inputmode="numeric" data-path="sortirIn.SAK_BEKAS_PRODUKSI" value="${esc(st.sortirIn.SAK_BEKAS_PRODUKSI || '')}" placeholder="lembar"></div>
-        </div></div>`;
+        <p class="small" style="margin:6px 0 6px"><b>Sortir sak FG → sablon</b> <span class="small muted">(per produk, lembar)</span></p>
+        ${st.sortirFG.map((x, i) => `<div class="row2" style="align-items:end"><div class="field"><label>Produk</label><input class="input" list="dl-produk" data-path="sortirFG.${i}.Prod" value="${esc(x.Prod || '')}" placeholder="mis. 10/10/10" autocomplete="off"></div>
+          <div class="field" style="display:flex;gap:6px;align-items:end"><div style="flex:1"><label>Lembar</label><input class="input" type="number" inputmode="numeric" data-path="sortirFG.${i}.Lembar" value="${esc(x.Lembar || '')}" placeholder="0"></div>
+          <button class="btn sm ghost" data-act="delSortir" data-i="${i}" title="Hapus baris" style="margin-bottom:2px">${icon('x')}</button></div></div>`).join('')}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><button class="btn sm ghost" data-act="addSortir">${icon('plus')} Tambah produk</button>
+          <span class="small">Total <b data-sortir-total>${fmt.num(sortirTotal(st))}</b> lembar</span></div>
+        <div class="field"><label>Sortir sak bekas → produksi <span class="small muted">(lembar, tanpa BAST)</span></label><input class="input" type="number" inputmode="numeric" data-path="sortirIn.SAK_BEKAS_PRODUKSI" value="${esc(st.sortirIn.SAK_BEKAS_PRODUKSI || '')}" placeholder="lembar"></div>
+        </div>`;
     }
     const totalsHtml = (T) => `<h3>Ringkasan</h3><div class="row3 small">
         <div><div class="muted">Bahan</div><b class="num">${fmt.kg(T.b)}</b></div>
@@ -415,7 +427,7 @@ const Forms = (() => {
 
     /** Jumlah yang sudah terpakai: data di sheet + antrean HP + isian lain di form ini. */
     async function terpakai(skip) {
-      const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil']);
+      const t = await DB.tables(['produksi', 'batchDiambil', 'kedatangan', 'tier', 'tierDiambil', 'riwayatQc']);
       if (st._editId) {   // mode edit: ambilan versi lama dianggap sudah dilepas
         const tb = await DB.tables(['tim', 'blok']);
         const timL = new Set(tb.tim.filter((x) => x.IDLaporan === st._editId).map((x) => x.IDTim));
@@ -695,7 +707,7 @@ const Forms = (() => {
 
     /** 3.5.0: layar review sebelum kirim. Hasil: true = kirim, false = kembali mengedit. */
     async function review() {
-      const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
+      const bt = Data.batches(await DB.tables(['produksi', 'batchDiambil', 'riwayatQc']), (await DB.all('outbox')).filter((x) => x.status === 'menunggu'));
       const warn = [];
       const timRows = st.tim.map((t) => {
         if (isLainTim(t)) { const org = [...new Set(t.bagian.flatMap((g) => g.orang.map((o) => o.Nama)))];   // 3.8.0
@@ -746,6 +758,8 @@ const Forms = (() => {
 
     function validate() {
       if (!st.Tanggal) return 'Tanggal wajib diisi.';
+      if ((st.sortirFG || []).some((x) => toNum(x.Lembar) > 0 && !prodKey(x.Prod || ''))) return 'Sortir sak FG: pilih produk untuk setiap baris yang berisi lembar.';   // 3.23
+      if ((st.sortirFG || []).some((x) => toNum(x.Lembar) < 0)) return 'Sortir sak FG tidak boleh negatif.';
       for (const t of st.tim) {
         if (!t.NamaTim) return 'Nama tim belum dipilih.';
         if (isLainTim(t)) {   // 3.8.0
@@ -802,6 +816,7 @@ const Forms = (() => {
       if (lb) { const x = el.querySelector(`[data-lembur="${lb[1]}"]`); if (x) x.textContent = fmt.num(Data.jamLembur(getPath(st, lb[1]))) + ' jam'; }
       const tm = path.match(/^tim\.(\d+)\./);
       if (tm && e.type === 'change' && /QttHasil$|IstirahatLembur$/.test(path)) { const ti = +tm[1], x = el.querySelector(`[data-tinfo="${ti}"]`); if (x) { const tmp = document.createElement('div'); tmp.innerHTML = targetHtml(st.tim[ti], ti); const n = tmp.querySelector(`[data-tinfo="${ti}"]`); if (n) x.innerHTML = n.innerHTML; } }
+      if (/^sortirFG\./.test(path)) { const x = el.querySelector('[data-sortir-total]'); if (x) x.textContent = fmt.num(sortirTotal(st)); saveDraft(DK, st); return; }
       $('#lapTotals', el).innerHTML = totalsHtml(totals(st));
       saveDraft(DK, st);
     };
@@ -843,6 +858,8 @@ const Forms = (() => {
         case 'addBagian': t.bagian.push(newBagian(t.bagian.length + 1)); t.bagian[t.bagian.length - 1].orang = t.bagian[0].orang.map((o) => ({ ...o })); break;
         case 'delBagian': t.bagian.splice(+d.g, 1); break;
         case 'addBlok': t.bagian[+d.g].blok.push(newBlok()); break;
+        case 'addSortir': st.sortirFG.push({ Prod: '', Lembar: '' }); break;   // 3.23
+        case 'delSortir': st.sortirFG.splice(+d.i, 1); if (!st.sortirFG.length) st.sortirFG.push({ Prod: '', Lembar: '' }); break;
         case 'delBlok': t.bagian[+d.g].blok.splice(+d.k, 1); break;
         case 'delOrang': t.bagian[+d.g].orang.splice(+d.o, 1); break;
         case 'pickOrang': return timSheet(+d.t, +d.g);
@@ -878,8 +895,9 @@ const Forms = (() => {
           out.tim.forEach((t) => { delete t.Mode; });
           out.tim.forEach((t) => t.bagian.forEach((g) => g.blok.forEach((k) => { k.Produk = prodKey(k.Produk); delete k._kerjaManual; delete k._kurang; if (!k.IDKerja) delete k.IDKerja; })));
           out.karungRusak = Object.entries(st.rusak || {}).filter(([id, v]) => toNum(v) > 0 && kerjaBuka.some((x) => x.id === id)).map(([IDKerja, v]) => ({ IDKerja, Lembar: Math.round(toNum(v)) }));
-          out.sortir = Object.entries(st.sortirIn || {}).filter(([, v]) => toNum(v) > 0).map(([Jenis, v]) => ({ Jenis, Lembar: Math.round(toNum(v)) }));
-          delete out.rusak; delete out.sortirIn; delete out._aktif;
+          out.sortir = (st.sortirFG || []).filter((x) => toNum(x.Lembar) > 0).map((x) => ({ Jenis: 'SAK_FG_SABLON', Produk: prodKey(x.Prod), Lembar: Math.round(toNum(x.Lembar)) }))   // 3.23: per produk
+            .concat(toNum((st.sortirIn || {}).SAK_BEKAS_PRODUKSI) > 0 ? [{ Jenis: 'SAK_BEKAS_PRODUKSI', Lembar: Math.round(toNum(st.sortirIn.SAK_BEKAS_PRODUKSI)) }] : []);
+          delete out.rusak; delete out.sortirIn; delete out.sortirFG; delete out._aktif;
           if (st._editId) {
             out.IDLaporan = st._editId; out.Alasan = String(st._alasan || '').trim();
             delete out._editId; delete out._alasan; delete out._foreman; delete out._final; delete out._catatan;
@@ -914,7 +932,7 @@ const Forms = (() => {
           toast(`Draft lama sudah dikirim atau dikosongkan di ${sv.perangkat === 'terkirim' ? 'perangkat lain' : (sv.perangkat || 'perangkat lain')} (${jam}). Form dimulai baru.`);
         } else {
           try { st = JSON.parse(sv.isi); } catch (e) { return; }
-          st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {};
+          st.rusak = st.rusak || {}; st.sortirIn = st.sortirIn || {}; sortirNorm(st);
           await DB.kv(DK, st); aktif = st._aktif || 0;
           toast(`Draft dilanjutkan dari ${sv.perangkat || 'perangkat lain'}, diubah ${jam}`, 'ok');
         }

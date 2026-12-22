@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.22', tgl: '2026-12-22', jenis: 'Fitur', isi: [
+    'Spreadsheet baru "Riwayat Rebagging per Batch <tahun>", satu file per tahun di folder Drive "Gudang Rebagging - Riwayat Rebagging per Batch". Tahun 2027 dibuat otomatis.',
+    'Isi tab Data Lengkap: Tanggal Produksi, Shift/Line, Nama Produk, Qtt bahan, Tanggal rebagging, Qtt hasil. Hanya produk jadi yang dikerjakan tim Rebagging dari laporan Final; satu baris per batch per tanggal rebagging (tim digabung); hasil kelipatan 25 kg dan tidak melebihi bahan.',
+    'Tab Ringkasan: rekap per bulan dan per produk, dihitung ulang otomatis.',
+    'File 2026 berisi rekap Juni–17 Desember yang sudah dicek, lalu ditambah otomatis dari laporan sesudahnya.',
+    'Diperbarui setiap malam (±01.00). Master dan Captain membuka file lewat Dashboard → "Riwayat per batch"; Master bisa menekan "Perbarui sekarang".'] },
   { v: '3.21.1', tgl: '2026-12-21', jenis: 'Perbaikan', isi: [
     'Lebih cepat: kirim data dan muat data perubahan kini satu kali jalan ke server (tahap "Memuat data" terpisah hilang).',
     'Server lebih ringan saat mencatat kiriman (tab Sync ditulis sekali per data).',

@@ -84,6 +84,7 @@ const Dash = (() => {
           ${divList.length > 1 || f.divisi ? `<select class="input" data-f="divisi"><option value="">Semua divisi</option>${divList.map((p) => `<option ${f.divisi === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
           <button class="btn sm" data-act="csv" title="Unduh data terfilter (CSV)">${icon('list')} CSV</button>
           ${ctx.user.peran === 'MASTER' ? `<button class="btn sm" data-act="rekappdf" title="Simpan rekap periode ini sebagai PDF di Drive">${icon('note')} Rekap PDF</button>` : ''}
+          ${isMaster ? `<button class="btn sm" data-act="rwbatch" title="Spreadsheet riwayat rebagging per batch, satu file per tahun">${icon('list')} Riwayat per batch</button>` : ''}
         </div>
       </div>
       ${!rows.length && !kedIn.length ? `<div class="card">${emptyState('chart', 'Tidak ada data pada filter ini', 'Coba ubah periode atau pilih "Semua produk".')}</div>` : `
@@ -125,6 +126,7 @@ const Dash = (() => {
       if (p) return save(p.dataset.preset === 'custom' ? { preset: 'custom', dari: f.dari, sampai: f.sampai } : { preset: p.dataset.preset });
       if (e.target.closest('[data-act=csv]')) downloadCSV(rows, f);
       if (e.target.closest('[data-act=rekappdf]')) return Pdf.rekap({ f, all, rows, hd, S, T, byProd, byTim, belumFinal, periodLabel });   // 3.9.0
+      if (e.target.closest('[data-act=rwbatch]')) return riwayatBatch(ctx);   // 3.22
     };
     el.onchange = (e) => { const k = e.target.dataset.f; if (k) save({ [k]: e.target.value }); };
     const rkPg = pageDom(el.querySelector('#rkWrap'), '.rk-row', 10, '.rk-sub');   // 3.16: 10 baris per halaman, Total di atas
@@ -139,6 +141,29 @@ const Dash = (() => {
   }
 
   /** Rekap bertingkat: per produk → rincian per tanggal, atau per tanggal → rincian per produk. */
+  // 3.22: file "Riwayat Rebagging per Batch <tahun>" (dibuat & diperbarui server setiap malam)
+  async function riwayatBatch(ctx, perbarui) {
+    if (!navigator.onLine) { toast('Butuh koneksi internet', 'bad'); return; }
+    const master = ctx.user.peran === 'MASTER';
+    openSheet(`<div class="pdf-load"><div class="pdf-ic">${icon('list')}</div><h3 style="margin:0">${perbarui ? 'Memperbarui riwayat…' : 'Memuat…'}</h3>
+      ${perbarui ? '<div class="pdf-bar"><i></i></div><div class="pdf-det">biasanya 20–60 detik, jangan tutup aplikasi</div>' : ''}</div>`);
+    try {
+      const L = await Api.call('riwayat_batch', perbarui ? { perbarui: true } : {}, { timeout: 300000 });
+      closeSheet();
+      openSheet(`<h3>Riwayat rebagging per batch</h3>
+        <p class="small muted">Satu spreadsheet per tahun. Isinya produk jadi yang dikerjakan tim Rebagging dari laporan Final, satu baris per batch per tanggal rebagging. Diperbarui otomatis setiap malam (±01.00).</p>
+        ${L.length ? L.map((x) => `<div class="item" style="display:block">
+            <b>${esc(x.tahun)}</b> · ${fmt.num(x.baris)} baris · bahan ${fmt.kg(x.bahan)} · hasil ${fmt.kg(x.hasil)}
+            <div class="small muted">${x.diperbarui ? 'Diperbarui ' + esc(x.diperbarui) : 'Belum diperbarui'}</div>
+            ${x.url ? `<a class="btn primary block" style="margin-top:8px" href="${esc(x.url)}" target="_blank" rel="noopener">${icon('list')} Buka file ${esc(x.tahun)}</a>` : ''}</div>`).join('')
+          : '<p class="small muted">File belum dibuat. Akan dibuat otomatis malam ini' + (master ? ', atau tekan "Perbarui sekarang".' : '.') + '</p>'}
+        ${master ? '<button class="btn block" style="margin-top:10px" id="rwbNow">Perbarui sekarang</button>' : ''}
+        <button class="btn block" style="margin-top:10px" onclick="closeSheet()">Tutup</button>`, (sh) => {
+        const b = sh.querySelector('#rwbNow'); if (b) b.onclick = () => { closeSheet(); riwayatBatch(ctx, true); };
+      });
+    } catch (err) { closeSheet(); App.handleError(err); }
+  }
+
   function rekap(rows, S, f) {
     const mode = f.rk === 'tanggal' ? 'tanggal' : 'produk';
     const groupKey = mode === 'produk' ? (r) => r.Produk : (r) => r.Tanggal;

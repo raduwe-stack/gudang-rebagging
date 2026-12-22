@@ -8,9 +8,6 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
-  { v: '3.23.1', tgl: '2026-12-22', jenis: 'Perbaikan', isi: [
-    'Laporan harian: baris sortir per produk kini sejajar di HP — Produk, Lembar, dan tombol ✕ dalam satu baris.',
-  ] },
   { v: '3.23', tgl: '2026-12-22', jenis: 'Fitur', isi: [
     'Menu "Karung & sortir" berganti nama menjadi "Karung FG", dengan tab Pekerjaan, Hasil sortir, Riwayat, dan Opname.',
     'Laporan harian: sortir sak FG → sablon diisi per produk (tombol "+ Tambah produk"), totalnya dihitung otomatis. Sak bekas → produksi tetap satu angka tanpa BAST.',

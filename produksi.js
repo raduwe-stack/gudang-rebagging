@@ -48,11 +48,14 @@ const Prod = (() => {
     const stk = stikerMap(t);
     const tdk = tindakanMap(t, pend);
     const f = Object.assign({ dari: iso30(), sampai: todayISO(), q: '', status: '', jenis: '', stiker: '' }, (await DB.kv('prodFilter')) || {});
+    // "Sampai" mengikuti hari ini; tanggal yang dipilih sendiri hanya berlaku di hari itu (agar batch baru, mis. Januari 2027, tidak tersembunyi)
+    if (f.sampaiPada !== todayISO()) { f.sampai = todayISO(); delete f.sampaiPada; }
+    const SIAP = f.status === 'Siap rebagging';   // status Siap rebagging: semua sisa dari tanggal berapa pun
     const menunggu = all.filter((b) => b.status === 'Menunggu QC').sort((a, b) => a.tanggal.localeCompare(b.tanggal));
     const reject = all.filter((b) => b.qc === 'REJECT' && b.asal !== 'DIALIHKAN').sort((a, b) => b.tanggal.localeCompare(a.tanggal));
     const siap = all.filter((b) => b.bisaRebag);
     const q = prodKey(f.q);
-    const list = all.filter((b) => b.tanggal >= f.dari && b.tanggal <= f.sampai && (!q || b.produk.includes(q) || b.id.toUpperCase() === q) &&
+    const list = all.filter((b) => (SIAP || (b.tanggal >= f.dari && b.tanggal <= f.sampai)) && (!q || b.produk.includes(q) || b.id.toUpperCase() === q) &&
       (!f.status || b.status === f.status) && (!f.jenis || b.jenis === f.jenis) &&
       (!f.stiker || (f.stiker === 'BEDA' ? stikerBeda(b, lastStiker(stk[b.id])) : (stk[b.id] || []).some((s) => s.kategori === f.stiker))))
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.sl.localeCompare(b.sl));
@@ -100,16 +103,17 @@ const Prod = (() => {
         <p class="small muted" style="margin:10px 0 0">Ketuk batch untuk melihat rincian. Baris reject tidak dihapus.</p>
       </div>` : `<div class="card">
         <div class="row2">
-          <div class="field"><label>Dari</label><input class="input" type="date" data-f="dari" value="${esc(f.dari)}"></div>
-          <div class="field"><label>Sampai</label><input class="input" type="date" data-f="sampai" value="${esc(f.sampai)}"></div>
+          <div class="field"><label>Dari</label><input class="input" type="date" data-f="dari" value="${esc(f.dari)}" ${SIAP ? 'disabled' : ''}></div>
+          <div class="field"><label>Sampai</label><input class="input" type="date" data-f="sampai" value="${esc(f.sampai)}" ${SIAP ? 'disabled' : ''}></div>
         </div>
+        ${SIAP ? '<p class="small muted" style="margin:-4px 0 8px">Status Siap rebagging menampilkan semua batch yang masih punya sisa, dari tanggal berapa pun. Total di bawah adalah sisanya.</p>' : ''}
         <div class="field"><label>Cari produk atau ID batch</label><input class="input" data-f="q" value="${esc(f.q)}" placeholder="mis. ZNCU 10/15"></div>
         <div class="row3">
           <div class="field"><label>Status</label><select class="input" data-f="status"><option value="">Semua</option>${Object.keys(STATUS_CLS).map((s) => `<option ${f.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
           <div class="field"><label>Jenis hasil</label><select class="input" data-f="jenis"><option value="">Semua</option>${Object.entries(Data.JENIS).map(([k, v]) => `<option value="${k}" ${f.jenis === k ? 'selected' : ''}>${esc(v.short)}</option>`).join('')}</select></div>
           <div class="field"><label>Stiker lapangan</label><select class="input" data-f="stiker"><option value="">Semua</option>${['SBH', 'SBM', 'FGH', 'FGM'].map((s) => `<option ${f.stiker === s ? 'selected' : ''}>${s}</option>`).join('')}<option value="BEDA" ${f.stiker === 'BEDA' ? 'selected' : ''}>Beda dengan QC lab</option></select></div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 10px"><span class="small muted">${list.length} batch · ${fmt.ton(list.reduce((s, b) => s + b.qtt, 0))}</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 10px"><span class="small muted">${list.length} batch · ${SIAP ? 'sisa ' + fmt.ton(list.reduce((s, b) => s + b.sisa, 0)) : fmt.ton(list.reduce((s, b) => s + b.qtt, 0))}</span>
           ${isMaster() && list.length ? `<button class="btn sm ${pilihMode ? 'primary' : ''}" data-act="pilih">${pilihMode ? 'Selesai memilih' : 'Pilih'}</button>` : ''}</div>
         ${pilihMode && isMaster() && list.length ? `<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sbAll" style="width:18px;height:18px"> Pilih semua (${Math.min(list.length, 300)})</label></div>` : ''}
         ${list.length ? `<div class="list">${list.slice(0, 300).map((b) => row(b, pilihMode && isMaster(), 'sb-cb')).join('')}</div>` : emptyState('search', 'Tidak ada batch', 'Ubah filter tanggal atau pencarian.')}
@@ -121,7 +125,7 @@ const Prod = (() => {
 
     el.onchange = el.oninput = async (e) => {
       const k = e.target.dataset.f;
-      if (k) { f[k] = e.target.value; await DB.kv('prodFilter', f); if (e.type === 'change') App.refreshView(); return; }
+      if (k) { f[k] = e.target.value; if (k === 'sampai') f.sampaiPada = todayISO(); await DB.kv('prodFilter', f); if (e.type === 'change') App.refreshView(); return; }
       if (e.target.id === 'qcAll' || e.target.id === 'rjAll') $$('.qc-cb', el).forEach((c) => { c.checked = e.target.checked; });
       if (e.target.id === 'sdAll') $$('.sd-cb', el).forEach((c) => { c.checked = e.target.checked; });
       if (e.target.id === 'sbAll') $$('.sb-cb', el).forEach((c) => { c.checked = e.target.checked; });

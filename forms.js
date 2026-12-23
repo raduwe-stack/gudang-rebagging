@@ -540,21 +540,24 @@ const Forms = (() => {
           const c = chosen.get(x.id), q = c ? toNum(c.QttDiambil) : 0;
           const nOn = Math.min(full, Math.floor((q + 1e-6) / 1000));
           let rq = Math.round((q - nOn * 1000) * 1000) / 1000; if (rq > rem) rq = rem;
-          return { x, full, rem, on: new Set([...Array(nOn).keys()]), remOn: rq > 0, remQ: rq > 0 ? rq : rem, kat: (c && c.Kategori) || '' };
+          return { x, full, rem, on: new Set([...Array(nOn).keys()]), remOn: rq > 0, remQ: rq > 0 ? rq : rem, kat: x.stiker || (c && c.Kategori) || '', ket: '' };   // 3.26: stiker otomatis dari batch
         });
         const qOf = (b) => b.on.size * 1000 + (b.remOn ? b.remQ : 0);
         const remOpsi = (b) => { const o = []; for (let v = 25; v < b.rem; v += 25) o.push(v); o.push(b.rem); if (!o.includes(b.remQ)) o.push(b.remQ); return [...new Set(o)].sort((a, c) => a - c); };
         const rowHtml = (b, i) => `<div class="bt-row" data-b="${i}">
             <div class="tb-head"><b>${fmt.date(b.x.tanggal)} · ${esc(b.x.sl)}</b>
-              <select class="input sm" data-kat="${i}" aria-label="Kategori stiker">${STIKER.map((v) => `<option value="${v}" ${b.kat === v ? 'selected' : ''}>${v || 'Kategori'}</option>`).join('')}</select>
+              <span style="display:flex;align-items:center;gap:6px">${b.x.stikerAuto ? `<select class="input sm" data-kat="${i}" aria-label="Stiker" ${b.kat !== b.x.stiker ? 'style="border:2px solid #F39A1E"' : ''}>${STIKER.filter(Boolean).map((v) => `<option value="${v}" ${b.kat === v ? 'selected' : ''}>${v}</option>`).join('')}</select>
+                ${b.kat !== b.x.stiker ? '<span class="badge warn">diubah</span>' : b.x.stikerDiubah && b.x.stiker !== b.x.stikerAuto ? '<span class="badge warn">diubah</span>' : '<span class="tag">otomatis</span>'}` : ''}</span>
               <span class="small muted">sisa ${fmt.num(b.x.sisa)}</span></div>
+            ${b.x.izin > 0 ? '<div style="margin:4px 0"><span class="badge bad">Reject · boleh direbagging</span></div>' : ''}
+            ${b.kat !== b.x.stiker ? `<div class="field" style="margin:8px 0 0"><label>Keterangan stiker <span style="color:var(--bad)">*wajib</span></label><input class="input" data-ket="${i}" value="${esc(b.ket)}" placeholder="mis. Stiker di sak ${esc(b.kat)}"><div class="small muted">Stiker batch sekarang: ${esc(b.x.stiker)}. Berlaku untuk seluruh batch.</div></div>` : ''}
             <div class="tbox-row">${[...Array(b.full).keys()].map((j) => `<button type="button" class="tbox ton ${b.on.has(j) ? 'on' : ''}" data-ton="${i}:${j}" aria-label="1 ton"></button>`).join('')}
               ${b.rem > 0 ? `<button type="button" class="tbox ton ${b.remOn ? 'on' : ''}" data-rem="${i}" aria-label="sisa"></button>
                 <select class="input sm" data-remq="${i}">${remOpsi(b).map((v) => `<option value="${v}" ${v === b.remQ ? 'selected' : ''}>${fmt.num(v)}</option>`).join('')}</select><span class="small muted">kg</span>` : ''}</div>
             <button type="button" class="btn sm" data-bsemua="${i}" style="margin-top:6px">Semua</button></div>`;
         const tot = (sh) => { const n = S.filter((b) => qOf(b) > 0).length; $('#ttot', sh).innerHTML = `<b>${fmt.kg(S.reduce((a, b) => a + qOf(b), 0))}</b> dipilih${n ? ` · ${n} batch` : ''}`; };
         openSheet(`<h3>Pilih batch · ${esc(P)}</h3>
-          <p class="small muted" style="margin-top:0">Batch lolos QC yang masih bersisa (sisa sudah dikurangi pengambilan yang belum direkap). Kotak = 1 ton; sisa di bawah 1 ton dipilih per 25 kg. Isi kategori dari stiker QC di lapangan.</p>
+          <p class="small muted" style="margin-top:0">Batch lolos QC yang masih bersisa (sisa sudah dikurangi pengambilan yang belum direkap). Kotak = 1 ton; sisa di bawah 1 ton dipilih per 25 kg. Stiker terisi otomatis dari jenis produk dan hasil QC; ubah bila stiker di sak berbeda, dengan keterangan.</p>
           <button type="button" class="btn sm" id="bsAll">Pilih semua</button>
           <div id="blist" style="max-height:48vh;overflow:auto;margin-top:8px">${S.map(rowHtml).join('')}</div>
           ${kgSakHtml}
@@ -571,11 +574,16 @@ const Forms = (() => {
               S.forEach((b, i) => { if (all) { b.on.clear(); b.remOn = false; } else { b.on = new Set([...Array(b.full).keys()]); b.remOn = b.rem > 0; b.remQ = b.rem; } $(`[data-b="${i}"]`, sh).outerHTML = rowHtml(b, i); }); tot(sh); }
           });
           sh.addEventListener('change', (e) => {
-            if (e.target.dataset.kat !== undefined) S[+e.target.dataset.kat].kat = e.target.value;
+            if (e.target.dataset.kat !== undefined) { const i = +e.target.dataset.kat; S[i].kat = e.target.value; redraw(i); }
             if (e.target.dataset.remq !== undefined) { const i = +e.target.dataset.remq; S[i].remQ = toNum(e.target.value); S[i].remOn = true; redraw(i); }
           });
+          sh.addEventListener('input', (e) => { if (e.target.dataset.ket !== undefined) S[+e.target.dataset.ket].ket = e.target.value; });
           $('#sx', sh).onclick = () => closeSheet();
-          $('#sdone', sh).onclick = () => {
+          $('#sdone', sh).onclick = async () => {
+            // 3.26: stiker yang diubah berlaku untuk seluruh batch → dikirim terpisah dengan keterangan wajib
+            const ubahStk = S.filter((b) => b.x.stikerAuto && b.kat && b.kat !== b.x.stiker);
+            if (ubahStk.some((b) => !String(b.ket || '').trim())) return toast('Isi keterangan untuk stiker yang diubah', 'bad');
+            for (const b of ubahStk) await Sync.enqueue('stiker', { IDBatch: b.x.id, Stiker: b.kat, Keterangan: b.ket.trim() }, `Ubah stiker ${P} ${fmt.date(b.x.tanggal)} ${b.x.sl}: ${b.x.stiker} → ${b.kat}`);
             k.batchDiambil = S.filter((b) => qOf(b) > 0).map((b) => ({ IDBatch: b.x.id, Tanggal: b.x.tanggal, Line: b.x.sl, Produk: P, QttDiambil: Math.round(qOf(b) * 1000) / 1000, SisaA: b.x.sisa, Kategori: b.kat }));
             if (k.batchDiambil.length) k.QttBahan = k.batchDiambil.reduce((a, x) => a + x.QttDiambil, 0);
             const kg = $('#skg', sh).value; if (kg !== '') k.KgSak = kg;

@@ -13,7 +13,7 @@ const Prod = (() => {
   const pendingItems = async () => (await DB.all('outbox')).filter((x) => x.status === 'menunggu');
   const STATUS_CLS = {
     'Menunggu QC': 'warn', 'Siap rebagging': 'ok', 'Selesai': '', 'Reject': 'bad', 'Rework': 'bad',
-    'Reject dialihkan': 'bad', 'FG siap kirim': 'ok', 'Dialihkan ke FG': 'warn'
+    'Reject dialihkan': 'bad', 'FG siap kirim': 'ok', 'Dialihkan ke FG': 'warn', 'Boleh direbagging': 'warn'
   };
   const badge = (s) => `<span class="badge ${STATUS_CLS[s] || ''}">${esc(s)}</span>`;
   const iso30 = () => { const d = new Date(Date.now() - 29 * 864e5); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -37,7 +37,7 @@ const Prod = (() => {
   }
   const lastStiker = (arr) => (arr || []).filter((s) => s.kategori).slice(-1)[0];
   /** Lab pass tetapi stiker M (atau reject tetapi stiker H) → perlu dicek Master. */
-  const stikerBeda = (b, s) => s && ((b.qc === 'PASS' && /M$/.test(s.kategori)) || (b.qc === 'REJECT' && /H$/.test(s.kategori)));
+  const stikerBeda = (b) => b.stikerDiubah && b.stikerAuto && b.stiker !== b.stikerAuto;   // 3.26: stiker batch diubah dan berbeda dengan hasil QC lab
 
   // ================================================================ HALAMAN PRODUKSI & QC
   async function page(el, ctx) {
@@ -57,16 +57,16 @@ const Prod = (() => {
     const q = prodKey(f.q);
     const list = all.filter((b) => (SIAP || (b.tanggal >= f.dari && b.tanggal <= f.sampai)) && (!q || b.produk.includes(q) || b.id.toUpperCase() === q) &&
       (!f.status || b.status === f.status) && (!f.jenis || b.jenis === f.jenis) &&
-      (!f.stiker || (f.stiker === 'BEDA' ? stikerBeda(b, lastStiker(stk[b.id])) : (stk[b.id] || []).some((s) => s.kategori === f.stiker))))
+      (!f.stiker || (f.stiker === 'BEDA' ? stikerBeda(b) : b.stiker === f.stiker)))
       .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.sl.localeCompare(b.sl));
 
-    const row = (b, check, cls = 'qc-cb') => { const s = lastStiker(stk[b.id]);
+    const row = (b, check, cls = 'qc-cb') => { const s = b.stiker ? { kategori: b.stiker } : null;
       const td = tdk[b.id] && (tdk[b.id].pending || b.tindakan || b.perluRebag) ? tdk[b.id] : null;   // 3.20.1: tindakan yang sudah dibatalkan (koreksi QC) tidak ditampilkan
       return `<div class="item" data-batch="${esc(b.id)}" style="cursor:pointer">
         ${check ? `<input type="checkbox" class="${cls}" value="${esc(b.id)}" style="width:20px;height:20px" onclick="event.stopPropagation()">` : `<div class="ic">${icon('layers')}</div>`}
         <div class="body"><div class="t">${esc(b.produk)} · ${fmt.num(b.qtt)} kg</div>
-          <div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''}${b.status === 'Siap rebagging' || b.ambil ? ' · sisa ' + fmt.num(b.sisa) : ''}${b.qc === 'REJECT' && b.rwk + b.sel > 0.001 && b.sisaRj > 0.5 ? ' · sisa reject <b>' + fmt.num(b.sisaRj) + '</b>' : ''}
-          ${s ? ` · stiker <b>${esc(s.kategori)}</b>` : ''}${stikerBeda(b, s) ? ' <span class="badge warn">cek stiker</span>' : ''}${b.pending ? ' · <i>antrean</i>' : ''}</div>
+          <div class="s">${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}${b.tanda ? ' · ' + esc(b.tanda) : ''}${b.status === 'Siap rebagging' || b.status === 'Boleh direbagging' || b.ambil ? ' · sisa ' + fmt.num(b.sisa) : ''}${b.qc === 'REJECT' && b.rwk + b.sel > 0.001 && b.sisaRj > 0.5 ? ' · sisa reject <b>' + fmt.num(b.sisaRj) + '</b>' : ''}
+          ${s ? ` · stiker <b>${esc(s.kategori)}</b>` : ''}${stikerBeda(b) ? ' <span class="badge warn">cek stiker</span>' : ''}${b.pending ? ' · <i>antrean</i>' : ''}</div>
           ${td ? `<div class="s"><b>${esc(b.rwk + b.sel > 0.001 && /^Rework|^Selisih|^Edit/.test(td.lbl) ? rwkTeks(b) : td.lbl)}</b>${td.ket ? ' · ' + esc(td.ket) : ''}${td.tgl ? ' · ' + fmt.date(td.tgl) : ''}${td.pending ? ' · <i>antrean</i>' : ''}</div>` : ''}</div>
         <div class="r">${badge(b.status)}</div></div>`; };
     const rjBelum = reject.filter((b) => b.status === 'Reject' && !(tdk[b.id] && tdk[b.id].pending)), rjSudah = reject.filter((b) => !rjBelum.includes(b));
@@ -166,12 +166,12 @@ const Prod = (() => {
 
   /** 3.20: tindakan terakhir per batch (Riwayat QC jenis TINDAKAN + antrean kirim) → { lbl, ket, tgl, pending } */
   function tindakanMap(t, pend) {
-    const LBL = { REWORK: 'Rework', SELISIH: 'Selisih', DIALIHKAN: 'Dialihkan ke FG', 'UJI ULANG LOLOS': 'Uji ulang lolos', UJI_ULANG_LOLOS: 'Uji ulang lolos', 'PERLU REBAGGING': 'Perlu rebagging' };
+    const LBL = { REWORK: 'Rework', SELISIH: 'Selisih', DIALIHKAN: 'Dialihkan ke FG', 'UJI ULANG LOLOS': 'Uji ulang lolos', UJI_ULANG_LOLOS: 'Uji ulang lolos', 'PERLU REBAGGING': 'Perlu rebagging', 'BOLEH REBAGGING': 'Boleh direbagging' };
     const m = {};
     (t.riwayatQc || []).filter((r) => String(r.Jenis).toUpperCase() === 'TINDAKAN')
       .sort((a, c) => String(a.Waktu || a.Tanggal).localeCompare(String(c.Waktu || c.Tanggal)))
       .forEach((r) => { const h = String(r.Hasil || '').toUpperCase();
-        if (h === 'BATAL TINDAKAN' || h === 'BATAL PERLU REBAGGING') { delete m[r.IDBatch]; return; }
+        if (h === 'BATAL TINDAKAN' || h === 'BATAL PERLU REBAGGING' || h === 'BATAL BOLEH REBAGGING') { delete m[r.IDBatch]; return; }
         if (h === 'HASIL REWORK' && m[r.IDBatch]) return;   // tetap tampilkan keterangan rework
         m[r.IDBatch] = { lbl: LBL[h] || r.Hasil, ket: r.Keterangan || '', tgl: String(r.Tanggal || '').slice(0, 10) }; });
     (pend || []).filter((x) => x.type === 'tindakan_reject').forEach((x) => { const d = x.data || x.payload || {};
@@ -179,7 +179,9 @@ const Prod = (() => {
     (pend || []).forEach((x) => { const d = x.data || x.payload || {};
       if (x.type === 'rework' || x.type === 'rework_edit') (d.alokasi || []).forEach((a) => { m[a.IDBatch] = { lbl: x.type === 'rework' ? 'Rework' : 'Edit pembagian', ket: d.Keterangan || '', tgl: d.Tanggal || '', pending: true }; });
       if (x.type === 'tindakan_batal') m[d.IDBatch] = { lbl: 'Batalkan tindakan', ket: d.Keterangan || '', tgl: '', pending: true };
-      if (x.type === 'perlu_rebag') m[d.IDBatch] = { lbl: d.Aktif ? 'Perlu rebagging' : 'Batal perlu rebagging', ket: d.Keterangan || '', tgl: '', pending: true }; });
+      if (x.type === 'perlu_rebag') m[d.IDBatch] = { lbl: d.Aktif ? 'Perlu rebagging' : 'Batal perlu rebagging', ket: d.Keterangan || '', tgl: '', pending: true };
+      if (x.type === 'izin_rebag') m[d.IDBatch] = { lbl: 'Boleh direbagging', ket: d.Keterangan || '', tgl: '', pending: true };
+      if (x.type === 'izin_rebag_batal') m[d.IDBatch] = { lbl: 'Batal boleh direbagging', ket: d.Keterangan || '', tgl: '', pending: true }; });
     return m;
   }
 
@@ -485,7 +487,9 @@ const Prod = (() => {
       ${qc.length ? `<div class="list">${qc.map((r, i) => `<div class="item"><div class="body"><div class="t">${esc(r.Jenis)} · ${esc(r.Hasil)}${/^(REWORK|SELISIH|UJI ULANG|DIALIHKAN|PERLU)/.test(String(r.Hasil).toUpperCase()) && qc.slice(i + 1).some((x) => { const h = String(x.Hasil).toUpperCase(); return h === 'BATAL TINDAKAN' || h === 'BATAL PERLU REBAGGING' || (String(x.Jenis).toUpperCase() !== 'TINDAKAN' && h.indexOf('REJECT') !== 0); }) ? ' <span class="badge">dibatalkan</span>' : ''}</div>
         <div class="s">${r.Tanggal ? fmt.date(r.Tanggal) : 'tanggal tidak tercatat'} · ${esc(r.Oleh || '')}${r.ProdukTujuan ? ' · ke ' + esc(r.ProdukTujuan) + ' ' + fmt.num(r.Jumlah) + ' kg' : /^(REWORK|SELISIH)$/i.test(r.Hasil) && String(r.Jumlah ?? '').trim() !== '' ? ' · ' + fmt.num(r.Jumlah) + ' kg' : ''}${r.Penyetuju ? ' · disetujui ' + esc(r.Penyetuju) : ''}</div>
         ${r.Keterangan ? `<div class="s">${esc(r.Keterangan)}</div>` : ''}</div></div>`).join('')}</div>` : '<p class="small muted">Belum ada.</p>'}
+      ${b.izin > 0 ? `<p class="small" style="background:#FFF6E6;border-radius:10px;padding:8px 10px"><span class="badge bad">Reject · boleh direbagging</span> ${fmt.num(b.izin)} kg${b.izinPenyetuju ? ' · disetujui ' + esc(b.izinPenyetuju) : ''}${b.izinKet ? '<br>' + esc(b.izinKet) : ''}</p>` : ''}
       <h4 style="margin:12px 0 6px">Diambil laporan & stiker lapangan</h4>
+      ${b.stikerAuto ? `<p class="small" style="margin:0 0 6px">Stiker batch: <b>${esc(b.stiker)}</b> ${stikerBeda(b) ? `<span class="badge warn">diubah</span> · otomatis ${esc(b.stikerAuto)}${b.stikerKet ? '<br>Ket: ' + esc(b.stikerKet) : ''}${b.stikerOleh ? ' · ' + esc(b.stikerOleh) : ''}` : '<span class="tag">otomatis</span>'}</p>` : ''}
       ${stk.length ? `<div class="list">${stk.map((s) => `<div class="item"><div class="body"><div class="t">${s.lama ? 'Rebagging aplikasi A' : fmt.date(s.tanggal) + ' · tim ' + esc(s.tim)} · ${fmt.num(s.qtt)} kg${s.kategori ? ' · stiker <b>' + esc(s.kategori) + '</b>' : ''}</div>
         <div class="s">${esc(s.foreman)}${s.hitung ? '' : ' · riwayat aplikasi B (sudah termasuk di rebagging aplikasi A)'}</div></div></div>`).join('')}</div>` : '<p class="small muted">Belum diambil.</p>'}
       ${m ? `<div class="row2" style="margin-top:14px">
@@ -495,6 +499,9 @@ const Prod = (() => {
         ${b.qc === 'REJECT' && b.asal !== 'DIALIHKAN' && b.tindakan !== 'DIALIHKAN' && b.sisaRj > 0.5 ? `<button class="btn primary block" data-a="tindakan" style="margin-top:8px">${icon('alert')} Catat tindakan reject${b.rwk + b.sel > 0.001 ? ' (sisa ' + fmt.num(b.sisaRj) + ' kg)' : ''}</button>` : ''}
         ${(b.qc === 'REJECT' && b.rwk > 0.001) || (b.asal === 'REWORK' && refs.length) ? `<button class="btn block" data-a="rwedit" style="margin-top:8px">${icon('note')} Edit pembagian rework</button>` : ''}
         ${(b.qc === 'REJECT' && b.tindakan !== 'DIALIHKAN' && (b.rwk + b.sel > 0.001 || b.tindakan)) || (b.tindakan === 'UJI ULANG LOLOS' && !(b.ambil > 0)) ? `<button class="btn danger block" data-a="tdbatal" style="margin-top:8px">${icon('x')} Batalkan tindakan</button>` : ''}
+        ${b.qc === 'REJECT' && b.asal !== 'DIALIHKAN' && b.tindakan !== 'DIALIHKAN' && !(b.izin > 0) && b.sisaRj > 0.5 ? `<button class="btn block" data-a="izin" style="margin-top:8px">${icon('check')} Boleh direbagging</button>` : ''}
+        ${b.izin > 0 && !(b.ambil > 0) ? `<button class="btn block" data-a="izinbatal" style="margin-top:8px">${icon('x')} Batalkan boleh direbagging</button>` : ''}
+        ${b.stikerAuto ? `<button class="btn block" data-a="stiker" style="margin-top:8px">${icon('note')} Ubah stiker batch</button>` : ''}
         ${b.jenis === 'FG_BARU' && b.qc === 'PASS' && b.asal !== 'DIALIHKAN' && !b.perluRebag ? `<button class="btn block" data-a="perlu" style="margin-top:8px">${icon('alert')} Perlu rebagging</button>` : ''}
         ${b.perluRebag && !(b.ambil > 0) ? `<button class="btn block" data-a="perlubatal" style="margin-top:8px">${icon('x')} Batalkan perlu rebagging</button>` : ''}
         ${b.qc === 'REJECT' && b.rwk > 0.001 ? `<p class="small muted" style="margin-top:8px">Hasil rework diinput lewat Input produksi → centang "Hasil rework dari batch reject", lalu centang batch asalnya.</p>` : ''}` : ''}
@@ -512,7 +519,51 @@ const Prod = (() => {
         if (a.dataset.a === 'tdbatal') tindakanBatal(b);
         if (a.dataset.a === 'perlu') perluRebag(b, true);
         if (a.dataset.a === 'perlubatal') perluRebag(b, false);
+        if (a.dataset.a === 'izin') izinRebag(b);
+        if (a.dataset.a === 'izinbatal') izinBatal(b);
+        if (a.dataset.a === 'stiker') stikerSheet(b, async (data) => { await Sync.enqueue('stiker', data, `Ubah stiker ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}: ${b.stiker} → ${data.Stiker}`); closeSheet(); toast('Stiker diubah', 'ok'); App.refreshView(); });
       };
+    });
+  }
+
+  /** 3.26 · Master: batch reject boleh direbagging (QC tetap Reject). */
+  function izinRebag(b) {
+    openSheet(`<h3>Boleh direbagging</h3>
+      <p class="small muted" style="margin-top:-6px">${esc(b.produk)} · ${fmt.num(b.qtt)} kg · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · ${esc(b.jenisLabel)}</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><span class="badge bad">QC REJECT${b.tglQc ? ' · ' + fmt.date(b.tglQc) : ''}</span>${b.stikerAuto ? `<span class="badge">stiker ${esc(b.stiker)}</span>` : ''}</div>
+      <p class="small" style="background:#FFF6E6;border-radius:10px;padding:8px 10px;margin:0 0 10px">Hasil QC <b>tetap Reject</b>. Izin ini membuat batch muncul di Siap rebagging untuk semua pengguna dan bisa dipilih di laporan harian.</p>
+      <div class="field"><label>Jumlah yang boleh direbagging (kg)</label><input class="input" type="number" inputmode="decimal" id="izKg" value="${Math.round(b.sisaRj * 1000) / 1000}"><div class="small muted">Bawaan: seluruh sisa reject (${fmt.num(b.sisaRj)} kg)</div></div>
+      <div class="field"><label>Disetujui oleh</label><input class="input" id="izP" placeholder="mis. Kepala Produksi"></div>
+      <div class="field"><label>Keterangan <span style="color:var(--bad)">*wajib</span></label><textarea class="input" id="izK" rows="3" placeholder="mis. instruksi rebagging ke sak baru"></textarea></div>
+      <button class="btn primary block" id="izS">${icon('check')} Simpan izin</button>
+      <p class="small muted" style="margin:10px 0 0">Izin bisa dibatalkan selama batch belum diambil laporan.</p>`, (sh) => {
+      $('#izS', sh).onclick = async () => {
+        const kg = toNum($('#izKg', sh).value), p = $('#izP', sh).value.trim(), k = $('#izK', sh).value.trim();
+        if (!(kg > 0) || kg > b.sisaRj + 0.5) return toast(`Jumlah harus 1–${fmt.num(b.sisaRj)} kg`, 'bad');
+        if (!p || !k) return toast('Isi penyetuju dan keterangan', 'bad');
+        await Sync.enqueue('izin_rebag', { IDBatch: b.id, Jumlah: kg, Penyetuju: p, Keterangan: k }, `Boleh direbagging ${b.produk} ${fmt.date(b.tanggal)} ${b.sl} · ${fmt.num(kg)} kg`);
+        closeSheet(); toast('Batch boleh direbagging', 'ok'); App.refreshView();
+      };
+    });
+  }
+  async function izinBatal(b) {
+    if (!(await confirmSheet('Batalkan boleh direbagging?', `${b.produk} ${fmt.date(b.tanggal)} ${b.sl} kembali menjadi reject biasa dan hilang dari Siap rebagging.`, 'Batalkan izin', true))) return;
+    await Sync.enqueue('izin_rebag_batal', { IDBatch: b.id, Keterangan: '' }, `Batal boleh direbagging ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
+    toast('Izin dibatalkan', 'ok'); App.refreshView();
+  }
+  /** 3.26 · Ubah stiker seluruh batch (keterangan wajib). simpan(data) dipanggil dengan { IDBatch, Stiker, Keterangan }. */
+  function stikerSheet(b, simpan) {
+    let pilih = b.stiker;
+    openSheet(`<h3>Ubah stiker batch</h3><p class="small muted" style="margin-top:-6px">${esc(b.produk)} · ${fmt.date(b.tanggal)} · ${esc(b.sl)} · QC ${esc(b.qc)} · otomatis <b>${esc(b.stikerAuto)}</b></p>
+      <div class="seg" id="stSeg" style="margin-bottom:10px">${['SBH', 'SBM', 'FGH', 'FGM'].map((k) => `<button data-s="${k}" class="${k === pilih ? 'on' : ''}">${k}</button>`).join('')}</div>
+      <div class="field"><label>Keterangan <span style="color:var(--bad)">*wajib</span></label><input class="input" id="stK" placeholder="mis. Stiker di sak SBH"></div>
+      <p class="small muted">Berlaku untuk seluruh batch. Status QC, stok, hasil, losses, dan KPI tidak berubah.</p>
+      <button class="btn primary block" id="stS">${icon('check')} Simpan stiker</button>`, (sh) => {
+      $('#stSeg', sh).onclick = (e) => { const q = e.target.closest('[data-s]'); if (!q) return; pilih = q.dataset.s; $$('#stSeg button', sh).forEach((x) => x.classList.toggle('on', x === q)); };
+      $('#stS', sh).onclick = () => { const k = $('#stK', sh).value.trim();
+        if (pilih === b.stiker) return toast('Stiker tidak berubah', 'bad');
+        if (!k) return toast('Keterangan wajib diisi', 'bad');
+        simpan({ IDBatch: b.id, Stiker: pilih, Keterangan: k }); };
     });
   }
 
@@ -922,5 +973,5 @@ const Prod = (() => {
     $('#hq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/histori' + (v ? '?q=' + encodeURIComponent(v) : ''); };
   }
 
-  return { page, detail, form, kedatanganPage, kedDetail, histori };
+  return { page, detail, form, kedatanganPage, kedDetail, histori, stikerSheet };
 })();

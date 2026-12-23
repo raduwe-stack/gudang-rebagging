@@ -7,7 +7,7 @@
    Yang sudah direbagging tetap tampil (abu-abu, ditandai) beberapa hari terakhir.
    ============================================================ */
 const Siap = (() => {
-  const JL = { SB: 'SB', FG_SEMENTARA: 'FG sak sementara', FG_PERLU: 'FG perlu rebagging' };
+  const JL = { SB: 'SB', FG_SEMENTARA: 'FG sak sementara', FG_PERLU: 'FG perlu rebagging', FG_BARU: 'FG sak baru' };
   let st = { tab: 'batch', q: '', semua: true };
 
   async function ambil() {
@@ -39,12 +39,14 @@ const Siap = (() => {
     t.produksi.forEach((r) => {
       if (!r.IDBatch || del(r)) return;
       const jenis = String(r.Jenis).toUpperCase(), kemasan = String(r.Kemasan).toUpperCase(), asal = String(r.Asal || 'PRODUKSI').toUpperCase();
-      if (String(r.QC).toUpperCase() !== 'PASS' || asal === 'DIALIHKAN') return;
+      const izin = String(r.QC).toUpperCase() === 'REJECT' ? Math.max(0, toNum(r.IzinKg)) : 0;   // 3.26: reject yang boleh direbagging
+      if ((String(r.QC).toUpperCase() !== 'PASS' && !(izin > 0)) || asal === 'DIALIHKAN') return;
       const perlu = /PERLU REBAGGING/i.test(String(r.Tanda || ''));   // 3.21
-      if (jenis === 'FG' && kemasan === 'SAK BARU' && !perlu) return;
-      const qtt = toNum(r.Qtt), a = ambil[r.IDBatch] || 0, sisa = Math.max(0, qtt - a + ((adj[r.IDBatch] || {}).net || 0)), selesai = sisa <= 0.0001;
+      if (jenis === 'FG' && kemasan === 'SAK BARU' && !perlu && !(izin > 0)) return;
+      const qtt = toNum(r.Qtt), a = ambil[r.IDBatch] || 0, sisa = Math.max(0, (izin > 0 ? izin : qtt) - a + ((adj[r.IDBatch] || {}).net || 0)), selesai = sisa <= 0.0001;
       if (selesai && (ambilTgl[r.IDBatch] || d10(r.Tanggal)) < batas) return;
-      batch.push({ id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), produk: prodKey(r.Produk), jenis: jenis === 'SB' ? 'SB' : perlu ? 'FG_PERLU' : 'FG_SEMENTARA', qtt, ambil: a, sisa, selesai });
+      batch.push({ id: r.IDBatch, tanggal: d10(r.Tanggal), sl: String(r['Shift/Line'] || ''), produk: prodKey(r.Produk), jenis: jenis === 'SB' ? 'SB' : perlu ? 'FG_PERLU' : izin > 0 && kemasan === 'SAK BARU' ? 'FG_BARU' : 'FG_SEMENTARA', qtt, ambil: a, sisa, selesai,
+        stiker: String(r.Stiker || '').trim().toUpperCase() || Data.stikerAuto(r), izin: izin > 0, penyetuju: r.IzinPenyetuju || '', izinKet: r.IzinKet || '' });
     });
     const ked = {};
     t.kedatangan.forEach((k) => { if (!k.ID || del(k) || String(k.Status).trim().toLowerCase() !== 'ready') return;
@@ -108,7 +110,9 @@ const Siap = (() => {
         return `<div class="card"><div class="card-h"><h3>${esc(p)}</h3><span class="badge ${sisa > 0 ? 'ok' : ''}">${fmt.kg(sisa)}</span></div>
           ${L.map((b) => `<div class="item siap ${b.selesai ? 'selesai' : ''}"><div class="body">
             <div class="t">${fmt.date(b.tanggal)} · ${esc(Data.fixSL(b.sl) || '-')}</div>
-            <div class="s"><span class="tag">${esc(JL[b.jenis] || b.jenis)}</span> ${b.ambil > 0 && !b.selesai ? 'sebagian diambil · ' : ''}dari ${fmt.kg(b.qtt)}</div></div>
+            ${b.izin ? '<div style="margin:3px 0"><span class="badge bad">Reject · boleh direbagging</span></div>' : ''}
+            <div class="s"><span class="tag">${esc(JL[b.jenis] || b.jenis)}</span>${b.stiker ? ` <span class="tag">stiker ${esc(b.stiker)}</span>` : ''} ${b.ambil > 0 && !b.selesai ? 'sebagian diambil · ' : ''}dari ${fmt.kg(b.qtt)}</div>
+            ${b.izin && b.penyetuju ? `<div class="s">Disetujui ${esc(b.penyetuju)}${b.izinKet ? ' · ' + esc(b.izinKet) : ''}</div>` : ''}</div>
             <div class="r">${b.selesai ? '<span class="badge">Sudah direbagging</span>' : `<b>${fmt.kg(b.sisa)}</b><br><span class="small muted">sisa</span>`}</div></div>`).join('')}</div>`;
       }).join('') : emptyState('layers', 'Tidak ada batch', q ? 'Tidak ada yang cocok dengan pencarian.' : 'Belum ada batch QC PASS yang menunggu rebagging.'))
       : (bahan.length ? bahan.map((k) => `<div class="card"><div class="card-h"><h3>${esc(k.bahan)}</h3><span class="small muted">${fmt.date(k.tanggal)}${k.plat ? ' · ' + esc(k.plat) : ''}</span></div>

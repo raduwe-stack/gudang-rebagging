@@ -8,6 +8,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.26', tgl: '2026-12-23', jenis: 'Fitur', isi: [
+    'Stiker lapangan otomatis per batch dari jenis produk dan hasil QC: sak bekas + QC pass = SBH, sak bekas + reject = SBM, FG + pass = FGH, FG + reject = FGM. Curah dan batch yang menunggu QC tidak memakai stiker.',
+    'Stiker bisa diubah bila stiker di sak berbeda: Admin di pilih batch laporan harian, Master di laporan atau rincian batch. Keterangan wajib (mis. "Stiker di sak SBH"), dan perubahan berlaku untuk seluruh batch. Laporan dan rincian batch menampilkan tanda "diubah", stiker awal, keterangan, dan nama yang mengubah. Status QC, stok, hasil, losses, dan KPI tidak berubah.',
+    'Boleh direbagging: Master bisa mengizinkan batch reject direbagging (jumlah kg, nama penyetuju, keterangan wajib). Hasil QC tetap Reject. Batch muncul di Siap rebagging untuk semua pengguna dengan tanda merah "Reject · boleh direbagging" dan bisa dipilih di laporan harian. Viewer hanya melihat tandanya. Izin bisa dibatalkan selama batch belum diambil laporan.',
+  ] },
   { v: '3.25', tgl: '2026-12-23', jenis: 'Fitur', isi: [
     'Menu baru "Rekap laporan" untuk Captain dan Master: Laporan final, Laporan KPI, dan rekap per bulan Januari–Desember. Setiap file bisa diunduh sebagai PDF atau spreadsheet (rekap bulanan: satu spreadsheet setahun, satu tab per bulan) dan PDF bulanan bisa dibuka langsung di aplikasi. Semua PDF bulanan bisa diunduh sekaligus (ZIP).',
     'File rekap disimpan di server dan diunduh lewat aplikasi, jadi tidak perlu izin Google Drive dan email berbeda tetap bisa. Hanya Master yang mengunggah atau mengganti file; PDF tetap acuan resmi. Butuh koneksi internet.',

@@ -2,6 +2,9 @@
    FILE: laporan.js — Halaman Laporan: cari tanggal, per bulan, detail laporan
    ============================================================ */
 const Lap = (() => {
+  /** 3.26: stiker batch yang diubah (berbeda dari otomatis) → { lama, baru, ket, oleh } atau null. */
+  const stkUbah = (p) => { if (!p) return null; const baru = String(p.Stiker || '').trim().toUpperCase(), auto = Data.stikerAuto(p);
+    return baru && auto && baru !== auto ? { lama: auto, baru, ket: p.StikerKet || '', oleh: p.StikerOleh || '' } : null; };
   const T = ['laporan', 'tim', 'blok', 'kehadiran', 'batchDiambil', 'tierDiambil', 'simpananPakai', 'lain', 'catatan', 'produksi', 'simpananHapus'];
   // 3.15: losses yang ditutup saldo excess bahan baku, per IDBlok (hanya Master/Captain)
   const tutupMap = (t) => { const m = {}; if (!Data.pakaiSaldo()) return m; Data.rebagRows({ ...t, rebaggingLog: [] }).rows.forEach((r) => { if (r.tutup) m[r.IDBlok] = r.tutup; }); return m; };
@@ -171,7 +174,10 @@ const Lap = (() => {
           ${ex && b.KetExcess ? `<div class="small"><b>Keterangan excess:</b> ${esc(b.KetExcess)}</div>` : ''}
           ${bs.length ? `<div class="tchips">${bs.map((x) => { const p = prod[x.IDBatch];
             const lbl = p ? `${fmt.date(p.Tanggal)} ${esc(Data.fixSL(p['Shift/Line']))}` : `${fmt.date(x.Tanggal)} ${esc(x.Line || '')}`;
-            return chip(lbl, `${fmt.num(x.QttDiambil)}${x.Kategori ? ' · ' + esc(x.Kategori) : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}`); }).join('')}</div>` : ''}
+            const ubah = stkUbah(p);   // 3.26: stiker batch diubah di lapangan
+            return chip(lbl, `${fmt.num(x.QttDiambil)}${(ubah ? ubah.baru : x.Kategori) ? ' · ' + esc(ubah ? ubah.baru : x.Kategori) : ''}${ubah ? ' <span class="badge warn">diubah</span>' : ''}${String(x.Hitung).toUpperCase() === 'TIDAK' ? ' · arsip' : ''}`); }).join('')}</div>
+            ${bs.map((x) => { const p = prod[x.IDBatch], u = stkUbah(p); if (!u) return '';
+              return `<div class="small" style="background:#FFF6E6;border-radius:10px;padding:6px 10px;margin:4px 0"><b>Stiker diubah</b> · ${fmt.date(p.Tanggal)} ${esc(Data.fixSL(p['Shift/Line']))} · ${fmt.num(x.QttDiambil)} kg: <b>${esc(u.lama)} → ${esc(u.baru)}</b><br>Ket: ${esc(u.ket)}${u.oleh ? ' · ' + esc(u.oleh) : ''}</div>`; }).join('')}` : ''}
           ${tierHtml}
           ${ss.length ? `<div class="small"><b>Simpanan dipakai:</b> ${ss.map((x) => `<span class="tag">${fmt.date(x.AsalTanggal)} · ${fmt.num(x.Qtt)}</span>`).join(' ')}</div>` : ''}
         </div>`;

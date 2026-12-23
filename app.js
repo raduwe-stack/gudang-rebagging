@@ -163,8 +163,9 @@ const App = (() => {
     return ROUTES[path] ? path : home();
   }
 
-  async function refreshView() {
+  async function refreshView(opt) {
     if (!ctx.user) return;
+    const tetap = opt && opt.tetapGulir ? window.scrollY : null;   // saringan diganti: layar tetap di tempat
     const route = currentRoute();
     const el = $('#view');
     el.oninput = el.onchange = el.onclick = el.onkeydown = null;
@@ -173,7 +174,7 @@ const App = (() => {
     const label = NAV.find((n) => n.id === route)?.label || '';
     $('#crumb').classList.remove('hai'); $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
     try { await ROUTES[route](el); moreAll(el); } catch (err) { console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: tetap == null ? 0 : tetap });
   }
 
   // ---------------------------------------------------------------- tema terang (A) / gelap (B)

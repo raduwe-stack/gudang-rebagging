@@ -72,13 +72,19 @@ const Prod = (() => {
     const rjBelum = reject.filter((b) => b.status === 'Reject' && !(tdk[b.id] && tdk[b.id].pending)), rjSudah = reject.filter((b) => !rjBelum.includes(b));
 
     el.innerHTML = `<div class="view">
-      <div class="view-head"><h1>Produksi & QC</h1><p>Batch hasil produksi · sisa & status dihitung otomatis</p></div>
-      <div class="stats">
+      <div class="view-head pq-head"><div><h1>Produksi & QC</h1><p>Batch hasil produksi · sisa & status dihitung otomatis</p></div>
+        ${isMaster() ? `<a class="btn primary sm hp-only" href="#/input/produksi">${icon('plus')} Input</a>` : ''}</div>
+      <div class="pq-ring hp-only">
+        <button class="${menunggu.length ? 'warn' : ''}" data-ring="qc"><b>Menunggu ${menunggu.length}</b></button>
+        <button class="ok" data-ring="siap"><b>Siap ${siap.length}</b> · ${fmt.ton(siap.reduce((s, b) => s + b.sisa, 0))}</button>
+        <button class="${reject.filter((b) => b.status === 'Reject').length ? 'bad' : ''}" data-ring="reject"><b>Reject ${reject.filter((b) => b.status === 'Reject').length}</b></button>
+      </div>
+      <div class="stats hp-hide">
         <div class="stat ${menunggu.length ? 'warn' : ''}"><div class="lbl">Menunggu QC</div><div class="val">${menunggu.length}</div><div class="sub">${fmt.ton(menunggu.reduce((s, b) => s + b.qtt, 0))}</div></div>
         <div class="stat"><div class="lbl">Siap rebagging</div><div class="val">${siap.length}</div><div class="sub">${fmt.ton(siap.reduce((s, b) => s + b.sisa, 0))}</div></div>
         <div class="stat ${reject.filter((b) => b.status === 'Reject').length ? 'bad' : ''}"><div class="lbl">Reject belum ditindak</div><div class="val">${reject.filter((b) => b.status === 'Reject').length}</div><div class="sub">${reject.length} reject total</div></div>
       </div>
-      ${isMaster() ? `<div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"><a class="btn primary" href="#/input/produksi">${icon('plus')} Input produksi</a></div>` : ''}
+      ${isMaster() ? `<div class="hp-hide" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap"><a class="btn primary" href="#/input/produksi">${icon('plus')} Input produksi</a></div>` : ''}
       <div class="seg" style="margin-bottom:12px">
         ${isMaster() ? `<button class="${tab === 'qc' ? 'on' : ''}" data-tab="qc">Menunggu QC (${menunggu.length})</button>` : ''}
         <button class="${tab === 'batch' ? 'on' : ''}" data-tab="batch">Semua batch</button>
@@ -102,11 +108,10 @@ const Prod = (() => {
         ${rjSudah.length ? `<details style="margin-top:14px"><summary><b>Sudah ditindak (${rjSudah.length})</b></summary>${isMaster() ? `<div class="field" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sdAll" style="width:18px;height:18px"> Pilih semua</label></div>` : ''}<div class="list" style="margin-top:8px">${rjSudah.map((b) => row(b, isMaster(), 'sd-cb')).join('')}</div>${isMaster() ? `<button class="btn danger block" data-act="sdbatal" style="margin-top:10px">${icon('x')} Batalkan tindakan</button>` : ''}</details>` : ''}
         <p class="small muted" style="margin:10px 0 0">Ketuk batch untuk melihat rincian. Baris reject tidak dihapus.</p>
       </div>` : `<div class="card">
-        <div class="row2">
-          <div class="field"><label>Dari</label><input class="input" type="date" data-f="dari" value="${esc(f.dari)}" ${SIAP ? 'disabled' : ''}></div>
-          <div class="field"><label>Sampai</label><input class="input" type="date" data-f="sampai" value="${esc(f.sampai)}" ${SIAP ? 'disabled' : ''}></div>
-        </div>
-        ${SIAP ? '<p class="small muted" style="margin:-4px 0 8px">Status Siap rebagging menampilkan semua batch yang masih punya sisa, dari tanggal berapa pun. Total di bawah adalah sisanya.</p>' : ''}
+        ${SIAP ? '<p class="small muted" style="margin:0 0 8px">Siap rebagging: semua sisa, tanpa batas tanggal.</p>' : `<div class="row2">
+          <div class="field"><label>Dari</label><input class="input" type="date" data-f="dari" value="${esc(f.dari)}"></div>
+          <div class="field"><label>Sampai</label><input class="input" type="date" data-f="sampai" value="${esc(f.sampai)}"></div>
+        </div>`}
         <div class="field"><label>Cari produk atau ID batch</label><input class="input" data-f="q" value="${esc(f.q)}" placeholder="mis. ZNCU 10/15"></div>
         <div class="row3">
           <div class="field"><label>Status</label><select class="input" data-f="status"><option value="">Semua</option>${Object.keys(STATUS_CLS).map((s) => `<option ${f.status === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
@@ -125,7 +130,7 @@ const Prod = (() => {
 
     el.onchange = el.oninput = async (e) => {
       const k = e.target.dataset.f;
-      if (k) { f[k] = e.target.value; if (k === 'sampai') f.sampaiPada = todayISO(); await DB.kv('prodFilter', f); if (e.type === 'change') App.refreshView(); return; }
+      if (k) { f[k] = e.target.value; if (k === 'sampai') f.sampaiPada = todayISO(); await DB.kv('prodFilter', f); if (e.type === 'change') App.refreshView({ tetapGulir: true }); return; }
       if (e.target.id === 'qcAll' || e.target.id === 'rjAll') $$('.qc-cb', el).forEach((c) => { c.checked = e.target.checked; });
       if (e.target.id === 'sdAll') $$('.sd-cb', el).forEach((c) => { c.checked = e.target.checked; });
       if (e.target.id === 'sbAll') $$('.sb-cb', el).forEach((c) => { c.checked = e.target.checked; });
@@ -133,6 +138,15 @@ const Prod = (() => {
     };
     el.onclick = async (e) => {
       const tb = e.target.closest('[data-tab]'); if (tb) { location.hash = '#/produksi?tab=' + tb.dataset.tab; return; }
+      const rg = e.target.closest('[data-ring]');
+      if (rg) {   // ringkasan 1 baris (HP): buka daftarnya
+        const r = rg.dataset.ring;
+        if (r === 'reject') { location.hash = '#/produksi?tab=reject'; return; }
+        if (r === 'qc' && isMaster()) { location.hash = '#/produksi?tab=qc'; return; }
+        f.status = r === 'qc' ? 'Menunggu QC' : 'Siap rebagging'; await DB.kv('prodFilter', f);
+        if (tab === 'batch') App.refreshView({ tetapGulir: true }); else location.hash = '#/produksi?tab=batch';
+        return;
+      }
       const qb = e.target.closest('[data-act=qc]');
       if (qb) {
         const ids = $$('.qc-cb:checked', el).map((c) => c.value);

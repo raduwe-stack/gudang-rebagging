@@ -708,3 +708,17 @@ html[data-theme="dark"] .item.sel { background: #127a63 !important; border-color
 .sr-row.sr-head { margin-bottom: 4px; }
 .sr-row.sr-head label { font-size: 13px; font-weight: 650; color: var(--navy-800); }
 .sr-row .btn { width: 40px; padding-left: 0; padding-right: 0; justify-content: center; }
+
+/* Produksi & QC ringkas di HP */
+.pq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pq-ring { display: flex; gap: 6px; margin: 0 0 12px; }
+.pq-ring button { flex: 1; min-width: 0; padding: 8px 6px; border: 1px solid var(--line, #e8dcc4); border-radius: 12px; background: var(--card, #fffaf1); font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pq-ring button:nth-child(2) { flex: 1.6; }
+.pq-ring button b { color: var(--navy-900); }
+.pq-ring button.warn b { color: #b7791f; } .pq-ring button.ok b { color: #1f7a5a; } .pq-ring button.bad b { color: #c0392b; }
+.hp-only { display: none !important; }
+@media (max-width: 639px) {
+  .hp-only { display: flex !important; } a.btn.hp-only { display: inline-flex !important; flex: none; }
+  .hp-hide { display: none !important; }
+  .pq-head p { display: none; } .pq-head { margin-bottom: 10px; }
+}

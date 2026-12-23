@@ -277,11 +277,11 @@ const MasterData = (() => {
     const all = t.roster.filter((r) => nk(r.Nama) && aktif(r) && !['ditolak', 'digabung'].includes(st(r)))
       .sort((a, b) => nk(a.Nama).localeCompare(nk(b.Nama)));
     const list = all.filter((r) => (!q || nk(r.Nama).includes(q)) && cocokF(r, ctx));
-    el.innerHTML = `<div class="view-head"><h1>Roster</h1><p>${all.length} nama aktif · lihat saja</p></div>
+    el.innerHTML = `<div class="view"><div class="view-head"><h1>Roster</h1><p>${all.length} nama aktif · lihat saja</p></div>
       <div class="card"><input class="input" id="rq" placeholder="Cari nama" value="${esc(ctx.query.q || '')}">${chipF('roster', ctx)}
         <p class="small muted" style="margin:8px 0 0">Nama baru cukup diketik di laporan. Master yang menyetujui.</p></div>
       <div class="card list" data-more>${list.length ? list.map((r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div><div class="s">${esc(r.Tipe || 'Borongan')}</div></div>
-        <div class="r">${st(r) === 'baru' ? '<span class="badge warn">Menunggu Master</span>' : ''}</div></div>`).join('') : '<p class="muted">Tidak ada nama.</p>'}</div>`;
+        <div class="r">${st(r) === 'baru' ? '<span class="badge warn">Menunggu Master</span>' : ''}</div></div>`).join('') : '<p class="muted">Tidak ada nama.</p>'}</div></div>`;
     $('#rq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/roster' + (v ? '?q=' + encodeURIComponent(v) + (ctx.query.f ? '&f=' + ctx.query.f : '') : ctx.query.f ? '?f=' + ctx.query.f : ''); };
   }
 

@@ -58,7 +58,7 @@ const Rekap = (() => {
 
   function gambar(el, ctx, tahun, F, M) {
     const body = $('#rkBody', el);
-    const btn = (k, label, prim) => F[k] ? `<button class="btn sm${prim ? ' primary' : ''}" data-dl="${k}">${label}</button>` : `<button class="btn sm" disabled title="Belum diunggah">${label}</button>`;
+    const btn = (k, label, prim) => F[k] ? `<button class="btn sm${prim ? ' primary' : ''}" ${/\.pdf$/.test(k) ? 'data-buka' : 'data-dl'}="${k}">${label}</button>` : `<button class="btn sm" disabled title="Belum diunggah">${label}</button>`;
     const ganti = (k, lbl = 'Ganti') => M ? `<button class="btn sm ghost" data-up="${k}" title="Ganti file (Master)">${lbl}</button>` : '';
     const info = (k) => F[k] ? `<span class="small muted">${esc(F[k].nama)} · ${ukuran(F[k].byte || 0)} · ${esc(String(F[k].waktu || '').slice(0, 10))}</span>` : '<span class="small muted">belum diunggah</span>';
     const tahunan = [['final', 'clipboard', `Laporan final ${tahun}`, 'Ringkasan, KPI per orang, produk jadi, bahan baku'], ['kpi', 'target', `Laporan KPI ${tahun}`, '6 KPI, nilai per bulan & tahunan']];
@@ -69,8 +69,8 @@ const Rekap = (() => {
         <span class="small muted" style="flex:1;min-width:200px">Bisa pilih banyak file sekaligus atau satu ZIP. Nama file dikenali otomatis: "01 Rekap … Januari", "Laporan Rebagging ${tahun} (Final)", "Laporan KPI …", "Rekap Laporan … ${tahun}.xlsx".</span></div></div>` : ''}
       ${kosong && !M ? `<div class="card">${emptyState('clipboard', 'Belum ada file', 'Master belum mengunggah rekap laporan tahun ini.')}</div>` : ''}
       <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">Laporan tahunan</h3><div class="list">
-        ${tahunan.map(([k, ic, t, s]) => `<div class="item"><div class="ic">${icon(ic)}</div><div class="body"><div class="t">${t}</div><div class="s">${s}</div>
-          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${btn(k + '.pdf', 'PDF')}${btn(k + '.xlsx', 'Spreadsheet')}${ganti(k + '.pdf', 'Ganti PDF')}${ganti(k + '.xlsx', 'Ganti sheet')}</div>
+        ${tahunan.map(([k, ic, t, s]) => `<div class="item${F[k + '.pdf'] ? ' tap' : ''}" ${F[k + '.pdf'] ? `data-buka="${k}.pdf" style="cursor:pointer"` : ''}><div class="ic">${icon(ic)}</div><div class="body"><div class="t">${t}</div><div class="s">${s}</div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${btn(k + '.pdf', 'Lihat PDF')}${btn(k + '.xlsx', 'Spreadsheet')}${ganti(k + '.pdf', 'Ganti PDF')}${ganti(k + '.xlsx', 'Ganti sheet')}</div>
           <div style="margin-top:4px">${info(k + '.pdf')}</div></div></div>`).join('')}</div></div>
       <div class="card" style="margin-top:12px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Rekap per bulan</h3>
         ${nBulan ? `<button class="btn sm primary" data-dl="zip">Semua (ZIP)</button>` : ''}</div>
@@ -78,7 +78,7 @@ const Rekap = (() => {
         <div class="list">${BLN.map((b, i) => { const k = 'b' + String(i + 1).padStart(2, '0') + '.pdf';
           return `<div class="item${F[k] ? ' tap' : ''}" ${F[k] ? `data-buka="${k}" style="cursor:pointer"` : ''}><div class="body"><div class="t">${b} ${tahun}${F[k] ? ' <span class="small muted">›</span>' : ''}</div>
             <div class="s">${F[k] ? 'Tekan untuk membuka PDF' : 'Belum diunggah'}</div>
-            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${btn(k, 'PDF')}${btn('bulan.xlsx', 'Spreadsheet')}${ganti(k)}</div></div></div>`; }).join('')}</div></div>
+            <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">${btn(k, 'Lihat PDF')}${btn('bulan.xlsx', 'Spreadsheet')}${ganti(k)}</div></div></div>`; }).join('')}</div></div>
       <p class="small muted">PDF adalah acuan resmi. Spreadsheet yang diunduh adalah salinan dan boleh diolah; file di aplikasi hanya bisa diganti Master.</p>
       <input type="file" id="rkFile" hidden multiple accept=".pdf,.xlsx,.zip,application/pdf,application/zip">`;
 
@@ -87,8 +87,7 @@ const Rekap = (() => {
       const dl = e.target.closest('[data-dl]'); if (dl) { e.stopPropagation(); return unduh(tahun, dl.dataset.dl, dl, F); }
       const up = e.target.closest('[data-up]'); if (up) { e.preventDefault(); e.stopPropagation(); kunciUp = up.dataset.up === '*' ? '' : up.dataset.up;
         const inp = $('#rkFile', body); inp.multiple = !kunciUp; inp.accept = kunciUp ? (kunciUp.endsWith('.pdf') ? '.pdf,application/pdf' : '.xlsx') : '.pdf,.xlsx,.zip,application/pdf,application/zip'; inp.value = ''; inp.click(); return; }
-      if (e.target.closest('button')) return;
-      const bk = e.target.closest('[data-buka]'); if (bk) return lihat(tahun, bk.dataset.buka, F);
+      const bk = e.target.closest('[data-buka]'); if (bk) { e.stopPropagation(); return lihat(tahun, bk.dataset.buka, F); }
     };
     $('#rkFile', body).onchange = async (e) => {
       const files = [...e.target.files]; if (!files.length) return;
@@ -110,22 +109,49 @@ const Rekap = (() => {
     };
   }
 
-  /** Buka satu rekap bulanan: pratinjau PDF (laptop) atau tombol buka (HP), lalu unduh PDF / spreadsheet. */
+  /** pdf.js dimuat hanya saat pertama kali melihat PDF (tidak memberatkan pembukaan aplikasi). */
+  let pdfjsP = null;
+  function muatPdfjs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return pdfjsP || (pdfjsP = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'vendor/pdfjs/pdf.min.js?v=3.11.174';
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdfjs/pdf.worker.min.js?v=3.11.174'; ok(window.pdfjsLib); };
+      sc.onerror = () => { pdfjsP = null; no(new Error('Penampil PDF gagal dimuat')); }; document.head.appendChild(sc); }));
+  }
+  /** Gambar semua halaman PDF selebar kotak (HP dan laptop sama), halaman demi halaman. */
+  async function gambarPdf(box, blob) {
+    const lib = await muatPdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+    box.innerHTML = ''; const lebar = Math.max(240, box.clientWidth - 16), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for (let i = 1; i <= doc.numPages; i++) {
+      if (!document.body.contains(box)) return;   // sheet sudah ditutup
+      const pg = await doc.getPage(i), v0 = pg.getViewport({ scale: 1 }), sc = lebar / v0.width, vp = pg.getViewport({ scale: sc * dpr });
+      const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+      cv.style.cssText = `width:${lebar}px;height:${Math.round(v0.height * sc)}px;display:block;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)`;
+      box.appendChild(cv);
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    }
+  }
+
+  /** Lihat PDF di aplikasi (laporan final, KPI, atau rekap bulanan), lalu unduh PDF / spreadsheet dari sini. */
   async function lihat(tahun, k, F) {
-    const b = BLN[Number(k.slice(1, 3)) - 1];
-    openSheet(`<h3>Rekap ${b} ${tahun}</h3><div id="rkPrev" class="rk-prev"><p class="small muted" style="text-align:center;margin:30px 0">Memuat PDF…</p></div>
-      <div class="row2" style="margin-top:12px"><button class="btn primary block" data-dl="${k}">Unduh PDF</button><button class="btn block" data-dl="bulan.xlsx" ${F['bulan.xlsx'] ? '' : 'disabled'}>Spreadsheet</button></div>
-      <p class="small muted" style="margin:10px 0 0">PDF adalah acuan resmi. Spreadsheet berisi 12 bulan (satu tab per bulan) dan boleh diolah; file di aplikasi hanya bisa diganti Master.</p>`, (sh) => {
+    const judul = k === 'final.pdf' ? `Laporan final ${tahun}` : k === 'kpi.pdf' ? `Laporan KPI ${tahun}` : `Rekap ${BLN[Number(k.slice(1, 3)) - 1]} ${tahun}`;
+    const sheetK = k === 'final.pdf' ? 'final.xlsx' : k === 'kpi.pdf' ? 'kpi.xlsx' : 'bulan.xlsx';
+    const catSheet = sheetK === 'bulan.xlsx' ? 'Spreadsheet berisi 12 bulan (satu tab per bulan) dan boleh diolah' : 'Spreadsheet boleh diolah';
+    openSheet(`<h3>${judul}</h3><div id="rkPrev" class="rk-prev" style="height:62vh;overflow:auto;background:#525659;border-radius:10px;padding:8px;-webkit-overflow-scrolling:touch"><p class="small" style="text-align:center;margin:30px 0;color:#fff">Memuat PDF…</p></div>
+      <div class="row2" style="margin-top:12px"><button class="btn primary block" data-dl="${k}">Unduh PDF</button><button class="btn block" data-dl="${sheetK}" ${F[sheetK] ? '' : 'disabled'}>Spreadsheet</button></div>
+      <p class="small muted" style="margin:10px 0 0">PDF adalah acuan resmi. ${catSheet}; file di aplikasi hanya bisa diganti Master.</p>`, (sh) => {
       sh.addEventListener('click', (e) => { const d = e.target.closest('[data-dl]'); if (d) unduh(tahun, d.dataset.dl, d, F); });
     });
+    let f;
     try {
-      const f = await ambil(tahun, k, F), url = URL.createObjectURL(f.blob), box = $('#rkPrev');
-      if (!box) return;
-      const lebar = window.matchMedia('(min-width: 900px)').matches;
-      box.innerHTML = lebar ? `<iframe src="${url}" title="${esc(f.nama)}" style="width:100%;height:62vh;border:0;border-radius:10px;background:#fff"></iframe>`
-        : `<div style="text-align:center;padding:18px 8px"><div style="font-size:40px;line-height:1">📄</div><div style="margin:8px 0 12px"><b>${esc(f.nama)}</b><div class="small muted">${ukuran(f.blob.size)}</div></div>
-          <a class="btn block" href="${url}" target="_blank" rel="noopener">Buka PDF</a></div>`;
-    } catch (e) { const box = $('#rkPrev'); if (box) box.innerHTML = `<p class="small" style="color:var(--bad)">${esc(e.message || 'Gagal memuat PDF')}</p>`; }
+      f = await ambil(tahun, k, F); const box = $('#rkPrev'); if (!box) return;
+      await gambarPdf(box, f.blob);
+    } catch (e) {
+      const box = $('#rkPrev'); if (!box) return;
+      if (!f) { box.innerHTML = `<p class="small" style="color:#fff;padding:12px">${esc(e.message || 'Gagal memuat PDF')}</p>`; return; }
+      const url = URL.createObjectURL(f.blob);   // cadangan: buka dengan penampil PDF bawaan
+      box.innerHTML = `<div style="text-align:center;padding:24px 8px;color:#fff"><div style="margin-bottom:12px">Pratinjau tidak bisa ditampilkan di perangkat ini.</div><a class="btn" href="${url}" target="_blank" rel="noopener">Buka PDF</a></div>`;
+    }
   }
 
   return { page };

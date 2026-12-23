@@ -918,5 +918,5 @@ const Prod = (() => {
     $('#hq', el).onchange = (e) => { const v = e.target.value.trim(); location.hash = '#/histori' + (v ? '?q=' + encodeURIComponent(v) : ''); };
   }
 
-  return { page, detail, form, kedatanganPage, histori };
+  return { page, detail, form, kedatanganPage, kedDetail, histori };
 })();

@@ -8,6 +8,14 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.25', tgl: '2026-12-23', jenis: 'Fitur', isi: [
+    'Menu baru "Rekap laporan" untuk Captain dan Master: Laporan final, Laporan KPI, dan rekap per bulan Januari–Desember. Setiap file bisa diunduh sebagai PDF atau spreadsheet (rekap bulanan: satu spreadsheet setahun, satu tab per bulan) dan PDF bulanan bisa dibuka langsung di aplikasi. Semua PDF bulanan bisa diunduh sekaligus (ZIP).',
+    'File rekap disimpan di server dan diunduh lewat aplikasi, jadi tidak perlu izin Google Drive dan email berbeda tetap bisa. Hanya Master yang mengunggah atau mengganti file; PDF tetap acuan resmi. Butuh koneksi internet.',
+    'KPI: target kini berlaku per tahun. Halaman KPI → Atur punya pilihan tahun; mengubah target untuk tahun baru (misalnya 2027) tidak mengubah skor 2026.',
+    'KPI: nilai tiap KPI di skor dibatasi maksimal 100%, juga untuk 2026. Capaian aslinya tetap ditulis bila lebih dari 100%.',
+    'Stok → Bahan baku: baris kedatangan kini bisa ditekan untuk membuka rincian tier dan jumbo bag.',
+    'Form laporan: kotak "Produk (bahan)" dan "Jadi produk" sejajar, dan pilihan jenis kerja tidak terpotong lagi.',
+  ] },
   { v: '3.24', tgl: '2026-12-22', jenis: 'Fitur', isi: [
     'Target per tim 5 Januari–22 November 2026 kini terisi dari laporan PDF (tab baru "Target Lama": orang-hari dan hasil tim Rebagging 4 ton per hari). Garis target di Dashboard dan KPI produktivitas Januari–November ikut terisi; hasil, stok, dan losses tidak berubah.',
     'Tim Supply: bahan yang tidak direbagging (keluar ke produksi sebagai bahan) tidak lagi dihitung losses di Dashboard, KPI, dan PDF rekap. Laporan, stok, dan batch tetap apa adanya.',

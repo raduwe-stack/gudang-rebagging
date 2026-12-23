@@ -374,7 +374,7 @@ const Dash = (() => {
     const sisaKed = (k) => tiers.filter((x) => x['ID Kedatangan'] === k.ID && !taken.has(k.ID + '|' + x['Kode tier']) && !String(x.Dikerjakan || '').trim()).length;
     const kedRow = (k) => { const ts = tiers.filter((x) => x['ID Kedatangan'] === k.ID);
       const sisa = ts.filter((x) => !taken.has(k.ID + '|' + x['Kode tier']) && !String(x.Dikerjakan || '').trim());
-      return `<div class="item"><div class="body"><div class="t">${fmt.date(k['Tanggal datang'])}${k.Plat ? ' · ' + esc(k.Plat) : ''}</div>
+      return `<div class="item tap" data-ked="${esc(k.ID)}" style="cursor:pointer"><div class="body"><div class="t">${fmt.date(k['Tanggal datang'])}${k.Plat ? ' · ' + esc(k.Plat) : ''} <span class="small muted">›</span></div>
         <div class="s">${ts.length} JB · ${fmt.kg(ts.reduce((a, x) => a + toNum(x['Berat (kg)']), 0))}${k.Status ? ' · ' + esc(k.Status) : ''}</div></div>
         <div class="r"><b class="num">${fmt.num(sisa.reduce((a, x) => a + toNum(x['Berat (kg)']), 0))}</b><div class="small muted">${sisa.length} JB sisa</div></div></div>`; };
     bukaRiwayat(`<h3>${esc(B)}</h3>
@@ -389,7 +389,8 @@ const Dash = (() => {
         <div class="r"><b class="num">${toNum(p.Bersih) >= 0 ? '+' : '−'}${fmt.num(Math.abs(toNum(p.Bersih)))}</b><div class="small muted">${toNum(p.Bersih) >= 0 ? 'excess' : 'losses'} bersih</div></div></div>`; }).join('')}</div>` : ''}
       <p class="small muted">Ketuk tanggal untuk melihat rinciannya, lalu ketuk rincian untuk membuka laporannya.</p>
       ${App.ctx.user.peran === 'MASTER' ? `<button class="btn block" data-bersih="${esc(B)}" style="margin-bottom:8px">Pembersihan area ${esc(B)}</button>` : ''}
-      <button class="btn block" data-a="close">Tutup</button>`, (sh) => sh.addEventListener('click', (e) => { const b = e.target.closest('[data-bersih]'); if (b) { closeSheet(); setTimeout(() => pembersihan(t, B), 50); } }));
+      <button class="btn block" data-a="close">Tutup</button>`, (sh) => sh.addEventListener('click', (e) => { const b = e.target.closest('[data-bersih]'); if (b) { closeSheet(); setTimeout(() => pembersihan(t, B), 50); return; }
+      const kd = e.target.closest('[data-ked]'); if (kd) { closeSheet(); setTimeout(() => Prod.kedDetail(kd.dataset.ked), 50); } }));   // 3.25: rincian tier dari Stok
   }
 
   /** 3.17.3: ringkasan periode satu pembersihan. Data tersimpan dipakai bila ada; pembersihan lama dihitung ulang dari laporan. */

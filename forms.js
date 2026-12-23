@@ -230,7 +230,7 @@ const Forms = (() => {
         <div class="tim-hd"><div><b class="tim-nm">Tim ${esc(t.NamaTim || ti + 1)}</b> <span class="small muted">· ${esc(div)} · ${nOrang} orang${lain ? '' : ` · bahan ${fmt.kg(c.b)}`}</span></div>
           ${st.tim.length > 1 ? `<button class="icon-btn" data-act="delTim" data-i="${ti}" aria-label="Hapus tim">${icon('trash')}</button>` : ''}</div>
         <div class="row2">
-          <div class="field"><label>Jenis kerja</label><select class="input" data-sel="mode" data-t="${ti}"><option value="produk" ${lain ? '' : 'selected'}>Rebagging produk</option><option value="lain" ${lain ? 'selected' : ''}>Pekerjaan lain</option></select></div>
+          <div class="field"><label>Jenis kerja</label><select class="input" data-sel="mode" data-t="${ti}"><option value="produk" ${lain ? '' : 'selected'}>Rebagging</option><option value="lain" ${lain ? 'selected' : ''}>Pekerjaan lain</option></select></div>
           ${skemaOk ? `<div class="field"><label>Skema</label><select class="input" data-sel="skema" data-t="${ti}">${selOpsi(SKEMA, SKEMA.find((x) => x.toLowerCase() === String(t.Skema || '').toLowerCase()) || '', '— pilih —')}</select></div>` : ''}
           ${isMaster ? `<div class="field"><label>Divisi <span class="small muted">(Master)</span></label><select class="input" data-sel="divisi" data-t="${ti}">${divisiList.map((d) => `<option value="${esc(d)}" ${div.toLowerCase() === d.toLowerCase() ? 'selected' : ''}>${esc(d)}</option>`).join('')}<option value="__baru">+ Divisi lain…</option></select></div>` : ''}
         </div>
@@ -311,7 +311,7 @@ const Forms = (() => {
         <div class="blok-hd"><div class="seg seg-jenis sm"><button type="button" data-jenis="Produk jadi" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? 'on' : ''}">Produk jadi</button><button type="button" data-jenis="Bahan baku" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="${isProdukJadi(k) ? '' : 'on'}">Bahan baku</button></div>
           ${n > 1 ? `<a href="#" data-act="delBlok" data-t="${ti}" data-g="${gi}" data-k="${ki}" class="small" style="color:var(--bad)">hapus</a>` : ''}</div>
         ${isProdukJadi(k) ? `<div class="row2"><div class="field"><label>Produk (bahan)</label><input class="input" list="dl-produk" data-path="${p}.Produk" value="${esc(k.Produk)}" placeholder="mis. INABOR10" autocomplete="off"></div>
-          <div class="field"><label>Jadi produk <span class="small muted">(kosong = sama)</span></label><input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="mis. INABOR10 BGA" autocomplete="off"></div></div>`
+          <div class="field"><label>Jadi produk</label><input class="input" list="dl-produk" data-path="${p}.ProdukHasil" value="${esc(k.ProdukHasil || '')}" placeholder="kosong = sama" autocomplete="off"></div></div>`
           : `<select class="input" data-path="${p}.Produk" aria-label="Bahan baku"><option value="">— pilih bahan baku —</option>
             ${bahanOpsi(k.Produk).map((b) => `<option value="${esc(b.nama)}" ${prodKey(k.Produk) === b.nama ? 'selected' : ''}>${esc(b.nama)}${b.ked ? ` — ${b.ked} kedatangan · ${b.tier} tier (${fmt.num(b.kg)} kg)` : ''}</option>`).join('')}</select>`}
         ${sumberHtml(k, ti, gi, ki)}

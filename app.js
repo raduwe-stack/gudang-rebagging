@@ -70,6 +70,7 @@ const App = (() => {
     { id: 'input/catatan', label: 'Catatan', icon: 'note', roles: ['MASTER'] },   // 3.16: catatan hanya Master (seperti aplikasi B)
     { sec: 'MASTER', roles: MC },
     { id: 'kpi', label: 'KPI & Persetujuan', icon: 'target', roles: MC },
+    { id: 'rekap', label: 'Rekap laporan', icon: 'clipboard', roles: MC },   // 3.25: laporan final, KPI, rekap per bulan (unduh PDF/spreadsheet)
     { id: 'master', label: 'Master data', icon: 'list', roles: ['MASTER'] },
     { id: 'histori', label: 'Histori', icon: 'clock', roles: MC },
     { sec: 'AKUN' },
@@ -98,6 +99,7 @@ const App = (() => {
     produksi: (el) => Prod.page(el, ctx),
     kedatangan: (el) => Prod.kedatanganPage(el, ctx),
     histori: (el) => Prod.histori(el, ctx),
+    rekap: (el) => Rekap.page(el, ctx),
     master: (el) => MasterData.page(el, ctx),
     roster: (el) => MasterData.lihat(el, ctx),
     'input/produksi': (el) => Prod.form(el, ctx.boot || {}),

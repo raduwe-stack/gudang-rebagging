@@ -15,6 +15,7 @@ const CHANGELOG = [
     'KPI: nilai tiap KPI di skor dibatasi maksimal 100%, juga untuk 2026. Capaian aslinya tetap ditulis bila lebih dari 100%.',
     'Stok → Bahan baku: baris kedatangan kini bisa ditekan untuk membuka rincian tier dan jumbo bag.',
     'Form laporan: kotak "Produk (bahan)" dan "Jadi produk" sejajar, dan pilihan jenis kerja tidak terpotong lagi.',
+    'Perubahan shortcut menu di Beranda: ubin "Master data" (Master) dan "Roster" (Captain) diganti "Rekap laporan". Master data dan Roster tetap ada di menu samping.',
   ] },
   { v: '3.24', tgl: '2026-12-22', jenis: 'Fitur', isi: [
     'Target per tim 5 Januari–22 November 2026 kini terisi dari laporan PDF (tab baru "Target Lama": orang-hari dan hasil tim Rebagging 4 ton per hari). Garis target di Dashboard dan KPI produktivitas Januari–November ikut terisi; hasil, stok, dan losses tidak berubah.',

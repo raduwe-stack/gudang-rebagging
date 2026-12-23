@@ -71,11 +71,12 @@ const Views = (() => {
       antrean: tileB('#/riwayat', 'cloud', 'c5', 'Antrean', pend, pend ? 'belum terkirim' : 'semua terkirim'),
       catatan: tileB('#/input/catatan', 'note', 'c3', 'Catatan', catHari, 'catatan hari ini'),
       master: tileB('#/master', 'list', 'c1', 'Master data', prodAktif, 'produk aktif'),
+      rekap: tileB('#/rekap', 'clipboard', 'c1', 'Rekap laporan', '2026', 'final, KPI, per bulan'),   // 3.25: ganti tile Master data (Master) & Roster (Captain)
       histori: tileB('#/histori', 'clock', 'c6', 'Histori', hariIni, 'perubahan hari ini')
     };
     const tile = (href, ic, cl, n, v, bd) => `<a class="tile" href="${href}">${bd ? `<span class="bdg">${bd}</span>` : ''}<div class="ic2 ${cl}">${icon(ic)}</div><div class="n">${n}</div><div class="v">${v}</div></a>`;
-    const tiles = M ? ['laporan', 'ked', 'qc', 'stok', 'dash', 'kpi', 'karung', 'roster', 'antrean', 'catatan', 'master', 'histori'].map((k) => T[k])
-      : C ? ['laporan', 'dash', 'kpi', 'stok', 'qc', 'ked', 'karung', 'roster', 'histori'].map((k) => T[k])
+    const tiles = M ? ['laporan', 'ked', 'qc', 'stok', 'dash', 'kpi', 'karung', 'roster', 'antrean', 'catatan', 'rekap', 'histori'].map((k) => T[k])
+      : C ? ['laporan', 'dash', 'kpi', 'stok', 'qc', 'ked', 'karung', 'rekap', 'histori'].map((k) => T[k])
       : [
       tile('#/input/laporan', 'plus', 'c2', 'Buat laporan', 'hari ini / tanggal lain'),
       tile('#/laporan', 'clipboard', 'c6', 'Laporan', 'laporan saya'),

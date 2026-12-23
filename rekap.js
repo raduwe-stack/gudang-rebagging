@@ -11,8 +11,8 @@ const Rekap = (() => {
   const memo = {};   // file yang sudah diunduh di sesi ini: { 'tahun|kunci': {nama, mime, blob} }
   const ukuran = (b) => (b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
-  async function ambil(tahun, kunci) {
-    const id = tahun + '|' + kunci;
+  async function ambil(tahun, kunci, F) {
+    const id = tahun + '|' + kunci + '|' + (kunci === 'zip' ? Object.keys(F || {}).filter((k) => /^b\d\d/.test(k)).map((k) => F[k].id).join(',') : ((F || {})[kunci] || {}).id || '');
     if (memo[id]) return memo[id];
     const r = await Api.call('rekap', { aksi: 'unduh', tahun, kunci }, { timeout: 180000 });
     const bin = atob(r.b64), u8 = new Uint8Array(bin.length);
@@ -24,10 +24,10 @@ const Rekap = (() => {
     a.href = url; a.download = f.nama; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
-  async function unduh(tahun, kunci, btn) {
+  async function unduh(tahun, kunci, btn, F) {
     if (!navigator.onLine) return toast('Mengunduh butuh koneksi internet', 'bad');
     const lama = btn && btn.innerHTML; if (btn) { btn.disabled = true; btn.textContent = 'Mengunduh…'; }
-    try { const f = await ambil(tahun, kunci); simpanKeHp(f); toast('Diunduh: ' + f.nama, 'ok'); }
+    try { const f = await ambil(tahun, kunci, F); simpanKeHp(f); toast('Diunduh: ' + f.nama, 'ok'); }
     catch (e) { toast(e.message || 'Gagal mengunduh', 'bad'); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = lama; } }
   }
@@ -42,11 +42,18 @@ const Rekap = (() => {
       ${years.length > 1 ? `<div class="chips" style="margin-bottom:12px">${years.map((y) => `<button class="chip ${y === tahun ? 'on' : ''}" data-th="${y}">${y}</button>`).join('')}</div>` : ''}
       <div id="rkBody"><div class="card">${navigator.onLine ? '<p class="small muted">Memuat daftar file…</p>' : emptyState('cloudOff', 'Butuh koneksi internet', 'Rekap laporan dibuka langsung dari server.')}</div></div></div>`;
     el.onclick = async (e) => { const y = e.target.closest('[data-th]'); if (y) { await DB.kv('rekapTahun', { tahun: +y.dataset.th }); App.refreshView(); } };
+    // daftar file disimpan per akun di perangkat: tampil langsung, lalu diperiksa ke server di belakang layar
+    const kunciSimpan = 'rekapDaftar|' + (ctx.user.email || ctx.user.nama || '') + '|' + tahun;
+    const simpan = await DB.kv(kunciSimpan);
+    if (simpan && simpan.file) gambar(el, ctx, tahun, simpan.file, M);
     if (!navigator.onLine) return;
     let L;
     try { L = await Api.call('rekap', { aksi: 'daftar', tahun }, { timeout: 60000 }); }
-    catch (e) { $('#rkBody', el).innerHTML = `<div class="card">${emptyState('alert', 'Gagal memuat', esc(e.message || ''))}</div>`; return; }
-    gambar(el, ctx, tahun, L.file || {}, M);
+    catch (e) { if (!simpan) $('#rkBody', el).innerHTML = `<div class="card">${emptyState('alert', 'Gagal memuat', esc(e.message || ''))}</div>`; return; }
+    const F = L.file || {};
+    await DB.kv(kunciSimpan, { file: F });
+    if (!document.body.contains(el) || !$('#rkBody', el)) return;
+    if (!simpan || JSON.stringify(simpan.file) !== JSON.stringify(F)) gambar(el, ctx, tahun, F, M);
   }
 
   function gambar(el, ctx, tahun, F, M) {
@@ -77,7 +84,7 @@ const Rekap = (() => {
 
     let kunciUp = '';
     body.onclick = async (e) => {
-      const dl = e.target.closest('[data-dl]'); if (dl) { e.stopPropagation(); return unduh(tahun, dl.dataset.dl, dl); }
+      const dl = e.target.closest('[data-dl]'); if (dl) { e.stopPropagation(); return unduh(tahun, dl.dataset.dl, dl, F); }
       const up = e.target.closest('[data-up]'); if (up) { e.preventDefault(); e.stopPropagation(); kunciUp = up.dataset.up === '*' ? '' : up.dataset.up;
         const inp = $('#rkFile', body); inp.multiple = !kunciUp; inp.accept = kunciUp ? (kunciUp.endsWith('.pdf') ? '.pdf,application/pdf' : '.xlsx') : '.pdf,.xlsx,.zip,application/pdf,application/zip'; inp.value = ''; inp.click(); return; }
       if (e.target.closest('button')) return;
@@ -98,6 +105,7 @@ const Rekap = (() => {
       if (lain.length) openSheet(`<h3>Hasil unggah</h3><p class="small">${ok} file tersimpan. File berikut tidak disimpan (nama tidak dikenali atau gagal):</p>
         <div class="list">${lain.map((x) => `<div class="item"><div class="body"><div class="t">${esc(x.nama)}</div><div class="s">${esc(x.status)}</div></div></div>`).join('')}</div>
         <p class="small muted">Gunakan tombol "Ganti" pada baris yang tepat untuk mengunggah file dengan nama lain.</p><button class="btn block" data-a="close">Tutup</button>`);
+      await DB.kv('rekapDaftar|' + (ctx.user.email || ctx.user.nama || '') + '|' + tahun, { file: F });
       gambar(el, ctx, tahun, F, M);
     };
   }
@@ -108,10 +116,10 @@ const Rekap = (() => {
     openSheet(`<h3>Rekap ${b} ${tahun}</h3><div id="rkPrev" class="rk-prev"><p class="small muted" style="text-align:center;margin:30px 0">Memuat PDF…</p></div>
       <div class="row2" style="margin-top:12px"><button class="btn primary block" data-dl="${k}">Unduh PDF</button><button class="btn block" data-dl="bulan.xlsx" ${F['bulan.xlsx'] ? '' : 'disabled'}>Spreadsheet</button></div>
       <p class="small muted" style="margin:10px 0 0">PDF adalah acuan resmi. Spreadsheet berisi 12 bulan (satu tab per bulan) dan boleh diolah; file di aplikasi hanya bisa diganti Master.</p>`, (sh) => {
-      sh.addEventListener('click', (e) => { const d = e.target.closest('[data-dl]'); if (d) unduh(tahun, d.dataset.dl, d); });
+      sh.addEventListener('click', (e) => { const d = e.target.closest('[data-dl]'); if (d) unduh(tahun, d.dataset.dl, d, F); });
     });
     try {
-      const f = await ambil(tahun, k), url = URL.createObjectURL(f.blob), box = $('#rkPrev');
+      const f = await ambil(tahun, k, F), url = URL.createObjectURL(f.blob), box = $('#rkPrev');
       if (!box) return;
       const lebar = window.matchMedia('(min-width: 900px)').matches;
       box.innerHTML = lebar ? `<iframe src="${url}" title="${esc(f.nama)}" style="width:100%;height:62vh;border:0;border-radius:10px;background:#fff"></iframe>`

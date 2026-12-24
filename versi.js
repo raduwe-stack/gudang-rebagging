@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.28.1', tgl: '2026-12-24', jenis: 'Fitur', isi: [
+    'Dashboard (Master & Captain): kotak "Per tim" diganti "Per anggota". Hanya tim Rebagging, diurutkan menurut rata-rata hasil per hari kerja. Hasil tiap orang = hasil tim dibagi rata jumlah anggota hari itu; losses tidak dihitung per orang.',
+    'Dashboard: "Hasil per produk" dan "Per anggota" menampilkan 4 terbesar dan baris "Lainnya". Tombol "Lihat semua" membuka daftar lengkap dengan pencarian (anggota juga bisa diurutkan menurut rata-rata, total, atau nama).',
+    'Tekan nama anggota untuk melihat rata-rata, total, hari kerja, grafik per hari, dan laporan tiap harinya.',
+    'Panel bawah: menggeser jari di panel tidak lagi ikut menggulir halaman di belakangnya, juga saat isi panel pendek atau sudah mentok.',
+  ] },
   { v: '3.28', tgl: '2026-12-24', jenis: 'Fitur', isi: [
     'Dashboard: setiap kotak angka menampilkan ▲▼ dibanding periode sebelumnya (hijau = membaik, merah = memburuk). Misalnya Bulan ini dibanding hari yang sama bulan lalu, Tahun ini dibanding periode sama tahun lalu.',
     'Dashboard: produk di "Hasil per produk" bisa ditekan untuk menyaring semua angka dan grafik. Tekan lagi atau tombol ✕ untuk kembali.',

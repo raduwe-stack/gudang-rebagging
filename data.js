@@ -134,6 +134,34 @@ const Data = (() => {
     return { rows, cutover, saldo };
   }
 
+  /** 3.28-p1: hasil per anggota, hanya tim Rebagging target 4 ton (timKpi). Laporan mencatat hasil per tim, jadi
+      hasil tiap orang = hasil tim hari itu dibagi rata jumlah anggota yang dihitung (tanpa Training / pekerjaan lain).
+      rows = baris rebagRows yang sudah disaring (periode, produk, tim). Hasil diurutkan rata-rata kg per hari kerja.
+      Nama yang sebenarnya divisi/bagian (mis. "Produksi", "Supply") tidak dihitung sebagai orang. */
+  const BUKAN_ORANG = ['produksi', 'supply', 'granul', 'crf', 'rebagging', 'opersak', 'gudang', 'qc', 'lab', 'lainnya', '-'];
+  function perAnggota(t, rows) {
+    const lap = index(t.laporan, 'IDLaporan');
+    const hasilTim = new Map();
+    rows.forEach((r) => { if (r.src !== 'laporan' || !r.kpi || r.bb) return; const k = r.IDLaporan + '|' + r.NamaTim; hasilTim.set(k, (hasilTim.get(k) || 0) + r.hasil); });
+    const bag = groupBy(t.kehadiran, (k) => k.IDTim), out = new Map();
+    t.tim.forEach((tm) => {
+      const k = tm.IDLaporan + '|' + (tm.NamaTim || '-'); if (!hasilTim.has(k)) return;
+      const l = lap[tm.IDLaporan]; if (!l || !timKpi(tm, l)) return;
+      const nama = new Map();
+      (bag.get(tm.IDTim) || []).forEach((o) => { const n = String(o.Nama || '').trim().replace(/\s+/g, ' '); if (!n || isLain(o) || isTraining(o) || BUKAN_ORANG.includes(n.toLowerCase())) return; nama.set(n.toLowerCase(), n); });
+      if (!nama.size) return;
+      const kg = hasilTim.get(k) / nama.size, tgl = d10(l.Tanggal);
+      nama.forEach((n, key) => {
+        const a = out.get(key) || { nama: n, tot: 0, hari: new Set(), tim: new Map(), per: [] };
+        a.tot += kg; a.hari.add(tgl); a.tim.set(tm.NamaTim || '-', (a.tim.get(tm.NamaTim || '-') || 0) + 1);
+        a.per.push({ tgl, kg, tim: tm.NamaTim || '-', n: nama.size, hasilTim: hasilTim.get(k), IDLaporan: tm.IDLaporan });
+        out.set(key, a);
+      });
+    });
+    return [...out.values()].map((a) => ({ ...a, hari: a.hari.size, avg: a.tot / a.hari.size, timUtama: [...a.tim.entries()].sort((x, y) => y[1] - x[1]).map((x) => x[0]) }))
+      .sort((a, b) => b.avg - a.avg || b.tot - a.tot);
+  }
+
   /** Personel yang DIHITUNG untuk target per tanggal (dan per tim), beserta target kg-nya:
       { '2026-12-01': { all:Set, tim:{A:Set}, tgt:kg, timTgt:{A:kg}, lembur:orang·jam } }
       Hanya tim yang masuk KPI (lihat timKpi); Training & pekerjaan lain tidak dihitung. */
@@ -480,6 +508,6 @@ const Data = (() => {
     return Object.values(m).map((s) => ({ ...s, saldo: s.masuk - s.keluar })).filter((s) => s.masuk > 0).sort((a, b) => b.saldo - a.saldo);
   }
 
-  return { stikerAuto, TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, orangHari, hasilKpiHari, sum, target, filterRows, groupBy,
+  return { stikerAuto, TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, perAnggota, orangHari, hasilKpiHari, sum, target, filterRows, groupBy,
     fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, reworkNet, penyesuaian, jenisKey, JENIS, isDel };
 })();

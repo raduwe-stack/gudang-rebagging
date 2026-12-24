@@ -116,6 +116,8 @@ const Dash = (() => {
     }
 
     const byProd = [...Data.groupBy(rows, (r) => r.Produk).entries()].map(([p, rr]) => ({ produk: p, ...Data.sum(rr) })).sort((a, b) => b.h - a.h);
+    // 3.28-p1: per anggota (Master & Captain), hanya tim Rebagging 4 ton, urut rata-rata per hari kerja
+    const ang = isMaster ? Data.perAnggota(t, rows) : [];
     const byTim = [...Data.groupBy(rows.filter((r) => r.NamaTim !== '-'), (r) => r.NamaTim).entries()].map(([n, rr]) => ({ tim: n, ...Data.sum(rr) })).sort((a, b) => b.h - a.h);
     const pctAch = T ? T.pct : null;
     const lossCls = Data.lossBad(S.pct) ? 'bad' : 'good';
@@ -154,10 +156,10 @@ const Dash = (() => {
         <div class="card"><h3>Tren losses</h3>${series.length ? Charts.line(series.map((s) => ({ label: s.label, value: s.pct })), { limit: Data.batasLosses(), limitLabel: Data.batasTeks() }) : emptyState('chart', 'Belum ada data', '')}</div>
       </div>
       <div class="grid two" style="margin-top:12px">
-        <div class="card"><h3>Hasil per produk</h3>${byProd.length ? `<p class="small muted" style="margin:0 0 4px">${f.produk ? 'Tekan lagi untuk kembali ke semua produk.' : 'Tekan produk untuk menyaring semua angka dan grafik.'}</p>` : ''}<div id="perProduk">${byProd.length ? Charts.hbars(byProd.slice(0, 10).map((p) => ({ label: p.produk, value: p.h, sub: `losses ${fmt.pct(p.pct, 3)}${Data.lossBad(p.pct) ? ' · <b class="bad-t">lewat batas</b>' : ''}` })), { unit: 'ton' }) : emptyState('box', 'Belum ada data', '')}</div></div>
-        <div class="card"><h3>Per tim</h3>${byTim.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tim</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
+        <div class="card"><h3>Hasil per produk</h3>${byProd.length ? `<p class="small muted" style="margin:0 0 4px">${f.produk ? 'Tekan lagi untuk kembali ke semua produk.' : 'Tekan produk untuk menyaring semua angka dan grafik.'}</p>` : ''}<div id="perProduk">${byProd.length ? daftarProduk(byProd, f, 4) : emptyState('box', 'Belum ada data', '')}</div></div>
+        ${isMaster ? `<div class="card" id="perAnggota"><h3>Per anggota</h3>${ang.length ? `<p class="small muted" style="margin:0 0 4px">Rata-rata hasil per hari kerja, hanya tim Rebagging. Tekan nama untuk rinciannya.</p>${daftarAnggota(ang, 4)}` : emptyState('users', 'Belum ada data anggota', 'Nama anggota tersedia sejak memakai laporan harian (akhir November 2026).')}</div>` : `<div class="card"><h3>Per tim</h3>${byTim.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tim</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
           ${byTim.map((x) => `<tr><td><b>${esc(x.tim)}</b></td><td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n"><span class="badge ${Data.lossBad(x.pct) ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span></td></tr>`).join('')}
-          </tbody></table></div>` : emptyState('users', 'Belum ada data per tim', 'Data per tim tersedia sejak memakai laporan harian.')}</div>
+          </tbody></table></div>` : emptyState('users', 'Belum ada data per tim', 'Data per tim tersedia sejak memakai laporan harian.')}</div>`}
       </div>
       <div class="card desk-only peta-card" style="margin-top:12px"><h3>Peta hasil per tanggal ${thn}</h3><p class="small muted" style="margin:0 0 8px">Makin gelap makin banyak hasil. Kotak terang = tidak ada rebagging. Tekan kotak untuk membuka laporan hari itu.</p>
         <div class="peta">${petaHtml}</div><div class="peta-k">Sedikit <i class="pk l0"></i><i class="pk l1"></i><i class="pk l2"></i><i class="pk l3"></i><i class="pk l4"></i> Banyak</div></div>
@@ -180,7 +182,6 @@ const Dash = (() => {
     if (buruk && (ganti || !lalu.buruk)) { const sl = el.querySelector('#statLoss'); if (sl) { sl.classList.remove('denyut'); void sl.offsetWidth; sl.classList.add('denyut'); } }
     lalu = { f: kunciF, buruk, v: Object.fromEntries([...el.querySelectorAll('[data-n]')].map((v) => [v.dataset.n, +v.dataset.v])) };
     // 3.28: produk di "Hasil per produk" bisa ditekan untuk menyaring
-    el.querySelectorAll('#perProduk .hb').forEach((h, i) => { const p = byProd[i]; if (!p) return; h.dataset.prodf = p.produk; h.tabIndex = 0; h.classList.toggle('on', prodKey(f.produk || '') === p.produk); });
     // 3.28: geser jari di grafik → angka tiap titik; tekan → bulan (perincian) / hari (laporan)
     const cw = el.querySelector('#hasilChart');
     const titik = (cx) => { const sv = cw.querySelector('svg'), r = sv.getBoundingClientRect(), x = (cx - r.left) / r.width * 640, bw = (640 - 44) / series.length; return Math.max(0, Math.min(series.length - 1, Math.floor((x - 44) / bw))); };
@@ -204,6 +205,8 @@ const Dash = (() => {
     }
     el.onclick = (e) => {
       const pf = e.target.closest('[data-prodf]'); if (pf) return save({ produk: prodKey(f.produk || '') === pf.dataset.prodf ? '' : pf.dataset.prodf });
+      const sm = e.target.closest('[data-semua]'); if (sm) return sm.dataset.semua === 'produk' ? semuaProduk(byProd, f, (p) => save({ produk: p })) : semuaAnggota(ang, urutAng);
+      const ag = e.target.closest('[data-ang]'); if (ag) return anggotaSheet(ang[+ag.dataset.ang], all);
       if (e.target.closest('[data-act=hapusProduk]')) return save({ produk: '' });
       if (e.target.closest('[data-act=naik]')) return save({ preset: f.naik, naik: '' });
       const pk = e.target.closest('[data-hari]'); if (pk) return hariSheet(pk.dataset.hari, all, f);
@@ -223,7 +226,7 @@ const Dash = (() => {
       if (e.target.closest('[data-act=rwbatch]')) return riwayatBatch(ctx);   // 3.22
     };
     el.onchange = (e) => { const k = e.target.dataset.f; if (k) save({ [k]: e.target.value, ...(k === 'dari' || k === 'sampai' ? { naik: '' } : {}) }); };
-    el.onkeydown = (e) => { if (e.key === 'Enter' && e.target.dataset.prodf) e.target.click(); };
+    el.onkeydown = (e) => { if (e.key === 'Enter' && (e.target.dataset.prodf || e.target.dataset.ang || e.target.dataset.semua)) e.target.click(); };
     const rkPg = pageDom(el.querySelector('#rkWrap'), '.rk-row', 10, '.rk-sub');   // 3.16: 10 baris per halaman, Total di atas
     const rq = el.querySelector('[data-rkq]');
     if (rq) rq.oninput = () => {                  // cari produk/tanggal tanpa memuat ulang halaman
@@ -233,6 +236,65 @@ const Dash = (() => {
       el.querySelectorAll('.rk-sub').forEach((x) => { x.hidden = true; });
       el.querySelectorAll('.rk-row.open').forEach((x) => x.classList.remove('open'));
     };
+  }
+
+  // ---- 3.28-p1: 4 terbesar + "Lainnya" + panel "Lihat semua"
+  const barisHb = (attr, no, label, nilai, lebar, sub, on, cls = '') => `<div class="hb hb4 ${cls}${on ? ' on' : ''}" ${attr} tabindex="0" role="button"><span class="hb-no">${no}</span><span class="hb-l">${esc(label)}</span><b class="hb-v">${nilai}</b><div class="hb-t"><div class="hb-f" style="width:${Math.max(0, Math.min(100, lebar))}%"></div></div><div class="hb-s">${sub}</div></div>`;
+  const subProd = (p) => `losses ${fmt.pct(p.pct, 3)}${Data.lossBad(p.pct) ? ' · <b class="bad-t">lewat batas</b>' : ''}`;
+  function daftarProduk(list, f, n) {
+    const mx = Math.max(1, list[0].h), sel = prodKey(f.produk || ''), top = n ? list.slice(0, n) : list, sisa = n ? list.slice(n) : [];
+    return `<div class="hbars">${top.map((p, i) => barisHb(`data-prodf="${esc(p.produk)}"`, i + 1, p.produk, fmt.ton(p.h), p.h / mx * 100, subProd(p), sel === p.produk)).join('')}
+      ${sisa.length ? barisHb('data-semua="produk"', '+', `Lainnya (${sisa.length} produk)`, fmt.ton(sisa.reduce((s, p) => s + p.h, 0)), 0, 'tekan untuk melihat semua', false, 'lain') : ''}</div>
+      ${sisa.length ? `<button class="btn block sm hb-semua" data-semua="produk">Lihat semua ${list.length} produk ›</button>` : ''}`;
+  }
+  const subAng = (a, k) => `${k === 'tot' ? fmt.ton(a.avg) + '/hari' : 'total ' + fmt.ton(a.tot)} · ${a.hari} hari · tim ${esc(a.timUtama.join(', '))}${a.avg >= Data.TARGET_KG_PER_ORANG ? ' · ✓ target' : ''}`;
+  function daftarAnggota(list, n, k = 'avg', idx) {
+    const v = (a) => (k === 'tot' ? a.tot : a.avg), mx = Math.max(1, ...list.map(v)), top = n ? list.slice(0, n) : list, sisa = n ? list.slice(n) : [];
+    return `<div class="hbars">${top.map((a, i) => barisHb(`data-ang="${idx ? idx(a) : i}"`, i + 1, a.nama, k === 'tot' ? fmt.ton(a.tot) : fmt.ton(a.avg) + '/hari', v(a) / mx * 100, subAng(a, k), false)).join('')}
+      ${sisa.length ? barisHb('data-semua="anggota"', '+', `Lainnya (${sisa.length} orang)`, `rata-rata ${fmt.ton(sisa.reduce((s, a) => s + a.avg, 0) / sisa.length)}/hari`, 0, 'tekan untuk melihat semua', false, 'lain') : ''}</div>
+      ${sisa.length ? `<button class="btn block sm hb-semua" data-semua="anggota">Lihat semua ${list.length} anggota ›</button>` : ''}`;
+  }
+  const cariHtml = (ph) => `<input class="input" type="search" data-cari placeholder="${ph}" autocomplete="off" style="margin:6px 0 8px">`;
+  const pasangCari = (sh) => { const inp = sh.querySelector('[data-cari]'); inp.oninput = () => { const q = inp.value.trim().toLowerCase(); let ada = 0; sh.querySelectorAll('.daftar-semua .hb').forEach((r) => { const ok = !q || r.querySelector('.hb-l').textContent.toLowerCase().includes(q); r.style.display = ok ? '' : 'none'; ada += ok; }); sh.querySelector('.kosong-cari').hidden = !!ada; }; };
+  function semuaProduk(list, f, pilih) {
+    openSheet(`<h3>Semua produk (${list.length})</h3><p class="small muted" style="margin:0">Tekan produk untuk menyaring Dashboard.</p>${cariHtml('Cari produk…')}
+      <div class="daftar-semua">${daftarProduk(list, f, 0)}</div><p class="small muted kosong-cari" hidden>Tidak ada produk yang cocok.</p>
+      <button class="btn block" style="margin-top:12px" onclick="closeSheet()">Tutup</button>`, (sh) => {
+      pasangCari(sh);
+      sh.onclick = (e) => { const p = e.target.closest('[data-prodf]'); if (p) { closeSheet(); pilih(prodKey(f.produk || '') === p.dataset.prodf ? '' : p.dataset.prodf); } };
+    });
+  }
+  let urutAng = 'avg';
+  function semuaAnggota(list, k) {
+    const URUT = { avg: (a, b) => b.avg - a.avg, tot: (a, b) => b.tot - a.tot, az: (a, b) => a.nama.localeCompare(b.nama, 'id') };
+    const s = [...list].sort(URUT[k]);
+    openSheet(`<h3>Semua anggota (${list.length})</h3><p class="small muted" style="margin:0">Hanya tim Rebagging. Hasil tiap orang = hasil tim dibagi rata jumlah anggota hari itu.</p>${cariHtml('Cari nama…')}
+      <div class="chips" style="margin-bottom:6px">${[['avg', 'Rata-rata/hari'], ['tot', 'Total'], ['az', 'Nama A–Z']].map(([v, l]) => `<button class="chip ${k === v ? 'on' : ''}" data-urut="${v}">${l}</button>`).join('')}</div>
+      <div class="daftar-semua">${daftarAnggota(s, 0, k === 'tot' ? 'tot' : 'avg', (a) => list.indexOf(a))}</div><p class="small muted kosong-cari" hidden>Tidak ada nama yang cocok.</p>
+      <button class="btn block" style="margin-top:12px" onclick="closeSheet()">Tutup</button>`, (sh) => {
+      pasangCari(sh);
+      sh.onclick = (e) => {
+        const u = e.target.closest('[data-urut]'); if (u) { urutAng = u.dataset.urut; return semuaAnggota(list, urutAng); }
+        const a = e.target.closest('[data-ang]'); if (a) anggotaSheet(list[+a.dataset.ang], null, () => semuaAnggota(list, k));
+      };
+    });
+  }
+  function anggotaSheet(a, _all, kembali) {
+    if (!a) return;
+    const per = [...a.per].sort((x, y) => (x.tgl < y.tgl ? -1 : 1)), T = Data.TARGET_KG_PER_ORANG, mx = Math.max(T * 1.25, ...per.map((p) => p.kg));
+    openSheet(`${kembali ? '<button class="btn sm" data-act="kembali" style="margin-bottom:6px">‹ Semua anggota</button>' : ''}<h3>${esc(a.nama)}</h3>
+      <p class="small muted" style="margin:0">Tim ${esc(a.timUtama.join(', '))} · periode Dashboard</p>
+      <div class="stat3"><div><b>${fmt.ton(a.avg)}</b><span>rata-rata/hari</span></div><div><b>${fmt.ton(a.tot)}</b><span>total</span></div><div><b>${a.hari}</b><span>hari kerja</span></div></div>
+      <div class="small muted">Hasil per hari (oranye = di bawah ${fmt.ton(T)})</div>
+      <div class="mini-bar">${per.slice(-31).map((p) => `<i class="${p.kg < T - 0.5 ? 'kurang' : ''}" style="height:${p.kg / mx * 100}%" title="${fmt.date(p.tgl)}: ${fmt.num(p.kg)} kg"></i>`).join('')}</div>
+      <div class="list">${per.slice().reverse().map((p) => `<div class="item tap" data-lap="${esc(p.IDLaporan)}"><div class="grow"><b>${fmt.date(p.tgl)}</b><div class="small muted">tim ${esc(p.tim)} · ${p.n} orang · hasil tim ${fmt.num(p.hasilTim)} kg · buka laporan ›</div></div><b style="white-space:nowrap">${fmt.num(Math.round(p.kg))} kg</b></div>`).join('')}</div>
+      <p class="small muted">Hasil per hari = hasil tim dibagi rata jumlah anggota tim hari itu. Losses tidak dihitung per orang.</p>
+      <button class="btn block" style="margin-top:8px" onclick="closeSheet()">Tutup</button>`, (sh) => {
+      sh.onclick = (e) => {
+        if (e.target.closest('[data-act=kembali]')) return kembali();
+        const l = e.target.closest('[data-lap]'); if (l) { closeSheet(); Lap.detail(l.dataset.lap); }
+      };
+    });
   }
 
   /** 3.28: rincian satu hari (dari grafik atau peta): per tim/laporan, tekan untuk membuka laporannya. */

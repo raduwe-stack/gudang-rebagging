@@ -159,9 +159,47 @@ function openSheet(html, onMount) {
   document.body.append(bd, sh);
   geserTutup(sh, bd);
   document.documentElement.classList.add('sheet-buka');   // 3.27-p1: tanpa tarik-untuk-muat-ulang selama panel terbuka
+  kunciGulir();   // 3.28-p1
   if (onMount) onMount(sh);
   moreAll(sh);   // 3.16
   return sh;
+}
+/** 3.28-p1: selama panel terbuka, guliran jari tidak boleh menggerakkan halaman di belakang.
+    Penyebab bug: bila isi panel pendek (tidak bisa digulir) atau sudah mentok di ujung, browser meneruskan
+    guliran ke halaman (scroll chaining); overscroll-behavior tidak berlaku untuk elemen yang tidak bisa digulir.
+    Penjaga: setiap gerakan vertikal hanya dibiarkan bila ada elemen di dalam panel yang memang masih bisa
+    bergulir ke arah itu; selain itu dibatalkan. Gerakan di area gelap selalu dibatalkan.
+    Panel samping laptop yang membiarkan halaman tetap dipakai (.lapside) tidak dikunci. */
+let gulirTerkunci = false, sentuhY = 0, sentuhX = 0, arahSentuh = '';
+function bisaGulir(el, dy, batas) {
+  for (let n = el; n && n !== batas.parentNode; n = n.parentElement) {
+    const st = getComputedStyle(n), oy = st.overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && n.scrollHeight > n.clientHeight + 1) {
+      if (dy < 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) return true;   // jari naik → isi turun
+      if (dy > 0 && n.scrollTop > 0) return true;
+    }
+    if (n === batas) break;
+  }
+  return false;
+}
+function kunciGulir() {
+  if (gulirTerkunci) return; gulirTerkunci = true;
+  document.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { sentuhY = e.touches[0].clientY; sentuhX = e.touches[0].clientX; arahSentuh = ''; } }, { passive: true, capture: true });
+  document.addEventListener('touchmove', (e) => {
+    const sh = document.getElementById('pilSh') || document.getElementById('sheet'); if (!sh || sh.classList.contains('lapside') || e.touches.length !== 1) return;
+    const t = e.touches[0], dy = t.clientY - sentuhY, dx = t.clientX - sentuhX;
+    if (!arahSentuh) { if (Math.abs(dy) < 3 && Math.abs(dx) < 3) return; arahSentuh = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'; }
+    if (!sh.contains(e.target)) { if (e.cancelable) e.preventDefault(); return; }
+    if (arahSentuh === 'x') return;   // geser ke samping (tabel lebar, deretan pilihan) tetap jalan
+    const step = t.clientY - (kunciGulir.yLalu ?? sentuhY); kunciGulir.yLalu = t.clientY;
+    if (!bisaGulir(e.target, step || dy, sh) && e.cancelable) e.preventDefault();
+  }, { passive: false, capture: true });
+  document.addEventListener('touchend', () => { kunciGulir.yLalu = null; }, { passive: true, capture: true });
+  // roda tetikus / touchpad di atas panel tengah (laptop): jangan menggulir halaman di belakang
+  document.addEventListener('wheel', (e) => {
+    const sh = document.getElementById('pilSh') || document.getElementById('sheet'); if (!sh || sh.classList.contains('lapside') || sh.classList.contains('side') || !sh.contains(e.target)) return;
+    if (!bisaGulir(e.target, -e.deltaY, sh) && e.cancelable) e.preventDefault();
+  }, { passive: false, capture: true });
 }
 /** 3.27: panel bawah (HP) bisa ditutup dengan digeser ke bawah dari garis atas / bagian atas panel. */
 function geserTutup(sh, bd) {
@@ -304,7 +342,7 @@ function pilihSheet(inp) {
     <input class="input" id="pilQ" placeholder="Cari atau ketik nama…" autocomplete="off" value="">
     <div class="pilih-list" id="pilL"></div>
     <div class="row2" style="margin-top:12px"><button class="btn" data-pa="tutup">Batal</button><button class="btn" data-pa="kosong" ${cur ? '' : 'disabled'}>Kosongkan</button></div>`;
-  document.body.append(bd, sh);
+  document.body.append(bd, sh); kunciGulir();   // 3.28-p1
   const q = sh.querySelector('#pilQ'), L = sh.querySelector('#pilL');
   const draw = () => {
     const k = q.value.trim().toLowerCase();

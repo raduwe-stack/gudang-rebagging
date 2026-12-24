@@ -748,4 +748,7 @@ html[data-theme="dark"] .sukses-kartu { color: #2ee59d; }
 .toast-urung .sisa { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #F39A1E; }
 .sheet.seret { transition: none !important; animation: none !important; }
 @media (max-width: 1023px) { .sheet .grab { width: 56px; height: 6px; cursor: grab; touch-action: none; } }
+html.sheet-buka, html.sheet-buka body { overscroll-behavior-y: none; }
+.sheet { overscroll-behavior: contain; }
+.backdrop { touch-action: none; }
 @media (prefers-reduced-motion: reduce) { .goyang, .nyala, .skel, .ck circle, .ck path { animation-duration: .01ms !important; } .ck circle, .ck path { stroke-dashoffset: 0; } }

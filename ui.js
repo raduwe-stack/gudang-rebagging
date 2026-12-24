@@ -158,32 +158,35 @@ function openSheet(html, onMount) {
   bd.onclick = closeSheet;
   document.body.append(bd, sh);
   geserTutup(sh, bd);
+  document.documentElement.classList.add('sheet-buka');   // 3.27-p1: tanpa tarik-untuk-muat-ulang selama panel terbuka
   if (onMount) onMount(sh);
   moreAll(sh);   // 3.16
   return sh;
 }
 /** 3.27: panel bawah (HP) bisa ditutup dengan digeser ke bawah dari garis atas / bagian atas panel. */
 function geserTutup(sh, bd) {
-  let y0 = null, dy = 0, id = null;
-  sh.addEventListener('pointerdown', (e) => {
-    if (innerWidth >= 1024 || e.button > 0) return;
-    const atas = e.clientY - sh.getBoundingClientRect().top < 48;
-    if (!(e.target.closest('.grab') || (atas && sh.scrollTop <= 0 && !e.target.closest('input,select,textarea,button,a')))) return;
-    y0 = e.clientY; dy = 0; id = e.pointerId; sh.classList.add('seret');
-    try { sh.setPointerCapture(id); } catch (x) { /* */ }
-  });
-  sh.addEventListener('pointermove', (e) => {
-    if (y0 == null || e.pointerId !== id) return;
-    dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; bd.style.opacity = String(Math.max(0.15, 1 - dy / 320));
-  });
+  // 3.27-p1: garis DAN bagian atas panel (judul) bisa digeser; sentuhan dipegang sendiri (bukan diambil browser),
+  // jadi tidak memicu tarik-untuk-muat-ulang. Isi panel yang panjang tetap bisa digulir.
+  let y0 = null, dy = 0, tahanKlik = false;
+  const zona = (t, y) => innerWidth < 1024 && (t.closest('.grab') || (y - sh.getBoundingClientRect().top < 72 && sh.scrollTop <= 0 && !t.closest('input,select,textarea')));
+  const mulai = (y) => { y0 = y; dy = 0; sh.classList.add('seret'); };
+  const gerak = (y) => { dy = Math.max(0, y - y0); sh.style.transform = `translateY(${dy}px)`; bd.style.opacity = String(Math.max(0.15, 1 - dy / 320)); };
   const lepas = () => {
     if (y0 == null) return; y0 = null; sh.classList.remove('seret');
-    if (dy > 90) { sh.style.transition = 'transform .2s'; sh.style.transform = 'translateY(110%)'; setTimeout(() => { if ($('#sheet') === sh) closeSheet(); }, 180); }
+    if (dy > 8) { tahanKlik = true; setTimeout(() => { tahanKlik = false; }, 350); }
+    if (dy > 80) { sh.style.transition = 'transform .2s'; sh.style.transform = 'translateY(110%)'; setTimeout(() => { if ($('#sheet') === sh) closeSheet(); }, 180); }
     else { sh.style.transform = ''; bd.style.opacity = ''; }
   };
-  sh.addEventListener('pointerup', lepas); sh.addEventListener('pointercancel', lepas);
+  sh.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && zona(e.target, e.touches[0].clientY)) mulai(e.touches[0].clientY); }, { passive: true });
+  sh.addEventListener('touchmove', (e) => { if (y0 == null) return; e.preventDefault(); gerak(e.touches[0].clientY); }, { passive: false });
+  sh.addEventListener('touchend', lepas); sh.addEventListener('touchcancel', lepas);
+  sh.addEventListener('click', (e) => { if (tahanKlik) { e.preventDefault(); e.stopPropagation(); tahanKlik = false; } }, true);   // seret di atas tombol bukan klik
+  // mouse (laptop kecil / uji)
+  const mm = (e) => { if (y0 != null) gerak(e.clientY); }, mu = () => { removeEventListener('mousemove', mm); removeEventListener('mouseup', mu); lepas(); };
+  sh.addEventListener('mousedown', (e) => { if (e.button === 0 && zona(e.target, e.clientY)) { mulai(e.clientY); e.preventDefault(); addEventListener('mousemove', mm); addEventListener('mouseup', mu); } });
+  bd.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });   // geser di area gelap tidak memuat ulang
 }
-function closeSheet() { $('#sheet')?.remove(); $('#sheetBd')?.remove(); document.body.classList.remove('lap-open'); }
+function closeSheet() { $('#sheet')?.remove(); $('#sheetBd')?.remove(); document.body.classList.remove('lap-open'); document.documentElement.classList.remove('sheet-buka'); }
 
 function confirmSheet(title, text, okLabel = 'Ya', danger = false) {
   return new Promise((resolve) => {

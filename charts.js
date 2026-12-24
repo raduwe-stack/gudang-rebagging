@@ -71,6 +71,19 @@ const Charts = (() => {
       <text x="50%" y="64%" class="ax" text-anchor="middle">${esc(label)}</text></svg>`;
   }
 
+  /** 3.29: setengah lingkaran. v = 0..1 (boleh > 1). Merah < 80%, kuning 80–94%, hijau 95–100%, emas > 100%. */
+  let gid = 0;
+  function gauge(v, { besar = false } = {}) {
+    const p = Math.max(0, Math.min(v, 1)), w = v > 1 + 1e-9 ? 'emas' : v < 0.8 ? 'bad' : v < 0.95 ? 'warn' : 'ok', id = 'gEm' + (++gid);
+    const arc = 'M20,100 A80,80 0 0 1 180,100';
+    return `<svg class="gauge ${w}${besar ? ' besar' : ''}" viewBox="0 0 200 108" aria-hidden="true">
+      <defs><linearGradient id="${id}" x1="0" x2="1"><stop offset="0" stop-color="#b8860b"/><stop offset=".5" stop-color="#f7d76b"/><stop offset="1" stop-color="#c99712"/></linearGradient></defs>
+      <path d="${arc}" class="g-bg" pathLength="100"/>
+      <path d="${arc}" class="g-fg" pathLength="100" style="--p:${(p * 100).toFixed(1)}" ${w === 'emas' ? `stroke="url(#${id})"` : ''}/>
+      <g class="g-jarum" style="--r:${(-90 + p * 180).toFixed(1)}deg"><line x1="100" y1="100" x2="100" y2="42"/><circle cx="100" cy="100" r="7"/></g></svg>`;
+  }
+  const warnaCapai = (v) => (v > 1 + 1e-9 ? 'emas' : v < 0.8 ? 'bad' : v < 0.95 ? 'warn' : 'ok');
+
   /** Batang horizontal (HTML). items: [{label, value, sub?}] */
   function hbars(items, { unit = 'kg', max: maxIn } = {}) {
     const max = maxIn || Math.max(1, ...items.map((i) => i.value));
@@ -79,5 +92,5 @@ const Charts = (() => {
       <b class="hb-v">${unit === 'ton' ? fmt.ton(i.value) : fmt.num(i.value)}</b></div>${i.sub ? `<div class="hb-s">${i.sub}</div>` : ''}`).join('')}</div>`;
   }
 
-  return { bars, line, ring, hbars };
+  return { bars, line, ring, hbars, gauge, warnaCapai };
 })();

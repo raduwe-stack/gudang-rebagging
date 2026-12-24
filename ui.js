@@ -136,6 +136,17 @@ function cariKosong() {
     .find((x) => x.offsetParent !== null && !String(x.value || '').trim());
   if (el) salahKolom(el);
 }
+/** 3.29: tombol kirim/Final: langsung terkunci (tidak bisa ditekan dua kali), berputar sebentar, lalu hijau "✓ teks". */
+function tombolBeres(btn, teks, lama = 550) {
+  if (!btn || btn.disabled) return Promise.resolve(false);
+  btn.disabled = true; btn.style.minWidth = btn.offsetWidth + 'px';
+  btn.classList.add('tb-proses'); btn.innerHTML = '<span class="tb-spin"></span>';
+  return new Promise((ok) => setTimeout(() => {
+    btn.classList.remove('tb-proses'); btn.classList.add('tb-beres');
+    btn.innerHTML = `<svg class="tb-ck" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>${esc(teks)}`;
+    setTimeout(() => ok(true), lama);
+  }, 300));
+}
 /** 3.27: centang bergerak untuk aksi penting (laporan terkirim / Final, kedatangan, input produksi). */
 function sukses(teks) {
   $('#suksesOv')?.remove();

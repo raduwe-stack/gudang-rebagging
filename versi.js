@@ -8,6 +8,12 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.29', tgl: '2026-12-24', jenis: 'Tampilan', isi: [
+    'Angka merah di menu: Master melihat jumlah laporan yang menunggu Final (Laporan) dan batch menunggu QC (Produksi & QC, di HP lewat tombol Menu). Admin melihat jumlah laporan yang dikembalikan. Angka berdenyut sekali saat bertambah dan hilang bila 0.',
+    'Tombol Kirim laporan dan Final langsung terkunci saat ditekan, berputar sebentar, lalu berubah hijau "✓ Terkirim" / "✓ Final", jadi tidak terkirim dua kali.',
+    'Setengah lingkaran untuk Pencapaian target (Dashboard) dan Total Final Skor (KPI): merah di bawah 80%, kuning 80–94%, hijau 95–100%, emas di atas 100% dengan keterangan "▲ x% di atas target".',
+    'Detail laporan menampilkan langkah Draft → Terkirim → Final; laporan yang dikembalikan kembali ke langkah pertama dengan tanda merah.',
+  ] },
   { v: '3.28.1', tgl: '2026-12-24', jenis: 'Fitur', isi: [
     'Dashboard (Master & Captain): kotak "Per tim" diganti "Per anggota". Hanya tim Rebagging, diurutkan menurut rata-rata hasil per hari kerja. Hasil tiap orang = hasil tim dibagi rata jumlah anggota hari itu; losses tidak dihitung per orang.',
     'Dashboard: "Hasil per produk" dan "Per anggota" menampilkan 4 terbesar dan baris "Lainnya". Tombol "Lihat semua" membuka daftar lengkap dengan pencarian (anggota juga bisa diurutkan menurut rata-rata, total, atau nama).',

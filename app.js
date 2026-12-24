@@ -127,17 +127,46 @@ const App = (() => {
       right.map(link).join('') +
       `<a href="javascript:void 0" id="mobMenu" class="${inMob ? '' : 'active'}">${icon('list')}<span>Menu</span></a>`;
     $('#mobMenu')?.addEventListener('click', openMenu);
+    pasangLencana();   // 3.29
     $('#fab')?.addEventListener('click', openInputMenu);
     $('#sideInput')?.addEventListener('click', openInputMenu);
     const u = ctx.user;
     $('#avatar').innerHTML = u.picture ? `<img src="${esc(u.picture)}" alt="">` : esc((u.nama || '?')[0].toUpperCase());
   }
 
+  /** 3.29: angka merah = pekerjaan yang menunggu peran ini.
+      Master: Laporan = Terkirim belum Final; Produksi & QC = batch menunggu QC. Admin: Laporan = dikembalikan Master.
+      Di HP, menu yang tidak ada di menu bawah dijumlahkan ke tombol Menu. Angka berdenyut sekali saat bertambah. */
+  let lencanaLalu = {}, lencanaKini = {};
+  async function hitungLencana() {
+    const p = ctx.user?.peran, n = {};
+    if (p !== 'MASTER' && p !== 'ADMIN') return n;
+    const t = await DB.tables(p === 'MASTER' ? ['laporan', 'produksi', 'batchDiambil', 'riwayatQc'] : ['laporan']);
+    const dg = (l) => String(l.Status).toLowerCase() === 'diganti', final = (l) => String(l.Rekap).toLowerCase() === 'direkap';
+    if (p === 'MASTER') {
+      n.laporan = t.laporan.filter((l) => !dg(l) && !final(l) && l.Status !== 'Draft' && l.Status !== 'Dikembalikan' && !String(l.SumberLama || '').trim()).length;
+      n.produksi = Data.batches(t).filter((b) => b.status === 'Menunggu QC').length;
+    } else n.laporan = t.laporan.filter((l) => !dg(l) && l.Status === 'Dikembalikan' && (!ctx.user.nama || l.Foreman === ctx.user.nama)).length;
+    return n;
+  }
+  const lencanaHtml = (v, cls = '') => (v > 0 ? `<span class="lencana ${cls}">${v > 99 ? '99+' : v}</span>` : '');
+  async function pasangLencana() {
+    let n; try { n = await hitungLencana(); } catch (e) { return; }
+    lencanaKini = n;
+    const naik = (k) => (lencanaLalu[k] != null && n[k] > lencanaLalu[k] ? 'naik' : '');
+    $$('#sidebar a[href^="#/"]').forEach((a) => { const k = a.getAttribute('href').slice(2); a.querySelector('.lencana')?.remove(); if (n[k]) a.insertAdjacentHTML('beforeend', lencanaHtml(n[k], naik(k))); });
+    const diBawah = new Set();
+    $$('#bottomnav a[href^="#/"]').forEach((a) => { const k = a.getAttribute('href').slice(2); diBawah.add(k); a.querySelector('.lencana')?.remove(); if (n[k]) a.insertAdjacentHTML('beforeend', lencanaHtml(n[k], naik(k))); });
+    const sisa = Object.keys(n).filter((k) => !diBawah.has(k)).reduce((s, k) => s + (n[k] || 0), 0), m = $('#mobMenu');
+    if (m) { m.querySelector('.lencana')?.remove(); const sl = Object.keys(lencanaLalu).filter((k) => !diBawah.has(k)).reduce((s, k) => s + (lencanaLalu[k] || 0), 0); if (sisa) m.insertAdjacentHTML('beforeend', lencanaHtml(sisa, Object.keys(lencanaLalu).length && sisa > sl ? 'naik' : '')); }
+    lencanaLalu = n;
+  }
+
   /** Menu lengkap untuk HP (bottom nav hanya memuat 4 menu utama). */
   function openMenu() {
     const route = currentRoute();
     openSheet(`<h3>Menu</h3><div class="menu-grid">${NAV.filter(can).map((n) => n.sec ? `<div class="sec">${n.sec}</div>`
-      : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(lbl(n))}</span></a>`).join('')}</div>
+      : `<a href="#/${n.id}" class="${route === n.id ? 'active' : ''}">${icon(n.icon)}<span>${esc(lbl(n))}</span>${lencanaHtml(lencanaKini[n.id])}</a>`).join('')}</div>
       <p class="small muted" style="text-align:center;margin:10px 0 0">v${esc(APP_BUILD)}</p>`, (sh) => {
       sh.onclick = (e) => { if (e.target.closest('a')) closeSheet(); };
     });

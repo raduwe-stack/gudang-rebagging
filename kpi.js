@@ -186,8 +186,8 @@ const Kpi = (() => {
       </div></div>
       ${badBobot ? `<div class="banner" style="margin-top:12px">${icon('alert')} Total bobot KPI ${pctS(S.bobot)} (seharusnya 100%). Atur di tab Target &amp; KPI.</div>` : ''}
       <div class="grid two" style="margin:12px 0">
-        <div class="card" style="display:flex;align-items:center;gap:16px">${Charts.ring(S.totMid, 'Mid-Year', 130)}<div><div class="muted small">Total Final Skor Mid-Year</div><div class="stat-big">${pctS(S.totMid)}</div><div class="small muted">Januari–Juni ${st.year}</div></div></div>
-        <div class="card" style="display:flex;align-items:center;gap:16px">${Charts.ring(S.totEnd, 'End-Year', 130)}<div><div class="muted small">Total Final Skor End-Year</div><div class="stat-big">${pctS(S.totEnd)}</div><div class="small muted">Januari–Desember ${st.year}</div></div></div>
+        <div class="card skor-g"><div class="gw">${Charts.gauge(S.totMid)}</div><div><div class="muted small">Total Final Skor Mid-Year</div><div class="stat-big g-${Charts.warnaCapai(S.totMid)}">${pctS(S.totMid)}</div><div class="small muted">Januari–Juni ${st.year}</div></div></div>
+        <div class="card skor-g"><div class="gw">${Charts.gauge(S.totEnd)}</div><div><div class="muted small">Total Final Skor End-Year</div><div class="stat-big g-${Charts.warnaCapai(S.totEnd)}">${pctS(S.totEnd)}</div><div class="small muted">Januari–Desember ${st.year}</div></div></div>
       </div>
       <div class="card kpi-actions">${ro ? '' : `<button class="btn sm" data-act="lock">${icon('check')} Kunci nilai otomatis</button>`}<button class="btn sm" data-act="print">${icon('list')} Cetak / PDF</button>
         ${ro ? '' : '<span class="small muted">Ketuk sel bulan untuk mengisi nilai manual.</span>'}</div>

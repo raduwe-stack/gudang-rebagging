@@ -760,7 +760,7 @@ const Forms = (() => {
           <div class="small" style="margin:8px 0">Total bahan <b>${fmt.kg(T.b)}</b> · hasil <b>${fmt.kg(T.h)}</b> · losses <b>${fmt.pct(T.pct, 3)}</b> · ${T.orang} orang</div>
           <div class="row2"><button class="btn" data-a="no">Kembali edit</button><button class="btn primary" data-a="ok">${st._final ? 'Simpan' : 'Kirim laporan'}</button></div>`, (sh) => {
           sh.querySelector('[data-a=no]').onclick = () => { closeSheet(); resolve(false); };
-          sh.querySelector('[data-a=ok]').onclick = () => { closeSheet(); resolve(true); };
+          sh.querySelector('[data-a=ok]').onclick = async (e) => { if (!(await tombolBeres(e.currentTarget, st._final ? 'Tersimpan' : 'Terkirim'))) return; closeSheet(); resolve(true); };   // 3.29
         });
       });
     }

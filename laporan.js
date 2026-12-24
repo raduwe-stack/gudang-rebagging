@@ -216,6 +216,7 @@ const Lap = (() => {
 
     openSheet(`<h3>Laporan ${fmt.date(tgl)}</h3>
       <p class="small muted">${esc(l.Foreman || '-')}${l.Divisi ? ' · ' + esc(l.Divisi) : ''} · ${esc(l.IDLaporan)} ${Views.statusBadge(l)}</p>
+      ${langkah(l)}
       ${tabs}<div class="lap-wrap">${timHtml || emptyState('clipboard', 'Tidak ada rincian tim', '')}</div>
       ${tims.length > 1 ? `<div class="tim-nav"><button class="btn sm" data-pgn="-1">← Sebelumnya</button><span class="small muted" id="pgInfo">Tim 1 dari ${tims.length}</span><button class="btn sm" data-pgn="1">Berikutnya →</button></div>` : ''}
       <div class="lap-total"><span>Total bahan <b>${fmt.num(B)}</b></span><span>Hasil <b>${fmt.num(H)}</b></span><span>Losses <b>${fmt.num(B - H + EX)}</b> · ${fmt.pct(B ? (B - H + EX) / B : 0, 3)}</span>${EX > 0.001 ? `<span>Excess / saldo <b>${fmt.num(EX)}</b></span>` : ''}</div>
@@ -241,11 +242,23 @@ const Lap = (() => {
         if (e.target.closest('[data-a=cetak]')) { closeSheet(); return Pdf.laporan(l.IDLaporan); }   // 3.17: satu PDF per laporan
         if (e.target.closest('[data-a=kembali]')) return kembalikan(l);
         if (e.target.closest('[data-a=setuju]')) {
-          await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Final laporan ${fmt.date(tgl)}`);
+          const bt = e.target.closest('[data-a=setuju]'); if (bt.disabled) return;
+          const anim = tombolBeres(bt, 'Final');   // 3.29: terkunci seketika, tidak bisa Final dua kali
+          await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Final laporan ${fmt.date(tgl)}`); await anim;
           closeSheet(); sukses('Laporan Final'); App.refreshView();   // 3.27
         }
       });
     });
+  }
+
+  /** 3.29: langkah laporan Draft → Terkirim → Final. Dikembalikan = kembali ke Draft dengan tanda. */
+  function langkah(l) {
+    if (String(l.SumberLama || '').trim()) return '';
+    const final = String(l.Rekap).toLowerCase() === 'direkap', balik = l.Status === 'Dikembalikan';
+    const k = final ? 3 : balik || l.Status === 'Draft' ? 0 : 1;
+    const ck = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
+    return `<div class="langkah${balik ? ' balik' : ''}" role="img" aria-label="Status laporan: ${balik ? 'dikembalikan' : ['Draft', 'Terkirim', 'Final', 'Final'][k]}">${['Draft', 'Terkirim', 'Final'].map((t, i) =>
+      `<div class="lk ${i < k ? 'done' : i === k ? 'kini' : ''}" style="--i:${i}"><div class="bul">${i < k ? ck : i + 1}</div>${i === 0 && balik ? 'Dikembalikan' : t}</div>`).join('')}</div>`;
   }
 
   // ================================================================ EDIT (3.3.0, khusus Master)

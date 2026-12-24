@@ -8,6 +8,15 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.27', tgl: '2026-12-24', jenis: 'Tampilan', isi: [
+    'Daftar panjang: baris ringkas (status, jumlah, total) menempel di atas saat digulir di Produksi & QC dan Laporan. Tombol bulat ↑ muncul untuk kembali ke atas, dan layar tidak lagi melompat ke atas saat data diperbarui atau setelah menyimpan.',
+    'Kerangka abu-abu berkilau tampil saat halaman sedang dimuat, bukan layar kosong.',
+    'Centang bergerak saat laporan dikirim, laporan dijadikan Final, kedatangan disimpan, dan produksi disimpan.',
+    'Kolom yang salah atau belum diisi kini berwarna merah, bergoyang, dan layar bergeser ke kolom itu.',
+    'Baris yang baru diubah menyala kuning sebentar, jadi terlihat mana yang berubah.',
+    'Hapus batch dan hapus kedatangan bisa diurungkan selama 5 detik lewat tombol Urungkan. Penghapusan baru dikirim ke server setelah 5 detik.',
+    'Di HP, panel bawah (rincian batch, laporan, dan lainnya) bisa ditutup dengan digeser ke bawah.',
+  ] },
   { v: '3.26', tgl: '2026-12-23', jenis: 'Fitur', isi: [
     'Stiker lapangan otomatis per batch dari jenis produk dan hasil QC: sak bekas + QC pass = SBH, sak bekas + reject = SBM, FG + pass = FGH, FG + reject = FGM. Curah dan batch yang menunggu QC tidak memakai stiker.',
     'Stiker bisa diubah bila stiker di sak berbeda: Admin di pilih batch laporan harian, Master di laporan atau rincian batch. Keterangan wajib (mis. "Stiker di sak SBH"), dan perubahan berlaku untuk seluruh batch. Laporan dan rincian batch menampilkan tanda "diubah", stiker awal, keterangan, dan nama yang mengubah. Status QC, stok, hasil, losses, dan KPI tidak berubah.',

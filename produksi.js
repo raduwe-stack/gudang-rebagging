@@ -118,7 +118,7 @@ const Prod = (() => {
           <div class="field"><label>Jenis hasil</label><select class="input" data-f="jenis"><option value="">Semua</option>${Object.entries(Data.JENIS).map(([k, v]) => `<option value="${k}" ${f.jenis === k ? 'selected' : ''}>${esc(v.short)}</option>`).join('')}</select></div>
           <div class="field"><label>Stiker lapangan</label><select class="input" data-f="stiker"><option value="">Semua</option>${['SBH', 'SBM', 'FGH', 'FGM'].map((s) => `<option ${f.stiker === s ? 'selected' : ''}>${s}</option>`).join('')}<option value="BEDA" ${f.stiker === 'BEDA' ? 'selected' : ''}>Beda dengan QC lab</option></select></div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 10px"><span class="small muted">${list.length} batch · ${SIAP ? 'sisa ' + fmt.ton(list.reduce((s, b) => s + b.sisa, 0)) : fmt.ton(list.reduce((s, b) => s + b.qtt, 0))}</span>
+        <div class="lekat" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 10px"><span class="small muted">${SIAP ? 'Siap rebagging · ' : f.status ? esc(f.status) + ' · ' : ''}${list.length} batch · ${SIAP ? 'sisa ' + fmt.ton(list.reduce((s, b) => s + b.sisa, 0)) : fmt.ton(list.reduce((s, b) => s + b.qtt, 0))}</span>
           ${isMaster() && list.length ? `<button class="btn sm ${pilihMode ? 'primary' : ''}" data-act="pilih">${pilihMode ? 'Selesai memilih' : 'Pilih'}</button>` : ''}</div>
         ${pilihMode && isMaster() && list.length ? `<div class="field"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sbAll" style="width:18px;height:18px"> Pilih semua (${Math.min(list.length, 300)})</label></div>` : ''}
         ${list.length ? `<div class="list">${list.slice(0, 300).map((b) => row(b, pilihMode && isMaster(), 'sb-cb')).join('')}</div>` : emptyState('search', 'Tidak ada batch', 'Ubah filter tanggal atau pencarian.')}
@@ -265,8 +265,8 @@ const Prod = (() => {
       $('#mhOk', sh).onclick = async () => {
         if (!ikut.length) return toast('Tidak ada batch yang bisa dihapus', 'bad');
         const al = $('#mhAl', sh).value.trim();
-        for (const b of ikut) await Sync.enqueue('produksi_hapus', { IDBatch: b.id, Alasan: al }, `Hapus batch ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
-        closeSheet(); toast(`${ikut.length} batch ditandai dihapus`, 'ok'); App.refreshView();
+        const its = []; for (const b of ikut) its.push(await Sync.enqueue('produksi_hapus', { IDBatch: b.id, Alasan: al }, `Hapus batch ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`, { tunda: TUNDA_HAPUS }));
+        closeSheet(); toastUrungkan(`${ikut.length} batch ditandai dihapus`, its); App.refreshView();
       };
     });
   }
@@ -635,8 +635,8 @@ const Prod = (() => {
       <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary danger" id="hOk">Hapus</button></div>`, (sh) => {
       $('#hOk', sh).onclick = async () => {
         const al = $('#hAl', sh).value.trim();
-        await Sync.enqueue('produksi_hapus', { IDBatch: b.id, Alasan: al }, `Hapus batch ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`);
-        closeSheet(); toast('Batch ditandai dihapus', 'ok'); App.refreshView();
+        const it = await Sync.enqueue('produksi_hapus', { IDBatch: b.id, Alasan: al }, `Hapus batch ${b.produk} ${fmt.date(b.tanggal)} ${b.sl}`, { tunda: TUNDA_HAPUS });
+        closeSheet(); toastUrungkan('Batch ditandai dihapus', [it]); App.refreshView();
       };
     });
   }
@@ -770,7 +770,7 @@ const Prod = (() => {
       if (a.dataset.act === 'save') {
         if (!st.Tanggal) return toast('Tanggal wajib diisi', 'bad');
         const bad = st.baris.findIndex((b) => !String(b.Produk).trim() || !(toNum(b.Qtt) > 0));
-        if (bad >= 0) return toast(`Baris ${bad + 1}: produk dan Qtt wajib diisi`, 'bad');
+        if (bad >= 0) { const bb = st.baris[bad]; return salahKolom(el.querySelector(`[data-b="${bad}"][data-f="${String(bb.Produk).trim() ? 'Qtt' : 'Produk'}"]`), `Baris ${bad + 1}: produk dan Qtt wajib diisi`); }   // 3.27
         const badRef = st.baris.findIndex((b) => b.rework && !refsOf(b).length);
         if (badRef >= 0) return toast(`Baris ${badRef + 1}: pilih batch reject asal`, 'bad');
         // peringatan seperti aplikasi A: data ganda & Qtt bukan kelipatan 25 (tidak untuk curah)
@@ -790,7 +790,7 @@ const Prod = (() => {
           Qtt: toNum(b.Qtt), QC: b.QC, RefBatch: b.rework ? refsOf(b).join(',') : '', Keterangan: b.Keterangan, Peringatan: (b._w || []).length ? 'Tetap disimpan meski ada peringatan: ' + b._w.join('; ') : '' })) };
         await Sync.enqueue('produksi', data, `Produksi ${fmt.date(st.Tanggal)} · ${data.baris.length} batch · ${fmt.kg(data.baris.reduce((s, b) => s + b.Qtt, 0))}`);
         await DB.kv('draft_produksi', null);
-        toast(navigator.onLine ? 'Produksi disimpan dan sedang dikirim' : 'Tersimpan di HP. Akan dikirim saat ada sinyal', 'ok');
+        if (navigator.onLine) sukses('Produksi disimpan'); else toast('Tersimpan di HP. Akan dikirim saat ada sinyal', 'ok');   // 3.27
         location.hash = '#/produksi?tab=qc';
       }
     };
@@ -929,7 +929,7 @@ const Prod = (() => {
           <div class="field"><label>Alasan <span class="muted">(opsional)</span></label><input class="input" id="khAl"></div>
           <div class="row2"><button class="btn" onclick="closeSheet()">Batal</button><button class="btn primary danger" id="khOk">Hapus</button></div>`, (s2) => {
           $('#khOk', s2).onclick = async () => { const al = $('#khAl', s2).value.trim();
-            await Sync.enqueue('kedatangan_hapus', { ID: id, Alasan: al }, `Hapus kedatangan ${k.ID}`); closeSheet(); toast('Ditandai dihapus', 'ok'); App.refreshView(); };
+            const it = await Sync.enqueue('kedatangan_hapus', { ID: id, Alasan: al }, `Hapus kedatangan ${k.ID}`, { tunda: TUNDA_HAPUS }); closeSheet(); toastUrungkan('Kedatangan ditandai dihapus', [it]); App.refreshView(); };
         });
       };
     });

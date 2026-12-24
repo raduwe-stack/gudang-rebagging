@@ -89,14 +89,63 @@ const icon = (name, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-
 
 // ---------------------------------------------------------------- toast
 function toast(msg, type = '', action) {
+  if (type === 'bad' && /^Isi |wajib/i.test(msg)) cariKosong();   // 3.27: kolom kosong yang dimaksud ikut bergoyang
   const el = document.createElement('div');
-  el.className = 'toast ' + type;
+  el.className = 'toast ' + (type === 'bad-x' ? 'bad' : type);
   el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action.label)}</button>` : ''}`;
   if (action) el.querySelector('button').onclick = () => { action.fn(); el.remove(); };
   const wrap = $('#toasts');
   wrap.appendChild(el);
   while (wrap.children.length > 2) wrap.firstElementChild.remove();   // maks. 2 toast sekaligus
   setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, action ? 8000 : 3200);
+}
+
+/** 3.27: hapus bisa diurungkan 5 detik (item antrean ditunda, baru dikirim setelah 5 detik). */
+const TUNDA_HAPUS = 5000;
+function toastUrungkan(msg, items) {
+  const el = document.createElement('div');
+  el.className = 'toast ok toast-urung';
+  el.innerHTML = `<span>${esc(msg)}</span><button>Urungkan</button><i class="sisa"></i>`;
+  const wrap = $('#toasts'); wrap.appendChild(el);
+  while (wrap.children.length > 2) wrap.firstElementChild.remove();
+  const bar = el.querySelector('.sisa'); requestAnimationFrame(() => { bar.style.transition = `width ${TUNDA_HAPUS}ms linear`; bar.style.width = '0'; });
+  const tutup = () => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); };
+  const tm = setTimeout(tutup, TUNDA_HAPUS - 150);
+  el.querySelector('button').onclick = async () => {
+    clearTimeout(tm); el.remove();
+    let n = 0; for (const it of items) if (await Sync.urungkan(it.uuid)) n++;
+    toast(n === items.length ? 'Penghapusan dibatalkan' : n ? `${n} dari ${items.length} dibatalkan, sisanya sudah terkirim` : 'Sudah terkirim, tidak bisa dibatalkan', n ? 'ok' : 'bad-x');
+    App.refreshView();
+  };
+}
+/** 3.27: tandai kolom salah: merah, bergoyang, layar bergeser halus ke kolom itu. */
+function salahKolom(input, pesan) {
+  if (pesan) toast(pesan, 'bad-x');
+  if (!input) return;
+  const f = input.closest('.field') || input;
+  f.classList.remove('goyang'); void f.offsetWidth; f.classList.add('salah', 'goyang');
+  const hapus = () => { f.classList.remove('salah'); input.removeEventListener('input', hapus); input.removeEventListener('change', hapus); };
+  input.addEventListener('input', hapus); input.addEventListener('change', hapus);
+  input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => { try { input.focus({ preventScroll: true }); } catch (e) { /* */ } }, 350);
+}
+/** 3.27: pesan "Isi …/wajib" tanpa kolom yang jelas: kolom kosong pertama di panel (atau halaman) ikut ditandai. */
+function cariKosong() {
+  const root = $('#sheet') || $('#view'); if (!root) return;
+  const el = [...root.querySelectorAll('input.input:not([type=checkbox]):not([type=radio]):not([disabled]):not([readonly]), textarea.input:not([disabled]), select.input:not([disabled])')]
+    .find((x) => x.offsetParent !== null && !String(x.value || '').trim());
+  if (el) salahKolom(el);
+}
+/** 3.27: centang bergerak untuk aksi penting (laporan terkirim / Final, kedatangan, input produksi). */
+function sukses(teks) {
+  $('#suksesOv')?.remove();
+  document.querySelectorAll('#toasts .toast.bad').forEach((t) => t.remove());   // pesan salah sebelumnya tidak relevan lagi
+  const ov = document.createElement('div'); ov.id = 'suksesOv'; ov.className = 'sukses-ov';
+  ov.innerHTML = `<div class="sukses-kartu"><svg class="ck" viewBox="0 0 58 58"><circle cx="29" cy="29" r="26"/><path d="M17 30l8 8 16-17"/></svg><b>${esc(teks)}</b></div>`;
+  document.body.appendChild(ov);
+  requestAnimationFrame(() => ov.classList.add('on'));
+  ov.onclick = () => ov.remove();
+  setTimeout(() => { ov.classList.remove('on'); setTimeout(() => ov.remove(), 250); }, 1500);
 }
 
 // ---------------------------------------------------------------- bottom sheet / modal
@@ -108,9 +157,31 @@ function openSheet(html, onMount) {
   sh.innerHTML = '<div class="grab"></div>' + html;
   bd.onclick = closeSheet;
   document.body.append(bd, sh);
+  geserTutup(sh, bd);
   if (onMount) onMount(sh);
   moreAll(sh);   // 3.16
   return sh;
+}
+/** 3.27: panel bawah (HP) bisa ditutup dengan digeser ke bawah dari garis atas / bagian atas panel. */
+function geserTutup(sh, bd) {
+  let y0 = null, dy = 0, id = null;
+  sh.addEventListener('pointerdown', (e) => {
+    if (innerWidth >= 1024 || e.button > 0) return;
+    const atas = e.clientY - sh.getBoundingClientRect().top < 48;
+    if (!(e.target.closest('.grab') || (atas && sh.scrollTop <= 0 && !e.target.closest('input,select,textarea,button,a')))) return;
+    y0 = e.clientY; dy = 0; id = e.pointerId; sh.classList.add('seret');
+    try { sh.setPointerCapture(id); } catch (x) { /* */ }
+  });
+  sh.addEventListener('pointermove', (e) => {
+    if (y0 == null || e.pointerId !== id) return;
+    dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; bd.style.opacity = String(Math.max(0.15, 1 - dy / 320));
+  });
+  const lepas = () => {
+    if (y0 == null) return; y0 = null; sh.classList.remove('seret');
+    if (dy > 90) { sh.style.transition = 'transform .2s'; sh.style.transform = 'translateY(110%)'; setTimeout(() => { if ($('#sheet') === sh) closeSheet(); }, 180); }
+    else { sh.style.transform = ''; bd.style.opacity = ''; }
+  };
+  sh.addEventListener('pointerup', lepas); sh.addEventListener('pointercancel', lepas);
 }
 function closeSheet() { $('#sheet')?.remove(); $('#sheetBd')?.remove(); document.body.classList.remove('lap-open'); }
 

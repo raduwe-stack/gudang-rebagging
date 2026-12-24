@@ -27,17 +27,43 @@ const Sync = (() => {
   const listeners = new Set();
   const emit = (e) => listeners.forEach((f) => f(e));
 
-  async function enqueue(type, data, label) {
+  // 3.27: id baris yang baru diubah, supaya baris itu menyala sebentar setelah halaman digambar ulang
+  const baru = new Map(), mulai = new Map();   // id → waktu diubah; id → pertama kali digambar menyala
+  function catatBaru(d) {
+    const now = Date.now();
+    [d && d.IDBatch, d && d.ID, d && d.IDLaporan, ...((d && d.ids) || []), ...((d && d.IDs) || [])].filter(Boolean).forEach((k) => { baru.set(String(k), now); mulai.delete(String(k)); });
+  }
+  /** [id, umur ms]: dipakai selama 1,8 detik supaya gambar ulang berikutnya (jawaban server) tetap menyala. */
+  function ambilBaru() {
+    const now = Date.now(), r = [];
+    for (const [k, t] of [...baru]) {
+      if (now - t > 15000) { baru.delete(k); mulai.delete(k); continue; }
+      if (!mulai.has(k)) mulai.set(k, now);
+      const u = now - mulai.get(k);
+      if (u < 1800) r.push([k, u]); else { baru.delete(k); mulai.delete(k); }
+    }
+    return r;
+  }
+
+  async function enqueue(type, data, label, opt = {}) {
     const user = await DB.kv('user');
     const item = {
       uuid: uuid(), type, data, label: label || type,
       email: user?.email || '', clientTime: new Date().toISOString(),
       status: 'menunggu', tries: 0, createdAt: Date.now()
     };
+    if (opt.tunda) item.tundaHingga = Date.now() + opt.tunda;   // 3.27: hapus bisa diurungkan sebelum dikirim
     await DB.put('outbox', item);
+    catatBaru(data);
     emit({ type: 'queue' });
-    setTimeout(() => run({ refreshData: false }), 100);   // 3.8.2: kirim segera, muat ulang hanya tabel yang berubah
+    setTimeout(() => run({ refreshData: false }), opt.tunda ? opt.tunda + 200 : 100);   // 3.8.2: kirim segera, muat ulang hanya tabel yang berubah
     return item;
+  }
+  /** 3.27: batalkan item yang masih ditunda (Urungkan). true bila berhasil. */
+  async function urungkan(id) {
+    const it = (await DB.all('outbox')).find((x) => x.uuid === id);
+    if (!it || it.status !== 'menunggu' || !(it.tundaHingga > Date.now())) return false;
+    await DB.del('outbox', id); emit({ type: 'queue' }); return true;
   }
 
   async function pending() {
@@ -52,7 +78,7 @@ const Sync = (() => {
     running = true;
     let sent = 0, rejected = 0, error = null;
     try {
-      const items = (await pending()).sort((a, b) => a.createdAt - b.createdAt);
+      const kini = Date.now(), items = (await pending()).filter((x) => !(x.tundaHingga > kini)).sort((a, b) => a.createdAt - b.createdAt);
       if (!diam || items.length) emit({ type: 'start', kirim: items.length });   // 3.8.3: label "Mengirim…" hanya bila memang ada data dikirim
       if (refreshData) lastCek = Date.now();
       let segarIkut = null;   // 3.21.1: data yang berubah ikut di jawaban kirim (tanpa permintaan "Memuat data" terpisah)
@@ -145,7 +171,7 @@ const Sync = (() => {
   }
 
   return {
-    enqueue, run, refresh, pending,
+    enqueue, run, refresh, pending, urungkan, ambilBaru,
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     get running() { return running; },
     start() {

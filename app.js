@@ -163,9 +163,12 @@ const App = (() => {
     return ROUTES[path] ? path : home();
   }
 
+  let lastHash = null;
   async function refreshView(opt) {
     if (!ctx.user) return;
-    const tetap = opt && opt.tetapGulir ? window.scrollY : null;   // saringan diganti: layar tetap di tempat
+    // saringan diganti, atau halaman yang sama digambar ulang (data baru / setelah simpan): layar tetap di tempat (3.27)
+    const samaHal = location.hash === lastHash; lastHash = location.hash;
+    const tetap = (opt && opt.tetapGulir) || samaHal ? window.scrollY : null;
     const route = currentRoute();
     const el = $('#view');
     el.oninput = el.onchange = el.onclick = el.onkeydown = null;
@@ -173,8 +176,30 @@ const App = (() => {
     renderNav();
     const label = NAV.find((n) => n.id === route)?.label || '';
     $('#crumb').classList.remove('hai'); $('#crumb').textContent = 'Sistem Gudang & Rebagging' + (label ? ' › ' + label : '');
-    try { await ROUTES[route](el); moreAll(el); } catch (err) { console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
+    // 3.27: bila halaman lambat digambar, tampilkan kerangka abu-abu (bukan layar kosong)
+    const sk = tetap == null ? setTimeout(() => { el.innerHTML = `<div class="view"><div class="view-head"><h1>${esc(label || '')}</h1></div>${skeleton()}</div>`; }, 160) : null;
+    try { await ROUTES[route](el); clearTimeout(sk); moreAll(el); nyalakan(el); } catch (err) {
+      clearTimeout(sk); console.error(err); el.innerHTML = `<div class="view">${emptyState('alert', 'Halaman gagal dimuat', String(err.message || err))}</div>`; }
     window.scrollTo({ top: tetap == null ? 0 : tetap });
+  }
+
+  /** 3.27: baris yang baru diubah menyala kuning sebentar. */
+  function nyalakan(el) {
+    const ids = Sync.ambilBaru(); if (!ids.length) return;
+    const css = (k) => k.replace(/["\\]/g, '');
+    ids.forEach(([k, u]) => el.querySelectorAll(`[data-batch="${css(k)}"],[data-ked="${css(k)}"],[data-id="${css(k)}"]`).forEach((r) => { r.style.animationDelay = `-${u}ms`; r.classList.add('nyala'); }));
+  }
+  /** 3.27: tombol bulat kembali ke atas di halaman panjang. */
+  function tombolAtas() {
+    const b = document.createElement('button'); b.className = 'ke-atas'; b.id = 'keAtas'; b.setAttribute('aria-label', 'Kembali ke atas');
+    b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+    b.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.body.appendChild(b);
+    let t = 0; window.addEventListener('scroll', () => { if (t) return; t = requestAnimationFrame(() => { t = 0; b.classList.toggle('on', window.scrollY > 700 && !$('#sheet')); }); }, { passive: true });
+    // tinggi judul atas yang menempel → daftar yang menempel berhenti tepat di bawahnya
+    const tb = document.querySelector('.topbar');
+    const ukur = () => { const s = tb ? getComputedStyle(tb) : null; document.documentElement.style.setProperty('--atas', (s && /sticky|fixed/.test(s.position) && s.display !== 'none' ? tb.offsetHeight : 0) + 'px'); };
+    ukur(); if (tb && window.ResizeObserver) new ResizeObserver(ukur).observe(tb); window.addEventListener('resize', ukur);
   }
 
   // ---------------------------------------------------------------- tema terang (A) / gelap (B)
@@ -295,6 +320,7 @@ const App = (() => {
   // ---------------------------------------------------------------- start
   async function start() {
     registerSW();
+    tombolAtas();   // 3.27
     // 3.16: daftar panjang (data-more / data-bln) dipasang otomatis, juga saat halaman menggambar ulang sendiri (ganti tab)
     let moT = null; new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(() => moreAll($('#view')), 0); }).observe($('#view'), { childList: true, subtree: true });
     Auth.setOnLogin(onLogin);

@@ -765,27 +765,30 @@ const Forms = (() => {
       });
     }
 
+    let vPath = null;   // 3.27: kolom yang salah (data-path)
     function validate() {
-      if (!st.Tanggal) return 'Tanggal wajib diisi.';
+      vPath = null; const E = (m, p) => { vPath = p || null; return m; };
+      if (!st.Tanggal) return E('Tanggal wajib diisi.', 'Tanggal');
       if ((st.sortirFG || []).some((x) => toNum(x.Lembar) > 0 && !prodKey(x.Prod || ''))) return 'Sortir sak FG: pilih produk untuk setiap baris yang berisi lembar.';   // 3.23
       if ((st.sortirFG || []).some((x) => toNum(x.Lembar) < 0)) return 'Sortir sak FG tidak boleh negatif.';
-      for (const t of st.tim) {
+      for (const [ti, t] of st.tim.entries()) {
         if (!t.NamaTim) return 'Nama tim belum dipilih.';
         if (isLainTim(t)) {   // 3.8.0
-          if (!String(t.PekerjaanTim || '').trim()) return `Tim ${t.NamaTim}: isi nama pekerjaannya.`;
+          if (!String(t.PekerjaanTim || '').trim()) return E(`Tim ${t.NamaTim}: isi nama pekerjaannya.`, `tim.${ti}.PekerjaanTim`);
           if (!t.bagian.some((g) => g.orang.length)) return `Tim ${t.NamaTim}: personel hadir belum dipilih.`;
           continue;
         }
-        for (const g of t.bagian) {
+        for (const [gi, g] of t.bagian.entries()) {
           if (!g.orang.length && Data.divisiOf(t) === Data.UTAMA) return `Tim ${t.NamaTim}: personel hadir belum dipilih.`;
-          for (const k of g.blok) {
-            if (!k.Produk.trim()) return `Tim ${t.NamaTim}: produk belum diisi.`;
-            if (toNum(k.QttBahan) <= 0) return `Tim ${t.NamaTim}: bahan ${k.Produk} harus > 0.`;
+          for (const [ki, k] of g.blok.entries()) {
+            const p = `tim.${ti}.bagian.${gi}.blok.${ki}`;
+            if (!k.Produk.trim()) return E(`Tim ${t.NamaTim}: produk belum diisi.`, `${p}.Produk`);
+            if (toNum(k.QttBahan) <= 0) return E(`Tim ${t.NamaTim}: bahan ${k.Produk} harus > 0.`, `${p}.QttBahan`);
             const ex = blokCalc(k).ex;   // 3.13.1: excess boleh, keterangan wajib
-            if (ex && !String(k.KetExcess || '').trim()) return `Tim ${t.NamaTim}: hasil ${k.Produk} lebih ${fmt.kg(ex)} dari bahan. Isi keterangan excess.`;
-            if (toNum(k.SisaSimpan) < 0) return `Tim ${t.NamaTim}: disimpan ${k.Produk} tidak boleh negatif.`;
-            if (ex && toNum(k.SisaSimpan)) return `Tim ${t.NamaTim}: hasil ${k.Produk} excess, disimpan harus 0.`;
-            if (!ex && toNum(k.QttHasil) + toNum(k.SisaSimpan) > toNum(k.QttBahan) + 0.001) return `Tim ${t.NamaTim}: hasil + disimpan ${k.Produk} melebihi bahan.`;
+            if (ex && !String(k.KetExcess || '').trim()) return E(`Tim ${t.NamaTim}: hasil ${k.Produk} lebih ${fmt.kg(ex)} dari bahan. Isi keterangan excess.`, `${p}.KetExcess`);
+            if (toNum(k.SisaSimpan) < 0) return E(`Tim ${t.NamaTim}: disimpan ${k.Produk} tidak boleh negatif.`, `${p}.SisaSimpan`);
+            if (ex && toNum(k.SisaSimpan)) return E(`Tim ${t.NamaTim}: hasil ${k.Produk} excess, disimpan harus 0.`, `${p}.SisaSimpan`);
+            if (!ex && toNum(k.QttHasil) + toNum(k.SisaSimpan) > toNum(k.QttBahan) + 0.001) return E(`Tim ${t.NamaTim}: hasil + disimpan ${k.Produk} melebihi bahan.`, `${p}.QttHasil`);
             if (pakaiSimpanan(k) > toNum(k.QttBahan) + 0.001) return `Tim ${t.NamaTim}: simpanan dipakai ${k.Produk} melebihi bahan.`;
           }
         }
@@ -793,7 +796,7 @@ const Forms = (() => {
         if (Data.divisiOf(t) !== Data.UTAMA) continue;
         const bb = hasBahanBaku(t), ton = Data.targetTon(t);
         if (bb && (String(t.Target || '') === '' || ton >= 4)) return `Tim ${t.NamaTim}: bahan baku, pilih target 2 ton atau 1 ton per orang.`;
-        if (!bb && ton < 4 && !String(t.AlasanSkema || '').trim()) return `Tim ${t.NamaTim}: isi keterangan target ${ton} ton.`;
+        if (!bb && ton < 4 && !String(t.AlasanSkema || '').trim()) return E(`Tim ${t.NamaTim}: isi keterangan target ${ton} ton.`, `tim.${ti}.AlasanSkema`);
       }
       return null;
     }
@@ -882,7 +885,8 @@ const Forms = (() => {
         case 'save': {
           if (st._final && !String(st._alasan || '').trim()) { window.scrollTo({ top: 0, behavior: 'smooth' }); return toast('Isi keterangan edit di bagian atas', 'bad'); }
           const err = validate();
-          if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); } return toast(err, 'bad'); }
+          if (err) { const bad = st.tim.findIndex((t) => err.startsWith(`Tim ${t.NamaTim}:`)); if (bad >= 0 && bad !== aktif) { aktif = bad; render(); }
+            const kol = vPath && el.querySelector(`[data-path="${vPath}"]`); if (kol) return salahKolom(kol, err); return toast(err, 'bad'); }
           await autoCurah();               // 3.6.0: curah CRH tanpa pilih manual
           if (!(await review())) return;   // 3.5.0: penulis memeriksa ringkasan dulu, baru kirim
           const T = totals(st);
@@ -914,7 +918,7 @@ const Forms = (() => {
           } else { DS.batal(); await Sync.enqueue('laporan_harian', out,
             `Laporan ${fmt.date(st.Tanggal)} · ${st.tim.length} tim · hasil ${fmt.kg(T.h)}`); }
           await DB.kv(DK, null);
-          toast(navigator.onLine ? 'Laporan dikirim · menunggu keputusan Master' : 'Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');
+          if (navigator.onLine) sukses('Laporan dikirim'); else toast('Tersimpan di HP. Akan dikirim otomatis saat ada sinyal', 'ok');   // 3.27
           location.hash = '#/riwayat';
           return;
         }
@@ -1038,9 +1042,10 @@ const Forms = (() => {
       }
       if (a.dataset.act === 'save') {
         // semua JB (sesuai Jumlah JB) wajib ada beratnya
-        if (!st['Tanggal datang']) return toast('Tanggal wajib diisi', 'bad');
-        if (!st.Bahan.trim()) return toast('Bahan wajib diisi', 'bad');
-        if (!st.Plat.trim()) return toast('Plat nomor wajib diisi', 'bad');
+        const kolK = (k) => el.querySelector(`[data-k="${k}"]`);   // 3.27: kolom salah bergoyang
+        if (!st['Tanggal datang']) return salahKolom(kolK('Tanggal datang'), 'Tanggal wajib diisi');
+        if (!st.Bahan.trim()) return salahKolom(kolK('Bahan'), 'Bahan wajib diisi');
+        if (!st.Plat.trim()) return salahKolom(kolK('Plat'), 'Plat nomor wajib diisi');
         const kosong = st.tier.filter((t) => !(toNum(t['Berat (kg)']) > 0));
         if (kosong.length) { render(); return toast(`Berat JB ${kosong.map((t) => t['Kode tier']).join(', ')} belum diisi. Tier kosong tidak bisa disimpan.`, 'bad'); }
         if (isMaster && !st.Status) return toast('Pilih status Ready atau Pending', 'bad');
@@ -1049,7 +1054,7 @@ const Forms = (() => {
         data.tier = data.tier.map((t) => ({ 'Kode tier': t['Kode tier'], 'Berat (kg)': toNum(t['Berat (kg)']) }));
         await Sync.enqueue('kedatangan', data, `Kedatangan ${data.Bahan} · ${data.Plat.toUpperCase()} · ${data.tier.length} JB`);
         await DB.kv('draft_kedatangan', null);
-        toast(navigator.onLine ? 'Kedatangan disimpan dan sedang dikirim' : 'Tersimpan di HP. Akan dikirim saat ada sinyal', 'ok');
+        if (navigator.onLine) sukses('Kedatangan disimpan'); else toast('Tersimpan di HP. Akan dikirim saat ada sinyal', 'ok');   // 3.27
         location.hash = '#/riwayat';
       }
     };

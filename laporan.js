@@ -96,7 +96,7 @@ const Lap = (() => {
         <div class="stat"><div class="lbl">Hasil</div><div class="val">${fmt.ton(S.h)}</div><div class="sub">bahan ${fmt.ton(S.b)}</div></div>
         <div class="stat ${Data.lossBad(pctAll) ? 'bad' : 'good'}"><div class="lbl">Losses</div><div class="val">${fmt.pct(pctAll, 3)}</div><div class="sub">${fmt.kg(S.b - S.h)}</div></div>
       </div>
-      <div class="card">${list.length ? `<div class="list" id="lapList">${list.map((x) => `
+      <div class="card">${list.length ? `<div class="lekat small muted">${cari ? fmt.date(cari) : bulanLabel(ym)} · ${list.length} laporan · hasil ${fmt.ton(S.h)}</div><div class="list" id="lapList">${list.map((x) => `
         <div class="item tap" data-id="${esc(x.l.IDLaporan)}"><div class="ic">${icon('clipboard')}</div>
           <div class="body"><div class="t">${fmt.date(x.tanggal)} · ${esc(x.l.Foreman || '-')}${x.l.Divisi ? ` · <span class="badge">${esc(x.l.Divisi)}</span>` : ''}</div>
             <div class="s">${x.tim} tim · ${x.orang} orang · ${esc(x.produk.slice(0, 3).join(', '))}${x.produk.length > 3 ? ' …' : ''}</div>
@@ -242,7 +242,7 @@ const Lap = (() => {
         if (e.target.closest('[data-a=kembali]')) return kembalikan(l);
         if (e.target.closest('[data-a=setuju]')) {
           await Sync.enqueue('setujui_laporan', { ids: [l.IDLaporan] }, `Final laporan ${fmt.date(tgl)}`);
-          closeSheet(); toast('Laporan Final', 'ok'); App.refreshView();
+          closeSheet(); sukses('Laporan Final'); App.refreshView();   // 3.27
         }
       });
     });

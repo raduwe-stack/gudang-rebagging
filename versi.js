@@ -8,6 +8,14 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.28', tgl: '2026-12-24', jenis: 'Fitur', isi: [
+    'Dashboard: setiap kotak angka menampilkan ▲▼ dibanding periode sebelumnya (hijau = membaik, merah = memburuk). Misalnya Bulan ini dibanding hari yang sama bulan lalu, Tahun ini dibanding periode sama tahun lalu.',
+    'Dashboard: produk di "Hasil per produk" bisa ditekan untuk menyaring semua angka dan grafik. Tekan lagi atau tombol ✕ untuk kembali.',
+    'Dashboard: saat periode atau saringan diganti, angka bergerak ke nilai baru dan batang grafik tumbuh, tanpa layar berkedip.',
+    'Dashboard: geser jari di grafik hasil untuk melihat angka tiap tanggal. Tekan batang hari untuk membuka laporan hari itu; di Tahun ini, tekan batang bulan untuk melihat harinya (tombol Kembali tersedia).',
+    'Dashboard: kotak losses berdenyut merah sekali bila losses melewati batas KPI.',
+    'Dashboard (laptop): grafik mini di kotak angka dan peta hasil per tanggal setahun. Tekan kotak tanggal untuk membuka laporan hari itu.',
+  ] },
   { v: '3.27', tgl: '2026-12-24', jenis: 'Tampilan', isi: [
     'Daftar panjang: baris ringkas (status, jumlah, total) menempel di atas saat digulir di Produksi & QC dan Laporan. Tombol bulat ↑ muncul untuk kembali ke atas, dan layar tidak lagi melompat ke atas saat data diperbarui atau setelah menyimpan.',
     'Kerangka abu-abu berkilau tampil saat halaman sedang dimuat, bukan layar kosong.',

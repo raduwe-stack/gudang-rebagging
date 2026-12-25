@@ -10,6 +10,10 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.13.3', tgl: '2026-12-25', jenis: 'Fitur', isi: [
+    'KPI → Kunci nilai otomatis: pilih banyak bulan sekaligus dengan centang. Tahun lalu semua bulan tercentang; tahun berjalan hanya bulan yang sudah selesai (Desember ikut tercentang), bulan berjalan boleh dicentang sendiri, bulan yang belum datang tidak bisa dipilih.',
+    'Bulan yang sudah terkunci ditandai dan nilainya tidak ditimpa. Tekan "lihat" untuk melihat nilai yang akan dikunci tiap bulan.',
+  ] },
   { v: '3.13.2', tgl: '2026-12-25', jenis: 'Fitur', isi: [
     'Opname bulanan: saat dibuka, semua karung (pekerjaan yang masih buka) dan FG menunggu rebagging sudah tampil dengan angka sistem. Cukup isi Fisik.',
     'Opname: tekan nama produk untuk melihat rincian batchnya (tanggal, shift/line, sisa).',

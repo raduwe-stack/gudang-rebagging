@@ -276,26 +276,43 @@ const Kpi = (() => {
     });
   }
 
+  /** 3.13.3: kunci banyak bulan sekaligus. Tahun lalu: semua bulan tercentang. Tahun berjalan: bulan yang sudah selesai tercentang,
+   *  bulan berjalan boleh dicentang sendiri (Desember ikut tercentang), bulan yang belum datang tidak bisa dipilih.
+   *  Yang dikunci hanya nilai yang masih otomatis; nilai yang sudah terkunci atau diisi manual tidak ditimpa. */
   function lockSheet(S, year) {
-    const now = new Date();
-    const defM = now.getFullYear() === year ? Math.max(0, now.getMonth() - 1) : 11;
-    openSheet(`<h3>Kunci nilai otomatis</h3><p class="muted small">Membekukan nilai KPI otomatis (losses, produktivitas, karung, sortir, opname) untuk satu bulan, sehingga tidak berubah walau data diedit belakangan.</p>
-      <div class="field"><label>Bulan</label><select class="input" id="lm">${BLN.map((b, i) => `<option value="${i}" ${i === defM ? 'selected' : ''}>${b} ${year}</option>`).join('')}</select></div>
-      <div id="lprev" class="small"></div>
-      <button class="btn primary block" id="lgo" style="margin-top:12px">Kunci bulan ini</button>`, (sh) => {
-      const prev = () => {
-        const m = +$('#lm', sh).value;
-        const items = S.rows.filter((r) => r.def.Sumber.startsWith('OTOMATIS'));
-        $('#lprev', sh).innerHTML = items.map((r) => `<div class="item"><div class="body">${esc(r.def.KPI)}</div><div class="r"><b>${fv(r.months[m].v, r.def)}</b> <span class="badge ${SRC[r.months[m].src][1]}">${SRC[r.months[m].src][0] || 'kosong'}</span></div></div>`).join('');
-      };
-      $('#lm', sh).onchange = prev; prev();
-      $('#lgo', sh).onclick = async () => {
-        const m = +$('#lm', sh).value;
-        const nilai = S.rows.filter((r) => r.def.Sumber.startsWith('OTOMATIS') && r.months[m].src === 'auto')
-          .map((r) => ({ Tahun: year, Bulan: m + 1, No: r.def.No, Nilai: Math.round(r.months[m].v * 10000) / 10000, Jenis: 'KUNCI_OTOMATIS', Catatan: 'Dikunci dari data laporan' }));
-        if (!nilai.length) return toast('Tidak ada nilai otomatis yang bisa dikunci di bulan ini', 'bad');
-        await Sync.enqueue('kpi_nilai', { nilai }, `Kunci KPI otomatis ${BLN[m]} ${year}`);
-        closeSheet(); toast('Nilai dikunci', 'ok'); App.refreshView();
+    const now = new Date(), thn = now.getFullYear(), bln = now.getMonth();
+    const auto = S.rows.filter((r) => r.def.Sumber.startsWith('OTOMATIS'));
+    const info = BLN.map((b, m) => {
+      const masih = auto.filter((r) => r.months[m].src === 'auto' && r.months[m].v !== null), kunci = auto.filter((r) => r.months[m].src === 'kunci');
+      const nanti = year > thn || (year === thn && m > bln), berjalan = year === thn && m === bln;
+      return { m, masih, kunci, nanti, berjalan, cek: !nanti && masih.length > 0 && (!berjalan || m === 11) };
+    });
+    let lihat = -1;
+    const baris = (x) => {
+      const ket = x.nanti ? 'belum datang' : !x.masih.length ? (x.kunci.length ? '✓ sudah terkunci' : 'tidak ada nilai otomatis') : `${x.masih.length} nilai akan dikunci${x.kunci.length ? ` · ${x.kunci.length} sudah terkunci` : ''}${x.berjalan ? ' · bulan berjalan' : ''}`;
+      return `<label class="kb-row ${x.nanti || !x.masih.length ? 'mati' : ''}"><input type="checkbox" data-kb="${x.m}" ${x.cek ? 'checked' : ''} ${x.nanti || !x.masih.length ? 'disabled' : ''}>
+        <b>${BLN[x.m]} ${year}</b><span class="small muted">${ket}</span>${x.masih.length ? `<button type="button" class="lnk-sm" data-kl="${x.m}">${lihat === x.m ? 'tutup' : 'lihat'}</button>` : ''}</label>
+        ${lihat === x.m ? `<div class="kb-det">${x.masih.map((r) => `<div><span>${esc(r.def.KPI)}</span><b>${fv(r.months[x.m].v, r.def)}</b></div>`).join('')}</div>` : ''}`;
+    };
+    const jumlah = () => info.filter((x) => x.cek).length;
+    openSheet(`<h3>Kunci nilai otomatis ${year}</h3><p class="muted small">Membekukan nilai KPI otomatis (losses, produktivitas, karung, sortir, opname) sehingga tidak berubah walau data diedit belakangan. Nilai yang sudah terkunci atau diisi manual tidak ditimpa.</p>
+      <div class="row2" style="margin:6px 0"><button class="btn sm ghost" id="kbSemua" type="button">Centang semua</button><button class="btn sm ghost" id="kbKosong" type="button">Kosongkan</button></div>
+      <div id="kbList" class="kb-list">${info.map(baris).join('')}</div>
+      <button class="btn primary block" id="lgo" style="margin-top:12px"></button>`, (sh) => {
+      const list = $('#kbList', sh), go = $('#lgo', sh);
+      const tombol = () => { const n = jumlah(); go.textContent = n ? (n === 1 ? `Kunci ${BLN[info.find((x) => x.cek).m]} ${year}` : `Kunci ${n} bulan`) : 'Pilih bulan dulu'; go.disabled = !n; };
+      const gambar = () => { list.innerHTML = info.map(baris).join(''); tombol(); };
+      list.onchange = (e) => { const i = e.target.dataset.kb; if (i === undefined) return; info[+i].cek = e.target.checked; tombol(); };
+      list.onclick = (e) => { const l = e.target.closest('[data-kl]'); if (!l) return; e.preventDefault(); lihat = lihat === +l.dataset.kl ? -1 : +l.dataset.kl; gambar(); };
+      $('#kbSemua', sh).onclick = () => { info.forEach((x) => { if (!x.nanti && x.masih.length) x.cek = true; }); gambar(); };
+      $('#kbKosong', sh).onclick = () => { info.forEach((x) => { x.cek = false; }); gambar(); };
+      tombol();
+      go.onclick = async () => {
+        const pilih = info.filter((x) => x.cek);
+        const nilai = pilih.flatMap((x) => x.masih.map((r) => ({ Tahun: year, Bulan: x.m + 1, No: r.def.No, Nilai: Math.round(r.months[x.m].v * 10000) / 10000, Jenis: 'KUNCI_OTOMATIS', Catatan: 'Dikunci dari data laporan' })));
+        if (!nilai.length) return toast('Tidak ada nilai otomatis yang bisa dikunci', 'bad');
+        await Sync.enqueue('kpi_nilai', { nilai }, pilih.length === 1 ? `Kunci KPI otomatis ${BLN[pilih[0].m]} ${year}` : `Kunci KPI otomatis ${pilih.length} bulan ${year} (${BLN[pilih[0].m]}–${BLN[pilih[pilih.length - 1].m]})`);
+        closeSheet(); toast(`${pilih.length} bulan dikunci`, 'ok'); App.refreshView();
       };
     });
   }

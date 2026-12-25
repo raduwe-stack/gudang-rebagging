@@ -1157,3 +1157,11 @@ html[data-theme="dark"] .op-sel.ok { color: #3FD0A4; } html[data-theme="dark"] .
 .banner.bad { background: #fdeaea; color: #b42318; align-items: flex-start; font-size: 13px; } html[data-theme="dark"] .banner.bad { background: rgba(255,122,107,.14); color: #FF9a8b; }
 .op-row.temuan .op-it { grid-column: 1 / -1; } .op-row.temuan .op-n { grid-column: 2; } .op-row.temuan .op-f { grid-column: 3; } .op-row.temuan .op-s { grid-column: 4; } .op-row.temuan .op-x { grid-column: 5; }
 .op-row.temuan .op-it select { max-width: 260px; }
+
+/* ===== 3.13.3 kunci banyak bulan ===== */
+.kb-list { max-height: 50vh; overflow: auto; }
+.kb-row { display: grid; grid-template-columns: 22px 92px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); cursor: pointer; }
+.kb-row input { width: 18px; height: 18px; } .kb-row.mati { opacity: .55; cursor: default; }
+.lnk-sm { border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 2px 4px; opacity: .8; }
+.kb-det { background: var(--soft, rgba(0,0,0,.035)); border-radius: 10px; padding: 6px 10px; margin: 4px 0 6px; font-size: 12.5px; }
+.kb-det div { display: flex; gap: 8px; padding: 3px 0; } .kb-det span { flex: 1; min-width: 0; }

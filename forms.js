@@ -266,7 +266,7 @@ const Forms = (() => {
     function targetSel(t, ti) {
       const bb = hasBahanBaku(t), ton = Data.targetTon(t), dipilih = String(t.Target || '') !== '';
       const opsi = (bb ? [2, 1] : [4, 2, 1]);
-      const cur = opsi.includes(ton) && (!bb || dipilih) ? ton : '';   // 3.14.1: nilai di luar pilihan (mis. 4 ton di bahan baku) → minta dipilih, jangan tampil seolah 2 ton
+      const cur = opsi.includes(ton) && (!bb || dipilih) ? ton : '';   // 3.13.2: nilai di luar pilihan (mis. 4 ton di bahan baku) → minta dipilih, jangan tampil seolah 2 ton
       return `<div class="field"><label>Target per orang</label><select class="input" data-sel="target" data-t="${ti}">${cur === '' ? '<option value="" selected>— pilih —</option>' : ''}${opsi.map((v) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v} ton</option>`).join('')}</select></div>`;
     }
     function targetHtml(t, ti) {

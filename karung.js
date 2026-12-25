@@ -11,7 +11,7 @@
      Tutup (BAST ke sablon): selisih = sisa − BAST; hilang = selisih jika > 0
    KPI 1 = 100% − Σ|selisih| ÷ Σ diambil · KPI 4 = (Σ rusak + Σ hilang) ÷ Σ diambil × 100 (bulan BAST)
    KPI 5 = Σ BAST sortir sak FG → sablon (lembar), dijumlah per tahun (Akumulatif)
-   KPI 6 = 100% − Σ|fisik − sistem| ÷ Σ sistem (opname bulanan) · ACC atasan 13 Des 2026
+   KPI 6 = rata-rata akurasi karung dan akurasi FG; akurasi = 100% − Σ|fisik − sistem| ÷ Σ sistem (opname bulanan) · ACC atasan 13 Des 2026, dipisah 3.13.2
    Input pekerjaan/BAST/opname: KHUSUS MASTER. Captain hanya melihat.
    ============================================================ */
 const Karung = (() => {
@@ -82,6 +82,14 @@ const Karung = (() => {
   }
 
   /** Nilai KPI per bulan untuk satu tahun (null = belum ada data). */
+  /** 3.13.2: KPI 6 = akurasi karung (lembar) dan akurasi FG (kg) dihitung terpisah lalu dirata-rata.
+   *  Akurasi satu jenis = 100% − Σ|fisik − sistem| ÷ Σ sistem. Jenis tanpa baris tidak ikut dirata-rata. */
+  function akurasiOpname(op) {
+    const per = (j) => { const r = op.filter((x) => (String(x.Jenis).toUpperCase() === 'FG' ? 'FG' : 'KARUNG') === j); const sis = r.reduce((s, x) => s + toNum(x.Sistem), 0), sel = r.reduce((s, x) => s + Math.abs(toNum(x.Fisik) - toNum(x.Sistem)), 0);
+      if (!r.length) return null; if (!sis) return sel ? 0 : 100; return Math.max(0, 100 - sel / sis * 100); };
+    const v = ['KARUNG', 'FG'].map(per).filter((x) => x !== null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
   async function kpi(year) {
     const c = await load();
     const out = { k1: Array(12).fill(null), k4: Array(12).fill(null), k5: Array(12).fill(null), k6: Array(12).fill(null) };
@@ -96,8 +104,7 @@ const Karung = (() => {
       const b = c.bast.filter((x) => d10(x.Tanggal).slice(0, 7) === ym && String(x.Status).toUpperCase() !== 'BATAL');
       if (b.length) out.k5[m] = b.reduce((s, x) => s + toNum(x.Lembar), 0);
       const op = c.opname.filter((x) => String(x.Periode || '').slice(0, 7) === ym && String(x.Status).toUpperCase() !== 'BATAL');
-      const sis = op.reduce((s, x) => s + toNum(x.Sistem), 0);
-      if (op.length && sis) out.k6[m] = Math.max(0, 100 - op.reduce((s, x) => s + Math.abs(toNum(x.Fisik) - toNum(x.Sistem)), 0) / sis * 100);
+      out.k6[m] = akurasiOpname(op);
     }
     return out;
   }
@@ -431,26 +438,78 @@ const Karung = (() => {
     });
   }
 
-  function formOpname(c) {
-    // baris awal: sisa sistem setiap pekerjaan karung yang masih buka
-    const rows = c.kerja.filter((k) => !k.tutup && !k.pending).map((k) => ({ Item: k.nama, Jenis: 'KARUNG', Sistem: k.sisa, Fisik: '', Satuan: 'lembar' }));
-    if (!rows.length) rows.push({ Item: '', Jenis: 'KARUNG', Sistem: '', Fisik: '', Satuan: 'lembar' });
-    const now = todayISO();
-    const draw = () => rows.map((r, i) => `<div class="sub-card"><div class="row2"><div class="field"><label>Item</label><input class="input" data-r="${i}" data-f="Item" value="${esc(r.Item)}"></div>
-        <div class="field"><label>Jenis</label><select class="input" data-r="${i}" data-f="Jenis"><option value="KARUNG" ${r.Jenis === 'KARUNG' ? 'selected' : ''}>Karung (lembar)</option><option value="FG" ${r.Jenis === 'FG' ? 'selected' : ''}>FG menunggu rebagging (kg)</option></select></div></div>
-        <div class="row2"><div class="field"><label>Sistem</label><input class="input" type="number" inputmode="decimal" data-r="${i}" data-f="Sistem" value="${esc(r.Sistem)}"></div>
-        <div class="field"><label>Fisik (hitung)</label><input class="input" type="number" inputmode="decimal" data-r="${i}" data-f="Fisik" value="${esc(r.Fisik)}"></div></div></div>`).join('');
-    openSheet(`<h3>Opname bulanan</h3><p class="small muted">Isi jumlah fisik hasil hitung. Angka sistem karung terisi dari pekerjaan yang masih buka; FG menunggu rebagging bisa diisi dari halaman Siap rebagging.</p>
+  /** 3.13.2: angka boleh ditulis dengan titik ribuan (20.450 = 20450) atau koma desimal (20,5). */
+  function angka(v) {
+    const t = String(v ?? '').trim().replace(/\s/g, '');
+    if (t === '') return null;
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replace(/\./g, '').replace(',', '.'));
+    if (/^\d+(,\d+)?$/.test(t)) return Number(t.replace(',', '.'));
+    if (/^\d*\.\d+$/.test(t)) return Number(t);
+    return NaN;
+  }
+
+  /** 3.13.2: form opname bulanan. Semua karung (pekerjaan buka) dan FG menunggu rebagging tampil dengan angka sistemnya;
+   *  Master hanya mengisi Fisik. Baris tambahan dipilih dari daftar (Master produk / nama karung) dan bertanda "temuan". */
+  async function formOpname(c) {
+    const siap = await Siap.lokal().catch(() => null);
+    const fg = {};
+    ((siap && siap.batch) || []).filter((x) => x.sisa > 0.0001).forEach((x) => { const g = (fg[x.produk] = fg[x.produk] || { sistem: 0, batch: [] }); g.sistem += x.sisa; g.batch.push(x); });
+    const rows = [
+      ...c.kerja.filter((k) => !k.tutup && !k.pending).map((k) => ({ Item: k.nama, Jenis: 'KARUNG', Sistem: r2(k.sisa), Fisik: '', Satuan: 'lembar' })),
+      ...Object.keys(fg).sort((a, b) => a.localeCompare(b, 'id', { numeric: true })).map((p) => ({ Item: p, Jenis: 'FG', Sistem: r2(fg[p].sistem), Fisik: '', Satuan: 'kg', batch: fg[p].batch.sort((a, b) => a.tanggal.localeCompare(b.tanggal)) })),
+    ];
+    const master = (await DB.table('master').catch(() => [])).filter((r) => String(r.Aktif).toUpperCase() !== 'TIDAK' && (r.Kategori || 'Produk jadi') === 'Produk jadi').map((r) => prodKey(r.Produk)).filter(Boolean);
+    const daftarFG = [...new Set(master.length ? master : ((App.ctx.boot && App.ctx.boot.produk) || []).map(prodKey))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+    const daftarKarung = [...new Set(c.kerja.map((k) => k.nama).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id', { numeric: true }));
+    const now = todayISO(), n = (v) => fmt.num(r2(v));
+    let buka = -1;
+    const selisihHtml = (r) => {
+      const f = angka(r.Fisik); if (f === null) return '<span class="op-sel muted">–</span>';
+      if (!isFinite(f)) return '<span class="op-sel bad">angka?</span>';
+      const d = r2(f - toNum(r.Sistem));
+      return `<span class="op-sel ${d === 0 ? 'ok' : Math.abs(d) <= Math.max(1, toNum(r.Sistem) * 0.02) ? 'warn' : 'bad'}">${d === 0 ? '✓ cocok' : (d > 0 ? '+' : '') + n(d)}</span>`;
+    };
+    const draw = () => {
+      const grp = (j, judul, sat) => { const rr = rows.map((r, i) => ({ r, i })).filter((x) => x.r.Jenis === j);
+        return `<div class="op-grp"><div class="op-gh">${judul}<small>${sat}</small></div>${rr.length ? rr.map(({ r, i }) => `<div class="op-row ${r.temuan ? 'temuan' : ''}">
+          <div class="op-it">${r.temuan ? `<select class="input sm" data-r="${i}" data-f="Item"><option value="">Pilih…</option>${(j === 'FG' ? daftarFG : daftarKarung).map((p) => `<option ${p === r.Item ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select><span class="badge warn">temuan</span>`
+            : `<button type="button" class="op-nm" data-det="${i}"><b>${esc(r.Item)}</b>${r.batch ? `<small>${r.batch.length} batch ${buka === i ? '▴' : '▾'}</small>` : ''}</button>`}</div>
+          <div class="op-n"><small>Sistem</small><b>${n(r.Sistem)}</b></div>
+          <div class="op-f"><input class="input" inputmode="decimal" autocomplete="off" placeholder="Fisik" data-r="${i}" data-f="Fisik" value="${esc(r.Fisik)}"></div>
+          <div class="op-s" data-s="${i}">${selisihHtml(r)}</div>${r.temuan ? `<button type="button" class="op-x" data-hapus="${i}" aria-label="Hapus baris">✕</button>` : ''}
+          ${buka === i && r.batch ? `<div class="op-det">${r.batch.map((b) => `<div><span>${fmt.date(b.tanggal)} · ${esc(b.sl || '-')}${b.izin ? ' · reject boleh direbagging' : ''}</span><b>${n(b.sisa)}</b><small>dari ${n(b.qtt)}</small></div>`).join('')}</div>` : ''}</div>`).join('')
+          : '<p class="small muted" style="margin:6px 0">Tidak ada di aplikasi.</p>'}</div>`; };
+      return grp('KARUNG', 'Karung FG', 'lembar') + grp('FG', 'FG menunggu rebagging', 'kg');
+    };
+    const ringkas = () => { const isi = rows.filter((r) => r.Fisik !== '' && isFinite(angka(r.Fisik))), beda = isi.filter((r) => r2(angka(r.Fisik) - toNum(r.Sistem)) !== 0);
+      return `${isi.length}/${rows.length} baris terisi${beda.length ? ` · <b class="tx-bad">${beda.length} selisih</b>` : isi.length ? ' · <b class="tx-ok">semua cocok</b>' : ''}`; };
+    openSheet(`<h3>Opname bulanan</h3><p class="small muted">Semua karung dan FG menunggu rebagging sudah tampil dengan angka sistem. Isi Fisik hasil hitung (boleh pakai titik, 20.450). Tekan nama produk untuk melihat batchnya.</p>
       <div class="row2"><div class="field"><label>Bulan</label><input class="input" type="month" id="ob" value="${now.slice(0, 7)}"></div><div class="field"><label>Tanggal opname</label><input class="input" type="date" id="od" value="${now}" max="${now}"></div></div>
-      <div id="orows" style="max-height:45vh;overflow:auto">${draw()}</div>
-      <button class="btn sm ghost" id="oadd">${icon('plus')} Tambah baris</button>
-      <button class="btn primary block" id="osave" style="margin-top:12px">Simpan opname</button>`, (sh) => {
-      $('#orows', sh).oninput = $('#orows', sh).onchange = (e) => { const i = e.target.dataset.r; if (i === undefined) return; rows[+i][e.target.dataset.f] = e.target.value; if (e.target.dataset.f === 'Jenis') rows[+i].Satuan = e.target.value === 'FG' ? 'kg' : 'lembar'; };
-      $('#oadd', sh).onclick = () => { rows.push({ Item: '', Jenis: 'FG', Sistem: '', Fisik: '', Satuan: 'kg' }); $('#orows', sh).innerHTML = draw(); };
+      <div id="orows" class="op-list">${draw()}</div>
+      <div class="row2" style="margin-top:8px"><button class="btn sm ghost" data-add="FG">${icon('plus')} Temuan FG</button><button class="btn sm ghost" data-add="KARUNG">${icon('plus')} Temuan karung</button></div>
+      <p class="small muted" style="margin:6px 0 0">Temuan = barang ada di lapangan tetapi tidak ada di aplikasi (sistem 0).</p>
+      <div class="small" id="oring" style="margin-top:10px">${ringkas()}</div>
+      <button class="btn primary block" id="osave" style="margin-top:8px">Simpan opname</button>`, (sh) => {
+      const box = $('#orows', sh), redraw = () => { box.innerHTML = draw(); $('#oring', sh).innerHTML = ringkas(); };
+      box.oninput = box.onchange = (e) => { const i = e.target.dataset.r; if (i === undefined) return; rows[+i][e.target.dataset.f] = e.target.value;
+        if (e.target.dataset.f === 'Fisik') { const c2 = box.querySelector(`[data-s="${i}"]`); if (c2) c2.innerHTML = selisihHtml(rows[+i]); $('#oring', sh).innerHTML = ringkas(); } };
+      box.onclick = (e) => { const d = e.target.closest('[data-det]'); if (d) { const i = +d.dataset.det; if (rows[i].batch) { buka = buka === i ? -1 : i; redraw(); } return; }
+        const h = e.target.closest('[data-hapus]'); if (h) { rows.splice(+h.dataset.hapus, 1); buka = -1; redraw(); } };
+      sh.addEventListener('click', (e) => { const a = e.target.closest('[data-add]'); if (!a) return; const j = a.dataset.add;
+        rows.push({ Item: '', Jenis: j, Sistem: 0, Fisik: '', Satuan: j === 'FG' ? 'kg' : 'lembar', temuan: true }); redraw();
+        const sel = box.querySelectorAll('select'); sel[sel.length - 1]?.focus(); });
       $('#osave', sh).onclick = () => {
-        const items = rows.filter((r) => String(r.Item).trim() && r.Fisik !== '');
-        if (!items.length) return toast('Isi minimal satu baris (item + fisik)', 'bad');
-        kirim('opname', { Bulan: $('#ob', sh).value, Tanggal: $('#od', sh).value, items: items.map((r) => ({ ...r, Sistem: toNum(r.Sistem), Fisik: toNum(r.Fisik) })) }, `Opname ${$('#ob', sh).value} · ${items.length} item`);
+        const salah = rows.find((r) => r.Fisik !== '' && !isFinite(angka(r.Fisik))); if (salah) return toast(`Angka fisik ${salah.Item || 'temuan'} tidak terbaca`, 'bad');
+        const tKosong = rows.find((r) => r.temuan && (!r.Item || r.Fisik === '')); if (tKosong) return toast('Pilih produk dan isi fisik untuk baris temuan, atau hapus barisnya', 'bad');
+        const nama = rows.map((r) => r.Jenis + '|' + r.Item); if (new Set(nama).size !== nama.length) return toast('Ada produk yang tercatat dua kali', 'bad');
+        const items = rows.filter((r) => r.Fisik !== '');
+        if (!items.length) return toast('Isi fisik minimal satu baris', 'bad');
+        const kosong = rows.length - items.length;
+        const btn = $('#osave', sh);   // baris kosong: tekan sekali lagi untuk menyimpan yang terisi (isi form tidak hilang)
+        if (kosong && btn.dataset.yakin !== String(items.length)) { btn.dataset.yakin = String(items.length); btn.textContent = `Simpan ${items.length} baris yang terisi`;
+          $('#oring', sh).innerHTML = `<span class="tx-bad">${kosong} baris belum diisi dan tidak ikut disimpan (tidak dihitung di KPI 6). Tekan lagi untuk menyimpan.</span>`; return; }
+        kirim('opname', { Bulan: $('#ob', sh).value, Tanggal: $('#od', sh).value,
+          items: items.map((r) => ({ Item: r.Item, Jenis: r.Jenis, Satuan: r.Satuan, Sistem: toNum(r.Sistem), Fisik: angka(r.Fisik), Keterangan: r.temuan ? 'Temuan' : '' })) }, `Opname ${$('#ob', sh).value} · ${items.length} item`);
       };
     });
   }

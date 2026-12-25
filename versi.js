@@ -10,6 +10,15 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.13.2', tgl: '2026-12-25', jenis: 'Fitur', isi: [
+    'Opname bulanan: saat dibuka, semua karung (pekerjaan yang masih buka) dan FG menunggu rebagging sudah tampil dengan angka sistem. Cukup isi Fisik.',
+    'Opname: tekan nama produk untuk melihat rincian batchnya (tanggal, shift/line, sisa).',
+    'Opname: barang yang ada di lapangan tetapi tidak ada di aplikasi ditambahkan sebagai "temuan" dengan pilihan dari Master produk, jadi tidak ada salah ketik nama.',
+    'Opname: angka boleh ditulis dengan titik (20.450 dibaca 20450). Selisih langsung terlihat berwarna sebelum disimpan, dan baris yang belum diisi diberi peringatan.',
+    'KPI 6: akurasi karung dan akurasi FG dihitung terpisah lalu dirata-rata.',
+    'Pembersihan area: peringatan tambahan dan tekan dua kali bila stok yang akan ditutup 1 ton atau lebih.',
+    'Target KPI bisa diubah mulai bulan tertentu (Target & KPI → Ubah → Berlaku mulai bulan). Bulan sebelumnya tetap dinilai dengan target lamanya, dan batas losses di Dashboard mengikuti target bulan berjalan.',
+  ] },
   { v: '3.13.1', lama: '3.30', tgl: '2026-12-25', jenis: 'Fitur', isi: [
     'Laporan: divisi tanpa nama anggota (Granul, Supply, CRF, dll.) tetap menyimpan jam tiap bagian. Jam otomatis per shift: Shift 1 07:00–16:00, Shift 2 16:00–01:00, tetap bisa diubah.',
     'Laporan: jam pulang per orang dengan alasan (boleh kosong). Target dan hasil orang itu mengikuti jam kerjanya (0,5 ton/jam); keterangan "pulang awal" tidak menurunkan KPI. Laporan lama tidak berubah.',
@@ -176,7 +185,7 @@ const CHANGELOG = [
     'Saldo excess bahan baku: excess (hasil lebih dari bahan) disimpan sebagai saldo per nama bahan (kadar sama) dan menutup losses bahan yang sama di hari berikutnya. Contoh: hari 1 excess 70, hari 2 losses 100 → tercatat 30, hari 3 losses 50 → tetap 50.',
     'Pembuat laporan cukup mengisi hasil nyata. Losses setelah ditutup saldo hanya terlihat oleh Master dan Captain (Beranda, Dashboard, KPI, daftar dan detail laporan); Admin tetap melihat angka nyata.',
     'Stok → Simpanan: daftar saldo excess per bahan; Master bisa menghapusnya. Saldo di-reset saat ganti tahun. Excess produk jadi tetap seperti 3.13.1 (losses 0, tidak menutupi yang lain).'] },
-  { v: '3.5.4', lama: '3.14.1', tgl: '2026-12-17', jenis: 'Perbaikan', isi: [
+  { v: '3.5.4', lama: '3.13.2', tgl: '2026-12-17', jenis: 'Perbaikan', isi: [
     'Target per orang: tim bahan baku yang targetnya masih 4 ton (bawaan) dulu tampil seolah "2 ton". Sekarang tampil "— pilih —" sampai 2 atau 1 ton benar-benar dipilih, jadi hitungan target tim langsung ikut.',
     'Saat target 2/1 ton, ada keterangan kenapa Skema tidak muncul (Harian/Training ditentukan otomatis dari tercapai atau tidak).',
     'Kolom "Jadi produk" kembali selalu tampil di sebelah Produk (kosong = hasil sama dengan produk), untuk kasus INABOR10 → INABOR10 BGA.'] },

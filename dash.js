@@ -820,6 +820,7 @@ const Dash = (() => {
   }
 
   /** 3.17: pembersihan area satu kadar (Master). Mini opname: sisa fisik dibanding stok aplikasi, saldo excess kembali 0. */
+  const BESAR = 1000;   // 3.13.2: menutup ≥ 1 ton stok aplikasi → peringatan tambahan (kasus 53 JB ZNCU 7/4)
   function pembersihan(t, B) {
     const s = Data.stokBahan(t).find((x) => x.bahan === B) || { saldo: 0, jbMasuk: 0, jbKeluar: 0 };
     const r = Data.sejakBersih(t, B), stok = Math.round(s.saldo * 1000) / 1000, jb = s.jbMasuk - s.jbKeluar;
@@ -842,7 +843,9 @@ const Dash = (() => {
         const v = sh.querySelector('#pbFisik').value, f = toNum(v), sel = f - stok, bersih = r.ex - r.ls + sel;
         sh.querySelector('#pbHasil').innerHTML = v === '' ? '<span class="small muted">Isi sisa fisik untuk melihat hasilnya.</span>'
           : `<div class="small">Selisih fisik − aplikasi: <b>${sel >= 0 ? '+' : '−'}${fmt.kg(Math.abs(sel))}</b>${sel > 0.5 ? ' (temuan, menambah stok)' : sel < -0.5 ? ' (tidak ada di area)' : ''}</div>
-             <div style="margin-top:4px">Hasil bersih ${esc(B)}: <b>${tanda(bersih)}</b></div>`;
+             <div style="margin-top:4px">Hasil bersih ${esc(B)}: <b>${tanda(bersih)}</b></div>
+             ${-sel >= BESAR ? `<div class="banner bad" style="margin:8px 0 0">${icon('alert')}<span><b>Stok yang ditutup besar: ${fmt.kg(-sel)}${jb > 0 ? ` (${jb} JB)` : ''}.</b> Jumlah ini menjadi losses. Pastikan ${esc(B)} memang sudah habis direbagging dan area sudah kosong. Bila masih ada JB di area, hitung dulu sisanya.</span></div>` : ''}`;
+        const ok = sh.querySelector('#pbOk'); if (ok.dataset.yakin && ok.dataset.yakin !== v) { delete ok.dataset.yakin; ok.textContent = 'Simpan pembersihan'; ok.classList.remove('danger'); ok.classList.add('primary'); }
       };
       sh.querySelector('#pbFisik').addEventListener('input', hitung); hitung();
       sh.querySelector('#pbOk').onclick = async () => {
@@ -851,6 +854,8 @@ const Dash = (() => {
         if (Math.abs(toNum(v) - stok) >= 0.5 && !ket) return toast('Keterangan wajib bila sisa fisik berbeda dengan stok aplikasi', 'bad');
         if (!tgl) return toast('Isi tanggal pembersihan', 'bad');
         const tutup = !!sh.querySelector('#pbTutup')?.checked;
+        const ok = sh.querySelector('#pbOk');   // 3.13.2: stok besar yang ditutup perlu tekan dua kali
+        if (stok - toNum(v) >= BESAR && ok.dataset.yakin !== v) { ok.dataset.yakin = v; ok.textContent = `Ya, tutup ${fmt.kg(stok - toNum(v))} sebagai losses`; ok.classList.add('danger'); ok.classList.remove('primary'); return toast('Stok yang ditutup besar. Periksa lagi, lalu tekan tombol sekali lagi.', 'bad'); }
         await Sync.enqueue('pembersihan', { Tanggal: tgl, Bahan: B, SisaFisik: toNum(v), TutupTier: tutup, Keterangan: ket, StokAplikasi: stok,
           ExcessSejak: Math.round(r.ex * 1000) / 1000, LossesSejak: Math.round(r.ls * 1000) / 1000, SaldoExcess: Math.round(r.saldo * 1000) / 1000, Sejak: r.dari,
           TotalBahan: Math.round(r.b * 1000) / 1000, TotalHasil: Math.round(r.h * 1000) / 1000, JumlahLaporan: r.n, Dari: r.awal, Sampai: r.akhir }, `Pembersihan area ${B}`);

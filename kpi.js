@@ -35,16 +35,20 @@ const Kpi = (() => {
     await loadTargets();
     // 3.25: definisi per tahun. Baris berlaku untuk tahun ≥ kolom Tahun (kosong = sejak awal); per No dipakai Tahun terbesar ≤ tahun dilihat,
     //   bila sama dipakai baris terakhir. Mengubah target 2027 tidak mengubah nilai 2026.
-    const semua = t.pwaKpi.map((r, i) => ({ r, i, th: toNum(r.Tahun) }));
-    (await pendingOf('kpi_definisi')).forEach((x, j) => semua.push({ r: x.data.kpi, i: 1e6 + j, th: toNum(x.data.kpi.Tahun) }));
-    const defsFor = (year) => {
-      const defMap = new Map();
-      semua.filter((x) => !x.th || x.th <= year).forEach((x) => { const no = toNum(x.r.No), cur = defMap.get(no); if (!cur || x.th > cur.th || (x.th === cur.th && x.i > cur.i)) defMap.set(no, x); });
-      return [...defMap.values()].map((x) => ({ ...x.r, _th: x.th })).filter((d) => String(d.Aktif ?? 'YA').toUpperCase() !== 'TIDAK').sort((a, b) => toNum(a.No) - toNum(b.No))
+    //   3.13.2: juga BulanMulai (1–12, kosong = Januari): target yang diubah di tengah tahun hanya berlaku mulai bulan itu.
+    const kunci = (r) => (toNum(r.Tahun) ? toNum(r.Tahun) * 100 + (toNum(r.BulanMulai) || 1) : 0);
+    const semua = t.pwaKpi.map((r, i) => ({ r, i, th: toNum(r.Tahun), k: kunci(r) }));
+    (await pendingOf('kpi_definisi')).forEach((x, j) => semua.push({ r: x.data.kpi, i: 1e6 + j, th: toNum(x.data.kpi.Tahun), k: kunci(x.data.kpi) }));
+    const defsFor = (year, bulan = 12) => {
+      const defMap = new Map(), batas = year * 100 + bulan;
+      semua.filter((x) => x.k <= batas).forEach((x) => { const no = toNum(x.r.No), cur = defMap.get(no); if (!cur || x.k > cur.k || (x.k === cur.k && x.i > cur.i)) defMap.set(no, x); });
+      return [...defMap.values()].map((x) => ({ ...x.r, _th: x.th, _bln: x.th ? (toNum(x.r.BulanMulai) || 1) : 0 })).filter((d) => String(d.Aktif ?? 'YA').toUpperCase() !== 'TIDAK').sort((a, b) => toNum(a.No) - toNum(b.No))
         .map((d) => ({ ...d, No: toNum(d.No), Bobot: toNum(d.Bobot), Target: toNum(d.Target), Sumber: sumberEff(d),
           KPI: toNum(d.No) === 6 && d.KPI === 'Akurasi stok karung dan FG di area Opersak' ? 'Akurasi stok karung dan FG menunggu rebagging di area Opersak' : d.KPI }));   // KPI 6 di-ACC 13 Des 2026
     };
-    const defs = defsFor(new Date().getFullYear());
+    /** 3.13.2: target tiap bulan (Jan–Des) per No KPI untuk satu tahun. */
+    const targetBulan = (year) => { const out = {}; for (let m = 1; m <= 12; m++) defsFor(year, m).forEach((d) => { (out[d.No] = out[d.No] || Array(12).fill(null))[m - 1] = d.Target; }); return out; };
+    const defs = defsFor(new Date().getFullYear(), new Date().getMonth() + 1);
     const dLoss = defs.find((d) => d.Sumber === 'OTOMATIS_LOSSES'); if (dLoss && dLoss.Satuan === 'Persentase') Data.setBatas(dLoss.Target / 100);   // 3.22.2
     // nilai: baris terakhir per Tahun|Bulan|No
     const nilai = {};
@@ -54,7 +58,7 @@ const Kpi = (() => {
     // persetujuan yang masih di antrean dianggap sudah disetujui di tampilan
     const pendApprove = new Set();
     (await pendingOf('setujui_laporan')).forEach((x) => x.data.ids.forEach((id) => pendApprove.add(id)));
-    return { t, defs, defsFor, nilai, pendApprove };
+    return { t, defs, defsFor, targetBulan, nilai, pendApprove };
   }
 
   // 3.0.0: KPI 1, 4, 5, 6 otomatis dari data karung/sortir/opname (definisi lama di sheet masih MANUAL)
@@ -109,6 +113,7 @@ const Kpi = (() => {
 
   function scorecard(ctx, year, onlyApproved) {
     const auto = autoValues(ctx, year, onlyApproved);
+    const tb = ctx.targetBulan ? ctx.targetBulan(year) : {};
     const rows = (ctx.defsFor ? ctx.defsFor(year) : ctx.defs).map((d) => {
       const months = [];
       for (let m = 0; m < 12; m++) {
@@ -123,8 +128,17 @@ const Kpi = (() => {
       const vals = months.map((x) => x.v);
       const mid = vals.slice(0, 6), cntMid = mid.filter((x) => x !== null).length, cntEnd = vals.filter((x) => x !== null).length;
       const c = agg(mid, d.TipePenjumlahan), f = agg(vals, d.TipePenjumlahan);
-      let dMid = nilaiOf(c, d.Target, d.Polaritas, d.TipePenjumlahan, cntMid, true);
-      let gEnd = nilaiOf(f, d.Target, d.Polaritas, d.TipePenjumlahan, cntEnd, false);
+      // 3.13.2: target bisa berubah di tengah tahun (BulanMulai). Bila target sama sepanjang bulan berisi nilai, cara hitung tetap seperti dulu.
+      const tm = (tb[d.No] || []).map((x) => (x === null || x === undefined ? d.Target : x));
+      const tAkhir = (to) => { for (let m = to - 1; m >= 0; m--) if (vals[m] !== null) return tm[m] ?? d.Target; return tm[to - 1] ?? d.Target; };
+      const beda = (to) => new Set(vals.slice(0, to).map((v, m) => (v === null ? null : tm[m] ?? d.Target)).filter((x) => x !== null)).size > 1;
+      const nilaiP = (to, cg, cnt, half) => {
+        if (!beda(to) || d.TipePenjumlahan !== 'Rata - Rata') return nilaiOf(cg, tAkhir(to), d.Polaritas, d.TipePenjumlahan, cnt, half);
+        const r = []; for (let m = 0; m < to; m++) if (vals[m] !== null) r.push(nilaiOf(vals[m], tm[m] ?? d.Target, d.Polaritas, d.TipePenjumlahan, 1, false));   // rata-rata (capaian bulan ÷ target bulan itu)
+        return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0;
+      };
+      let dMid = nilaiP(6, c, cntMid, true);
+      let gEnd = nilaiP(12, f, cntEnd, false);
       // Produktivitas dengan target berubah: nilai = rata-rata (realisasi bulan ÷ target bulan)
       if (d.Sumber === 'OTOMATIS_PRODUKTIVITAS') {
         const ratio = (from, to) => {
@@ -137,9 +151,17 @@ const Kpi = (() => {
       }
       // 3.25: nilai tiap KPI maksimal 100% di skor, supaya KPI yang melebihi target tidak menutupi KPI yang kurang. Capaian asli tetap ditampilkan.
       const dMidRaw = dMid, gEndRaw = gEnd; dMid = Math.min(dMid, 1); gEnd = Math.min(gEnd, 1);
-      return { def: d, months, c, f, dMid, gEnd, dMidRaw, gEndRaw, eMid: dMid * d.Bobot, hEnd: gEnd * d.Bobot };
+      return { def: d, tm, tTeks: tgtTeks(d, tm), months, c, f, dMid, gEnd, dMidRaw, gEndRaw, eMid: dMid * d.Bobot, hEnd: gEnd * d.Bobot };
     });
     return { rows, auto, totMid: rows.reduce((a, r) => a + r.eMid, 0), totEnd: rows.reduce((a, r) => a + r.hEnd, 0), bobot: rows.reduce((a, r) => a + r.def.Bobot, 0) };
+  }
+
+  /** 3.13.2: teks target; bila berubah di tengah tahun, mis. "0,5% Jan–Mei · 0,7% mulai Jun". */
+  function tgtTeks(d, tm) {
+    const t = (tm && tm.length === 12) ? tm : Array(12).fill(d.Target), seg = [];
+    t.forEach((v, m) => { if (!seg.length || seg[seg.length - 1].v !== v) seg.push({ v, a: m, b: m }); else seg[seg.length - 1].b = m; });
+    if (seg.length === 1) return fv(seg[0].v, d);
+    return seg.map((s, i) => `${fv(s.v, d)} ${i === seg.length - 1 ? 'mulai ' + BLN[s.a] : BLN[s.a] + (s.b > s.a ? '–' + BLN[s.b] : '')}`).join(' · ');
   }
 
   // ---------------------------------------------------------------- format nilai KPI
@@ -216,7 +238,7 @@ const Kpi = (() => {
     const auto = d.Sumber.startsWith('OTOMATIS');
     return `<div class="card kpi-card">
       <div class="kpi-hd"><span class="kpi-no">${d.No}</span><div style="flex:1;min-width:0"><b>${esc(d.KPI)}</b>
-        <div class="small muted">Bobot ${pctS(d.Bobot)} · target ${d.Polaritas === 'Negatif' ? '≤ ' : '≥ '}${fv(d.Target, d)} · ${esc(d.TipePenjumlahan)}${auto ? ' · <span class="badge">otomatis</span>' : ''}</div></div></div>
+        <div class="small muted">Bobot ${pctS(d.Bobot)} · target ${d.Polaritas === 'Negatif' ? '≤ ' : '≥ '}${r.tTeks} · ${esc(d.TipePenjumlahan)}${auto ? ' · <span class="badge">otomatis</span>' : ''}</div></div></div>
       <div class="mgrid">${r.months.map((x, m) => `<button class="mcell ${x.src}" data-cell="${d.No}|${m}" title="${esc(x.catatan || '')}">
         <span class="mm">${BLN[m]}</span><span class="mv">${fv(x.v, d)}</span>${x.pending ? '<span class="mp">●</span>' : ''}</button>`).join('')}</div>
       <div class="kpi-ft">
@@ -228,7 +250,7 @@ const Kpi = (() => {
   function kpiTable(S, year) {
     return `<div class="table-wrap"><table class="tbl kpi-tbl"><thead><tr><th>No</th><th>Sasaran Strategis</th><th>KPI</th><th class="n">Bobot</th><th>Satuan</th><th class="n">Target</th><th>Polaritas</th><th>Tipe</th>
       ${BLN.map((b) => `<th class="n">${b}</th>`).join('')}<th class="n">Realisasi Mid</th><th class="n">Nilai Mid</th><th class="n">Skor Mid</th><th class="n">Realisasi End</th><th class="n">Nilai End</th><th class="n">Skor End</th></tr></thead><tbody>
-      ${S.rows.map((r) => { const d = r.def; return `<tr><td>${d.No}</td><td>${esc(d.SasaranStrategis || '')}</td><td>${esc(d.KPI)}</td><td class="n">${pctS(d.Bobot)}</td><td>${esc(d.Satuan)}</td><td class="n">${fv(d.Target, d)}</td><td>${esc(d.Polaritas)}</td><td>${esc(d.TipePenjumlahan)}</td>
+      ${S.rows.map((r) => { const d = r.def; return `<tr><td>${d.No}</td><td>${esc(d.SasaranStrategis || '')}</td><td>${esc(d.KPI)}</td><td class="n">${pctS(d.Bobot)}</td><td>${esc(d.Satuan)}</td><td class="n">${r.tTeks}</td><td>${esc(d.Polaritas)}</td><td>${esc(d.TipePenjumlahan)}</td>
         ${r.months.map((x) => `<td class="n ${x.src === 'auto' ? 'auto' : ''}">${x.v === null ? '' : fv(x.v, d)}</td>`).join('')}
         <td class="n">${fv(r.c, d)}</td><td class="n">${pctS(r.dMid)}${r.dMidRaw > 1.00001 ? `<div class="small muted">capaian ${pctS(r.dMidRaw)}</div>` : ''}</td><td class="n"><b>${pctS(r.eMid)}</b></td><td class="n">${fv(r.f, d)}</td><td class="n">${pctS(r.gEnd)}${r.gEndRaw > 1.00001 ? `<div class="small muted">capaian ${pctS(r.gEndRaw)}</div>` : ''}</td><td class="n"><b>${pctS(r.hEnd)}</b></td></tr>`; }).join('')}
       <tr class="tot"><td colspan="3"><b>Total Skor Bagian I</b></td><td class="n"><b>${pctS(S.bobot)}</b></td><td colspan="18"></td><td class="n"><b>${pctS(S.totMid)}</b></td><td colspan="2"></td><td class="n"><b>${pctS(S.totEnd)}</b></td></tr>
@@ -238,7 +260,7 @@ const Kpi = (() => {
   function editCell(r, m, year) {
     const d = r.def, x = r.months[m];
     const auto = d.Sumber.startsWith('OTOMATIS');
-    openSheet(`<h3>${esc(d.KPI)}</h3><p class="muted small">${BLN[m]} ${year} · satuan ${esc(d.Satuan)} · target ${fv(d.Target, d)}</p>
+    openSheet(`<h3>${esc(d.KPI)}</h3><p class="muted small">${BLN[m]} ${year} · satuan ${esc(d.Satuan)} · target ${fv(r.tm ? r.tm[m] : d.Target, d)}</p>
       ${auto ? `<div class="banner info">${icon('alert')} KPI ini dihitung otomatis${x.src === 'auto' ? ` (saat ini ${fv(x.v, d)})` : ''}. Mengisi manual akan menimpa nilai otomatis untuk bulan ini.</div>` : ''}
       <div class="field"><label>Nilai ${esc(d.Satuan === 'Persentase' ? '(%)' : d.Satuan === 'Ton' ? '(ton/orang/hari)' : '(' + d.Satuan + ')')}</label>
         <input class="input" id="kv" type="number" inputmode="decimal" step="any" value="${x.src === 'manual' || x.src === 'kunci' ? x.v : ''}" placeholder="${x.src === 'auto' ? fv(x.v, d) : ''}"></div>
@@ -326,7 +348,7 @@ const Kpi = (() => {
   async function aturTab(body, c) {
     const tg = Data.getTargets();
     const st = (await DB.kv('kpiView')) || { year: new Date().getFullYear(), onlyApproved: true };
-    const year = st.year, defs = c.defsFor(year);   // 3.25: definisi per tahun
+    const year = st.year, defs = c.defsFor(year), tbl = c.targetBulan(year);   // 3.25: definisi per tahun · 3.13.2: target per bulan
     const years = [...new Set([new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, year])].sort();
     const tot = defs.reduce((a, d) => a + d.Bobot, 0);
     body.innerHTML = `
@@ -336,9 +358,9 @@ const Kpi = (() => {
         <button class="btn block" data-act="addTarget" style="margin-top:10px">${icon('plus')} Tambah target baru</button></div>
       <div class="card"><h3>Definisi KPI ${year} <span class="badge ${Math.abs(tot - 1) > 0.001 ? 'bad' : 'ok'}">Total bobot ${pctS(tot)}</span></h3>
         <div class="chips" style="margin:4px 0 6px">${years.map((y) => `<button class="chip ${y === year ? 'on' : ''}" data-dyear="${y}">${y}</button>`).join('')}</div>
-        <p class="small muted" style="margin:0 0 8px">Target dan bobot berlaku per tahun. Mengubah KPI tahun ${year} berlaku mulai ${year} dan tidak mengubah tahun sebelumnya.</p>
+        <p class="small muted" style="margin:0 0 8px">Target dan bobot berlaku per tahun. Target juga bisa diubah mulai bulan tertentu: bulan sebelumnya tetap dinilai dengan target lamanya. Tahun sebelumnya tidak berubah.</p>
         <div class="list">${defs.map((d) => `<div class="item"><span class="kpi-no">${d.No}</span><div class="body"><div class="t" style="white-space:normal">${esc(d.KPI)}</div>
-          <div class="s">Bobot ${pctS(d.Bobot)} · target ${fv(d.Target, d)} · ${esc(d.Polaritas)} · ${esc(d.TipePenjumlahan)} · ${d.Sumber.startsWith('OTOMATIS') ? 'otomatis' : 'manual'}${d._th ? ` · berlaku sejak ${d._th}` : ''}</div></div>
+          <div class="s">Bobot ${pctS(d.Bobot)} · target ${tgtTeks(d, tbl[d.No])} · ${esc(d.Polaritas)} · ${esc(d.TipePenjumlahan)} · ${d.Sumber.startsWith('OTOMATIS') ? 'otomatis' : 'manual'}${d._th ? ` · berlaku sejak ${d._th}` : ''}</div></div>
           <button class="btn sm" data-edit="${d.No}">Ubah</button></div>`).join('')}</div></div>`;
     body.onclick = async (e) => {
       if (e.target.closest('[data-act=addTarget]')) return targetSheet();
@@ -363,6 +385,7 @@ const Kpi = (() => {
   }
 
   function defSheet(d, year) {
+    const now = new Date(), bulanAwal = year === now.getFullYear() ? now.getMonth() + 1 : 1;
     openSheet(`<h3>Ubah KPI ${d.No} · ${year}</h3>
       <div class="field"><label>Nama KPI</label><input class="input" id="dn" value="${esc(d.KPI)}"></div>
       <div class="row2"><div class="field"><label>Bobot (%)</label><input class="input" type="number" id="db" value="${Math.round(d.Bobot * 1000) / 10}"></div>
@@ -370,12 +393,15 @@ const Kpi = (() => {
       <div class="row2"><div class="field"><label>Polaritas</label><select class="input" id="dp">${['Positif', 'Negatif'].map((x) => `<option ${d.Polaritas === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
         <div class="field"><label>Tipe penjumlahan</label><select class="input" id="dtp">${['Rata - Rata', 'Akumulatif', 'Terakhir'].map((x) => `<option ${d.TipePenjumlahan === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
       <p class="small muted">Positif = makin besar makin baik. Negatif = makin kecil makin baik (losses, karung rusak).</p>
-      <p class="small muted">Berlaku mulai tahun ${year}. Nilai tahun sebelumnya tidak berubah.</p>
+      <div class="field"><label>Berlaku mulai bulan</label><select class="input" id="dbm">${BLN.map((b, i) => `<option value="${i + 1}" ${i + 1 === bulanAwal ? 'selected' : ''}>${b} ${year}</option>`).join('')}</select>
+        <p class="small muted" style="margin:6px 0 0">Bulan sebelumnya tetap dinilai dengan target lama. Pilih Jan bila berlaku setahun penuh.</p></div>
+      <p class="small muted">Nilai tahun sebelumnya tidak berubah. Bobot, nama, polaritas dan tipe dipakai untuk seluruh tahun ${year}.</p>
       <button class="btn primary block" id="dsave">Simpan</button>`, (sh) => {
       $('#dsave', sh).onclick = async () => {
-        const { _th, ...d0 } = d;
-        const kpi = { ...d0, Tahun: year, KPI: $('#dn', sh).value.trim(), Bobot: toNum($('#db', sh).value) / 100, Target: toNum($('#dt', sh).value), Polaritas: $('#dp', sh).value, TipePenjumlahan: $('#dtp', sh).value };
-        await Sync.enqueue('kpi_definisi', { kpi }, `Ubah KPI ${d.No} (${year})`);
+        const { _th, _bln, ...d0 } = d;
+        const bm = toNum($('#dbm', sh).value) || 1;
+        const kpi = { ...d0, Tahun: year, BulanMulai: bm > 1 ? bm : '', KPI: $('#dn', sh).value.trim(), Bobot: toNum($('#db', sh).value) / 100, Target: toNum($('#dt', sh).value), Polaritas: $('#dp', sh).value, TipePenjumlahan: $('#dtp', sh).value };
+        await Sync.enqueue('kpi_definisi', { kpi }, `Ubah KPI ${d.No} (mulai ${BLN[bm - 1]} ${year})`);
         closeSheet(); toast('Definisi KPI disimpan', 'ok'); App.refreshView();
       };
     });

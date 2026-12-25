@@ -10,6 +10,11 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.13.4', tgl: '2026-12-25', jenis: 'Tampilan', isi: [
+    'KPI → Lihat / cetak PDF: pratinjau PDF di dalam aplikasi dengan tulisan jelas dan tombol perbesar (+ / −), di HP dan laptop.',
+    'PDF KPI langsung A4 lanskap. Tombol Simpan PDF menyimpan file "KPI Foreman Oper Sak <tahun>.pdf"; tombol Cetak membuka file itu di penampil PDF untuk dicetak.',
+    'Tabel PDF berwarna: sel bulan hijau bila mencapai target bulan itu dan merah bila belum; Nilai Mid dan Nilai End juga diberi warna.',
+  ] },
   { v: '3.13.3', tgl: '2026-12-25', jenis: 'Fitur', isi: [
     'KPI → Kunci nilai otomatis: pilih banyak bulan sekaligus dengan centang. Tahun lalu semua bulan tercentang; tahun berjalan hanya bulan yang sudah selesai (Desember ikut tercentang), bulan berjalan boleh dicentang sendiri, bulan yang belum datang tidak bisa dipilih.',
     'Bulan yang sudah terkunci ditandai dan nilainya tidak ditimpa. Tekan "lihat" untuk melihat nilai yang akan dikunci tiap bulan.',

@@ -211,7 +211,7 @@ const Kpi = (() => {
         <div class="card skor-g"><div class="gw">${Charts.gauge(S.totMid)}</div><div><div class="muted small">Total Final Skor Mid-Year</div><div class="stat-big g-${Charts.warnaCapai(S.totMid)}">${pctS(S.totMid)}</div><div class="small muted">Januari–Juni ${st.year}</div></div></div>
         <div class="card skor-g"><div class="gw">${Charts.gauge(S.totEnd)}</div><div><div class="muted small">Total Final Skor End-Year</div><div class="stat-big g-${Charts.warnaCapai(S.totEnd)}">${pctS(S.totEnd)}</div><div class="small muted">Januari–Desember ${st.year}</div></div></div>
       </div>
-      <div class="card kpi-actions">${ro ? '' : `<button class="btn sm" data-act="lock">${icon('check')} Kunci nilai otomatis</button>`}<button class="btn sm" data-act="print">${icon('list')} Cetak / PDF</button>
+      <div class="card kpi-actions">${ro ? '' : `<button class="btn sm" data-act="lock">${icon('check')} Kunci nilai otomatis</button>`}<button class="btn sm" data-act="print">${icon('list')} Lihat / cetak PDF</button>
         ${ro ? '' : '<span class="small muted">Ketuk sel bulan untuk mengisi nilai manual.</span>'}</div>
       <div class="kpi-cards">${S.rows.map((r) => kpiCard(r, st.year)).join('')}</div>
       <div class="card desk-only print-area" style="margin-top:12px">
@@ -227,7 +227,7 @@ const Kpi = (() => {
       const y = e.target.closest('[data-year]'); if (y) { await DB.kv('kpiView', { ...st, year: +y.dataset.year }); return App.refreshView(); }
       const cell = !ro && e.target.closest('[data-cell]'); if (cell) { const [no, m] = cell.dataset.cell.split('|').map(Number); return editCell(S.rows.find((r) => r.def.No === no), m, st.year); }
       const a = e.target.closest('[data-act]'); if (!a) return;
-      if (a.dataset.act === 'print') window.print();
+      if (a.dataset.act === 'print') return pratinjau(S, st.year, st.onlyApproved);
       if (a.dataset.act === 'lock') lockSheet(S, st.year);
     };
     $('#onlyAp', body).onchange = async (e) => { await DB.kv('kpiView', { ...st, onlyApproved: e.target.checked }); App.refreshView(); };
@@ -314,6 +314,81 @@ const Kpi = (() => {
         await Sync.enqueue('kpi_nilai', { nilai }, pilih.length === 1 ? `Kunci KPI otomatis ${BLN[pilih[0].m]} ${year}` : `Kunci KPI otomatis ${pilih.length} bulan ${year} (${BLN[pilih[0].m]}–${BLN[pilih[pilih.length - 1].m]})`);
         closeSheet(); toast(`${pilih.length} bulan dikunci`, 'ok'); App.refreshView();
       };
+    });
+  }
+
+  // ---------------------------------------------------------------- 3.13.4: PDF KPI (A4 lanskap) dengan pratinjau di aplikasi
+  let jspdfP = null;
+  function muatJspdf() {
+    if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable) return Promise.resolve(window.jspdf.jsPDF);
+    const js = (src) => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = () => no(new Error('Pembuat PDF gagal dimuat. Periksa sinyal lalu coba lagi.')); document.head.appendChild(sc); });
+    return jspdfP || (jspdfP = js('vendor/jspdf/jspdf.umd.min.js?v=4.2.1').then(() => js('vendor/jspdf/jspdf.plugin.autotable.min.js?v=5.0.9')).then(() => window.jspdf.jsPDF).catch((e) => { jspdfP = null; throw e; }));
+  }
+  const pdfTx = (x) => String(x ?? '').replace(/[–—]/g, '-').replace(/≤/g, '<=').replace(/≥/g, '>=').replace(/[^\x20-\x7E\u00A0-\u00FF]/g, '');
+  async function buatPdf(S, year, onlyApproved) {
+    const JsPDF = await muatJspdf();
+    const doc = new JsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(`KEY PERFORMANCE INDICATOR ${year}`, W / 2, 13, { align: 'center' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5);
+    doc.text('PT (Entitas): ANR  |  Divisi/Departemen: Gudang & Logistik  |  Jabatan: Foreman Oper Sak  |  Nama: ______________________', 10, 20);
+    doc.text(pdfTx(`BAGIAN I - ASPEK HASIL KINERJA (INDIVIDUAL SCORECARD)  |  data ${onlyApproved ? 'laporan Final' : 'semua laporan (termasuk Terkirim)'}  |  dicetak ${fmt.date(todayISO())}`), 10, 25);
+    const HIJ = [214, 240, 224], MER = [253, 226, 224], hijT = [16, 110, 60], merT = [180, 35, 24];
+    const capai = (v, t, d) => (v === null || v === undefined ? null : d.Polaritas === 'Negatif' ? v <= t + 1e-9 : v >= t - 1e-9);
+    const body = S.rows.map((r) => { const d = r.def;
+      return [d.No, pdfTx(d.KPI), pctS(d.Bobot), pdfTx(r.tTeks), d.Polaritas === 'Negatif' ? 'Neg' : 'Pos', ...r.months.map((x) => (x.v === null ? '' : pdfTx(fv(x.v, d)))),
+        pdfTx(fv(r.c, d)), pctS(r.dMid), pctS(r.eMid), pdfTx(fv(r.f, d)), pctS(r.gEnd), pctS(r.hEnd)]; });
+    body.push([{ content: 'Total Skor Bagian I', colSpan: 2, styles: { fontStyle: 'bold' } }, pctS(S.bobot), { content: '', colSpan: 16 }, { content: pctS(S.totMid), styles: { fontStyle: 'bold' } }, { content: '', colSpan: 2 }, { content: pctS(S.totEnd), styles: { fontStyle: 'bold' } }]);
+    doc.autoTable({
+      startY: 29, margin: { left: 8, right: 8 }, theme: 'grid',
+      head: [['No', 'KPI', 'Bobot', 'Target', 'Pol.', ...BLN, 'Real. Mid', 'Nilai Mid', 'Skor Mid', 'Real. End', 'Nilai End', 'Skor End']],
+      body,
+      styles: { font: 'helvetica', fontSize: 7, cellPadding: 1.3, valign: 'middle', lineColor: [200, 200, 200], lineWidth: 0.15, textColor: [30, 30, 30] },
+      headStyles: { fillColor: [11, 90, 74], textColor: 255, fontStyle: 'bold', halign: 'center', fontSize: 7 },
+      columnStyles: { 0: { cellWidth: 7, halign: 'center' }, 1: { cellWidth: 52 }, 2: { cellWidth: 11, halign: 'right' }, 3: { cellWidth: 20 }, 4: { cellWidth: 8, halign: 'center' } },
+      didParseCell: (h) => {
+        if (h.section !== 'body' || h.row.index >= S.rows.length) return;
+        const r = S.rows[h.row.index], d = r.def, ci = h.column.index;
+        if (ci >= 5) h.cell.styles.halign = 'right';
+        if (ci >= 5 && ci < 17 && d.TipePenjumlahan !== 'Akumulatif') {   // bulan: hijau = mencapai target bulan itu, merah = belum
+          const m = ci - 5, ok = capai(r.months[m].v, r.tm ? r.tm[m] : d.Target, d);
+          if (ok !== null) { h.cell.styles.fillColor = ok ? HIJ : MER; h.cell.styles.textColor = ok ? hijT : merT; }
+        }
+        if (ci === 18 || ci === 21) { const v = ci === 18 ? r.dMid : r.gEnd, ada = r.months.slice(0, ci === 18 ? 6 : 12).some((x) => x.v !== null);
+          if (ada) { h.cell.styles.fillColor = v >= 0.9999 ? HIJ : MER; h.cell.styles.textColor = v >= 0.9999 ? hijT : merT; h.cell.styles.fontStyle = 'bold'; } }
+      },
+    });
+    let y = doc.lastAutoTable.finalY + 6;
+    doc.setFontSize(7); doc.setTextColor(90);
+    doc.text('Hijau = mencapai target bulan itu, merah = belum. Nilai tiap KPI dibatasi maksimal 100% di skor. KPI akumulatif (sortir) dinilai dari jumlah setahun.', 8, y);
+    doc.setTextColor(30); doc.setFontSize(9);
+    if (y + 34 > H - 8) { doc.addPage(); y = 14; }
+    y += 8; doc.text('Ponorogo, ________________', 20, y); doc.text('Menyetujui,', 20, y + 5); doc.text('Menetapkan,', W / 2 + 20, y + 5);
+    doc.text('(________________________)', 20, y + 28); doc.text('(________________________)', W / 2 + 20, y + 28);
+    return doc.output('blob');
+  }
+  async function pratinjau(S, year, onlyApproved) {
+    const nama = `KPI Foreman Oper Sak ${year}.pdf`;
+    let blob = null, zoom = 1;
+    openSheet(`<h3>Pratinjau PDF KPI ${year}</h3><p class="small muted" style="margin:0 0 8px">A4 lanskap · ${onlyApproved ? 'laporan Final' : 'semua laporan'}. Perbesar dengan tombol + untuk membaca angkanya.</p>
+      <div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><button class="btn sm" data-z="-1" type="button">−</button><span class="small" id="kpZ">100%</span><button class="btn sm" data-z="1" type="button">+</button></div>
+      <div id="kpPrev" style="height:58vh;overflow:auto;background:#525659;border-radius:10px;padding:8px;-webkit-overflow-scrolling:touch"><p class="small" style="text-align:center;margin:30px 0;color:#fff">Membuat PDF…</p></div>
+      <div class="row2" style="margin-top:12px"><button class="btn primary block" id="kpSimpan" disabled>Simpan PDF</button><button class="btn block" id="kpCetak" disabled>Cetak</button></div>
+      <p class="small muted" style="margin:8px 0 0">Cetak membuka file PDF di penampil bawaan; pilih Cetak di sana. Ukuran kertas sudah A4 lanskap.</p>`, (sh) => {
+      const gambar = async () => { const box = $('#kpPrev', sh); if (!box || !blob) return;
+        const lib = await Rekap.muatPdfjs(); const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
+        box.innerHTML = ''; const lebar = Math.max(240, box.clientWidth - 16) * zoom, dpr = Math.min(window.devicePixelRatio || 1, 2) * Math.min(zoom, 2);
+        for (let i = 1; i <= doc.numPages; i++) { if (!document.body.contains(box)) return;
+          const pg = await doc.getPage(i), v0 = pg.getViewport({ scale: 1 }), sc = lebar / v0.width, vp = pg.getViewport({ scale: sc * dpr });
+          const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
+          cv.style.cssText = `width:${lebar}px;height:${Math.round(v0.height * sc)}px;display:block;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.35)`;
+          box.appendChild(cv); await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise; } };
+      sh.addEventListener('click', (e) => { const z = e.target.closest('[data-z]'); if (!z || !blob) return;
+        zoom = Math.min(3, Math.max(1, zoom + (+z.dataset.z) * 0.5)); $('#kpZ', sh).textContent = Math.round(zoom * 100) + '%'; gambar(); });
+      $('#kpSimpan', sh).onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click(); a.remove(); toast('PDF disimpan ke folder unduhan', 'ok'); };
+      $('#kpCetak', sh).onclick = () => { const u = URL.createObjectURL(blob); const w = window.open(u, '_blank'); if (!w) location.href = u; };
+      buatPdf(S, year, onlyApproved).then((b) => { blob = b; $('#kpSimpan', sh).disabled = false; $('#kpCetak', sh).disabled = false; return gambar(); })
+        .catch((e) => { const box = $('#kpPrev', sh); if (box) box.innerHTML = `<p class="small" style="color:#fff;padding:12px">${esc(e.message || 'Gagal membuat PDF')}</p>`; });
     });
   }
 

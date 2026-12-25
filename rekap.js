@@ -154,5 +154,5 @@ const Rekap = (() => {
     }
   }
 
-  return { page };
+  return { page, muatPdfjs };
 })();

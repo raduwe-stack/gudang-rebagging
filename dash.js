@@ -39,7 +39,7 @@ const Dash = (() => {
   }
   /** 3.28: ▲▼ dibanding periode lalu. jenis 'rel' = persen perubahan, 'poin' = selisih persen. naikBaik: true/false/null (netral). */
   function banding(a, b, jenis, naikBaik, label, dp = 1) {
-    if (b == null || (!b && jenis === 'rel')) return '';   // 3.30: tidak menulis "belum ada data …"
+    if (b == null || (!b && jenis === 'rel')) return '';   // 3.13.1: tidak menulis "belum ada data …"
     const sel = jenis === 'poin' ? (a - b) * 100 : (a - b) / b * 100, naik = sel >= 0, kecil = Math.abs(sel) < (jenis === 'poin' ? 0.005 : 0.5);
     const cls = naikBaik == null || kecil ? 'netral' : naik === naikBaik ? 'baik' : 'buruk';
     const tx = jenis === 'poin' ? `${fmt.num(Math.abs(sel), dp)} poin` : `${fmt.num(Math.abs(sel), 0)}%`;
@@ -51,10 +51,10 @@ const Dash = (() => {
     const mn = Math.min(...v), mx = Math.max(...v);
     return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><path d="${v.map((y, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1) * 100).toFixed(1)},${(25 - (mx > mn ? (y - mn) / (mx - mn) : 0.5) * 22).toFixed(1)}`).join('')}"/></svg>`;
   }
-  // ================================================================ 3.30
+  // ================================================================ 3.13.1
   const LAPTOP = () => matchMedia('(min-width: 1024px)').matches;
   const akhirBln = (y, m) => iso(new Date(y, m + 1, 0));
-  /** 3.30: tombol ‹ › menggeser periode. Bulan penuh → bulan, tahun → tahun, lainnya → sepanjang periode. null = tidak bisa. */
+  /** 3.13.1: tombol ‹ › menggeser periode. Bulan penuh → bulan, tahun → tahun, lainnya → sepanjang periode. null = tidak bisa. */
   function geser(f, arah) {
     const T = todayISO(), D = (s) => new Date(s + 'T00:00');
     let a = f.dari, b = f.sampai; const d0 = D(a), d1 = D(b);
@@ -68,7 +68,7 @@ const Dash = (() => {
     for (const k of ['hari', '7h', 'bulan', 'bulanLalu', 'tahun']) { const p = preset(k); if (p[0] === a && p[1] === b) return { preset: k, naik: '' }; }
     return { preset: 'custom', dari: a, sampai: b, naik: '' };
   }
-  /** 3.30: nama periode yang mudah dibaca: "Desember 2026", "2026", "1–25 Des 2026". */
+  /** 3.13.1: nama periode yang mudah dibaca: "Desember 2026", "2026", "1–25 Des 2026". */
   function labelP(a, b) {
     const A = new Date(a + 'T00:00'), B = new Date(b + 'T00:00'), T = todayISO();
     if (a === b) return fmt.date(a);
@@ -76,7 +76,7 @@ const Dash = (() => {
     if (A.getDate() === 1 && A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear() && (b === akhirBln(B.getFullYear(), B.getMonth()) || b === T)) return `${BULANP[A.getMonth()]} ${A.getFullYear()}`;
     return `${fmt.date(a)} – ${fmt.date(b)}`;
   }
-  /** 3.30: periode B untuk "Bandingkan periode". Periode yang belum selesai dibandingkan dengan jumlah hari yang sama. */
+  /** 3.13.1: periode B untuk "Bandingkan periode". Periode yang belum selesai dibandingkan dengan jumlah hari yang sama. */
   function rentangB(f) {
     if (f.bJenis === 'tahunlalu') {
       const m = (s) => { const d = new Date(s + 'T00:00'); d.setFullYear(d.getFullYear() - 1); return iso(d); };
@@ -88,7 +88,7 @@ const Dash = (() => {
   const WARNA_DIV = ['var(--chart-1)', '#F39A1E', '#5b8def', '#b07cc6', '#9aa5b1', '#d6705a'];
   let NONAKTIF = new Set(), curT = null, curAll = null, tahunW = null;
   const tagAng = (a) => `${NONAKTIF.has(a.nama.toLowerCase()) ? '<span class="tg ta">tidak aktif</span>' : ''}${a.hari && a.hari < 5 ? '<span class="tg ds">data sedikit</span>' : ''}`;
-  /** 3.30: angka untuk 1–3 anggota terpilih: hasil & bahan sesuai porsi orang di timnya, target 4 t × hari kerja (sesuai jam). */
+  /** 3.13.1: angka untuk 1–3 anggota terpilih: hasil & bahan sesuai porsi orang di timnya, target 4 t × hari kerja (sesuai jam). */
   function statAng(rows, ang, nama) {
     const bahanTim = new Map();
     rows.forEach((r) => { if (r.src !== 'laporan' || !r.kpi || r.bb) return; const k = r.IDLaporan + '|' + r.NamaTim; bahanTim.set(k, (bahanTim.get(k) || 0) + r.bahan); });
@@ -97,7 +97,7 @@ const Dash = (() => {
     pilih.forEach((a) => { if (a) a.per.forEach((p) => { h += p.kg; b += p.hasilTim ? p.kg / p.hasilTim * (bahanTim.get(p.IDLaporan + '|' + p.tim) || 0) : 0; tg += Data.TARGET_KG_PER_ORANG * p.f; }); });
     return { h, b, tg, pilih, capai: tg ? h / tg : null };
   }
-  /** 3.30 (laptop): gambar kecil di kartu. */
+  /** 3.13.1 (laptop): gambar kecil di kartu. */
   function cincin(list, uk = 54, tb = 9) {
     const tot = list.reduce((s, x) => s + x[1], 0) || 1, r = (uk - tb) / 2, c = uk / 2; let ofs = 0;
     const seg = list.map(([, v], i) => { const p = v / tot * 100, s = `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${WARNA_DIV[i % WARNA_DIV.length]}" stroke-width="${tb}" pathLength="100" stroke-dasharray="${Math.max(p - 0.8, 0.1)} ${100 - p + 0.8}" stroke-dashoffset="${-ofs}" transform="rotate(-90 ${c} ${c})"/>`; ofs += p; return s; }).join('');
@@ -113,7 +113,7 @@ const Dash = (() => {
     const mx = Math.max(1, ...list.map((x) => x[1]));
     return `<div class="hbars">${list.map(([n, v, sub]) => `<div class="hb"><span class="hb-l" title="${esc(String(n))}">${esc(String(n))}</span><div class="hb-t"><div class="hb-f" style="width:${Math.max(0, v) / mx * 100}%"></div></div><b class="hb-v">${fv(v)}${sub ? ` <small class="muted">${sub}</small>` : ''}</b></div>`).join('')}</div>`;
   };
-  /** 3.30 (laptop): garis waktu 12 bulan. Tekan satu bulan, atau tarik untuk beberapa bulan. */
+  /** 3.13.1 (laptop): garis waktu 12 bulan. Tekan satu bulan, atau tarik untuk beberapa bulan. */
   function waktuHtml(all, f) {
     const y = tahunW, T = todayISO(), rr = Data.filterRows(all, { ...f, dari: `${y}-01-01`, sampai: `${y}-12-31` }), per = Array(12).fill(0);
     rr.forEach((r) => { per[+r.Tanggal.slice(5, 7) - 1] += r.hasil; });
@@ -123,7 +123,7 @@ const Dash = (() => {
       <div class="w-bln">${per.map((v, m) => { const depan = `${y}-${String(m + 1).padStart(2, '0')}-01` > T; return `<div class="wb ${on(m) ? 'on' : ''} ${depan ? 'kosong' : ''}" data-wm="${m}" title="${BULANP[m]} ${y}: ${fmt.ton(v)}"><div class="wt"><i style="height:${v / mx * 100}%"></i></div><span>${BULAN[m]}</span></div>`; }).join('')}</div>
       <p class="small muted" style="margin:4px 0 0">Tekan satu bulan, atau tarik untuk beberapa bulan.</p>`;
   }
-  /** 3.30: pilih 1–3 anggota (urut abjad). Daftar nama mengikuti periode. */
+  /** 3.13.1: pilih 1–3 anggota (urut abjad). Daftar nama mengikuti periode. */
   function pilihAnggota(ang, f, simpan) {
     const dipilih = [...(f.ang || [])];
     const lain = dipilih.filter((n) => !ang.some((a) => a.nama.toLowerCase() === n.toLowerCase())).map((n) => ({ nama: n, hari: 0, avg: 0, tot: 0 }));
@@ -162,7 +162,7 @@ const Dash = (() => {
     const t = await DB.tables(TABLES);
     const f = await getFilter();
     const lap = LAPTOP();
-    if (isMaster) f.tim = '';   // 3.30: Master & Captain memilih anggota, bukan tim
+    if (isMaster) f.tim = '';   // 3.13.1: Master & Captain memilih anggota, bukan tim
     f.ang = isMaster ? (f.ang || []).slice(0, 3) : [];
     const adaAng = f.ang.length > 0, band = lap && !!f.banding && f.preset !== 'semua';
     NONAKTIF = new Set((t.roster || []).filter((r) => String(r.Aktif).toUpperCase() === 'TIDAK').map((r) => String(r.Nama || '').trim().replace(/\s+/g, ' ').toLowerCase()));
@@ -188,7 +188,7 @@ const Dash = (() => {
     const days = (new Date(f.sampai) - new Date(f.dari)) / 864e5;
     const daily = days <= 62;
     const g = Data.groupBy(rows, (r) => (daily ? r.Tanggal : r.Tanggal.slice(0, 7)));
-    // 3.30: saat Bandingkan periode, semua tanggal/bulan ditampilkan supaya A dan B sejajar
+    // 3.13.1: saat Bandingkan periode, semua tanggal/bulan ditampilkan supaya A dan B sejajar
     const kalender = (a, b) => { const o = []; if (daily) for (let d = new Date(a + 'T00:00'); iso(d) <= b; d.setDate(d.getDate() + 1)) o.push(iso(d)); else for (let d = new Date(a.slice(0, 7) + '-01T00:00'); iso(d).slice(0, 7) <= b.slice(0, 7); d.setMonth(d.getMonth() + 1)) o.push(iso(d).slice(0, 7)); return o; };
     const keys = band && !adaAng ? kalender(f.dari, f.sampai) : [...g.keys()].sort();
     const series = keys.map((k) => {
@@ -204,7 +204,7 @@ const Dash = (() => {
     let SP = null, TP = null, masukP = null;
     if (P) { const fP = { ...f, dari: P[0], sampai: P[1] }, rP = Data.filterRows(all, fP); SP = Data.sum(rP); TP = isMaster ? Data.target(all, rP, hd, fP) : null; masukP = masukDi(P[0], P[1]); }
     const PL = P ? (band ? 'periode B' : P[2]) : '';
-    // 3.30: anggota terpilih (1–3 nama)
+    // 3.13.1: anggota terpilih (1–3 nama)
     const ang = isMaster ? Data.perAnggota(t, rows) : [];   // 3.28-p1: hanya tim Rebagging 4 ton, urut rata-rata per hari kerja
     const SA = adaAng ? statAng(rows, ang, f.ang) : null;
     const SAP = adaAng && P ? (() => { const rP = Data.filterRows(all, { ...f, dari: P[0], sampai: P[1] }); return statAng(rP, Data.perAnggota(t, rP), f.ang); })() : null;
@@ -218,12 +218,12 @@ const Dash = (() => {
       const rB = Data.filterRows(all, { ...f, dari: P[0], sampai: P[1] }), gB = Data.groupBy(rB, (r) => (daily ? r.Tanggal : r.Tanggal.slice(0, 7))), kB = kalender(P[0], P[1]);
       seriesH = series.map((x, i) => ({ ...x, b: kB[i] ? Data.sum(gB.get(kB[i]) || []).h : 0, kb: kB[i] || '' }));
     }
-    // 3.30: bahan masuk yang sudah dikerjakan (JB diambil laporan atau ditandai dikerjakan)
+    // 3.13.1: bahan masuk yang sudah dikerjakan (JB diambil laporan atau ditandai dikerjakan)
     const diambil = new Set((t.tierDiambil || []).map((x) => x.IDKedatangan + '|' + x.KodeTier));
     const terpakai = lap ? t.tier.filter((x) => !isDel(x) && kedIds.has(x['ID Kedatangan']) && (diambil.has(x['ID Kedatangan'] + '|' + x['Kode tier']) || String(x.Dikerjakan || '').trim())).reduce((s, x) => s + toNum(x['Berat (kg)']), 0) : 0;
     // 3.28: bahan masuk per titik grafik (grafik mini)
     // 3.28: peta kalender (laptop): tahun dari tanggal akhir periode, saringan produk/tim/divisi tetap berlaku
-    const thn = f.sampai.slice(0, 4), petaRows = lap ? Data.filterRows(all, { ...f, dari: thn + '-01-01', sampai: thn + '-12-31' }) : [];   // 3.30: HP tidak menghitung peta
+    const thn = f.sampai.slice(0, 4), petaRows = lap ? Data.filterRows(all, { ...f, dari: thn + '-01-01', sampai: thn + '-12-31' }) : [];   // 3.13.1: HP tidak menghitung peta
     const peta = new Map(); petaRows.forEach((r) => peta.set(r.Tanggal, (peta.get(r.Tanggal) || 0) + r.hasil));
     const petaMax = Math.max(1, ...peta.values());
     let petaHtml = '<span></span>'.repeat((new Date(+thn, 0, 1).getDay() + 6) % 7);
@@ -240,7 +240,7 @@ const Dash = (() => {
     const periodLabel = f.dari === f.sampai ? fmt.date(f.dari) : `${fmt.date(f.dari)} – ${fmt.date(f.sampai)}`;
     if (tahunW == null || !lalu || lalu.f !== JSON.stringify([f.preset, f.dari, f.sampai, f.produk, f.tim, f.divisi, f.ang, !!f.banding, f.bJenis])) tahunW = +f.sampai.slice(0, 4);
     const bisaMaju = f.preset !== 'semua' && f.sampai < todayISO();
-    // 3.30: angka kartu (anggota terpilih: hasil, bahan, capaian sesuai porsi mereka; losses & bahan masuk tetap semua tim)
+    // 3.13.1: angka kartu (anggota terpilih: hasil, bahan, capaian sesuai porsi mereka; losses & bahan masuk tetap semua tim)
     const vH = adaAng ? SA.h : S.h, vB = adaAng ? SA.b : S.b, vC = adaAng ? SA.capai : pctAch;
     const pH = P ? (adaAng ? SAP.h : SP.h) : null, pB = P ? (adaAng ? SAP.b : SP.b) : null, pC = P ? (adaAng ? SAP.capai : (TP && TP.target ? TP.pct : null)) : null;
     const bL = (tx) => (band && P ? `<div class="vB">B: ${tx}</div>` : '');
@@ -345,7 +345,7 @@ const Dash = (() => {
       });
     }
     const X = { t, f, all, rows, hd, S, T, isMaster, adaAng, SA, SAP, band, P, SP, TP, masuk, masukP, kedIn, terpakai, byProd, byTim, belumFinal, perDiv, series, daily, ang, pH, pB, pC, vH, vB, vC };
-    // 3.30 (laptop): garis waktu 12 bulan — tekan satu bulan / tarik beberapa bulan
+    // 3.13.1 (laptop): garis waktu 12 bulan — tekan satu bulan / tarik beberapa bulan
     const wk = el.querySelector('#waktu');
     if (wk) {
       let m0 = null, m1 = null;
@@ -443,7 +443,7 @@ const Dash = (() => {
       };
     });
   }
-  /** 3.30: jumlah hari kerja orang ini per tahun (semua data, bukan hanya periode). */
+  /** 3.13.1: jumlah hari kerja orang ini per tahun (semua data, bukan hanya periode). */
   function perTahun(a) {
     if (!curT || !curAll) return '';
     const x = Data.perAnggota(curT, curAll).find((q) => q.nama.toLowerCase() === a.nama.toLowerCase()); if (!x) return '';
@@ -470,7 +470,7 @@ const Dash = (() => {
     });
   }
 
-  /** 3.30: rincian kartu Dashboard (dihitung saat ditekan). Bandingkan periode → angka B ikut tampil. */
+  /** 3.13.1: rincian kartu Dashboard (dihitung saat ditekan). Bandingkan periode → angka B ikut tampil. */
   function rincian(k, X) {
     const { f, rows, S, T, adaAng, SA, band, P, SP, TP } = X, B = band && P;
     const sub = `${f.preset === 'semua' ? 'Semua data' : labelP(f.dari, f.sampai)}${adaAng ? ' · ' + f.ang.join(', ') : ''}${B ? ' · B: ' + labelP(P[0], P[1]) : ''}`;

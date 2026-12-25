@@ -378,7 +378,7 @@ const Forms = (() => {
       });
     }
     /** 3.7.0: status personel: normal / Training / pekerjaan lain (dengan keterangan). */
-    /** 3.30: pilihan jam per 30 menit setelah jam mulai dan sebelum jam selesai bagian (lewat tengah malam ikut). */
+    /** 3.13.1: pilihan jam per 30 menit setelah jam mulai dan sebelum jam selesai bagian (lewat tengah malam ikut). */
     function jamOpsiAntara(mulai, selesai) {
       const mn = (v) => { const m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
       const a = mn(mulai), b = mn(selesai); if (a === null) return [];
@@ -410,7 +410,7 @@ const Forms = (() => {
         $('#ok', sh).onclick = () => {
           if (m === 'lain') { const pk = $('#op', sh).value.trim(); if (!pk) return toast('Isi pekerjaannya', 'bad'); o.Pekerjaan = pk; o.Alasan = $('#oa', sh).value.trim(); if (o.Tipe === 'Training') o.Tipe = 'Harian'; }
           else { o.Pekerjaan = ''; o.Alasan = ''; o.Tipe = m === 'training' ? 'Training' : (o.Tipe === 'Training' ? (o.Skema || 'Borongan') : o.Tipe || 'Borongan'); }
-          const jp = $('#opl', sh).value;   // 3.30: jam pulang per orang
+          const jp = $('#opl', sh).value;   // 3.13.1: jam pulang per orang
           if (jp) { o.JamPulang = jp; o.AlasanPulang = $('#opa', sh).value.trim(); } else { delete o.JamPulang; delete o.AlasanPulang; }
           closeSheet(); saveDraft(DK, st); render();
         };
@@ -653,7 +653,7 @@ const Forms = (() => {
           if (l) { const inp = $('#tsn', sh); inp.hidden = false; inp.value = ''; $$('[data-tn],[data-tnl]', sh).forEach((x) => x.classList.toggle('on', x === l)); inp.focus(); return; }
           const c = e.target.closest('[data-tn]'); if (!c) return;
           $('#tsn', sh).value = c.dataset.tn; $('#tsn', sh).hidden = true; $$('[data-tn],[data-tnl]', sh).forEach((x) => x.classList.toggle('on', x === c)); });
-        // 3.30: jam otomatis per shift, tetap bisa diubah lewat pilihan jam
+        // 3.13.1: jam otomatis per shift, tetap bisa diubah lewat pilihan jam
         const tandaShift = () => $$('#tshift [data-sm]', sh).forEach((c) => c.classList.toggle('on', c.dataset.sm === $('#tsm', sh).value && c.dataset.sx === $('#tss', sh).value));
         $('#tshift', sh).onclick = (e) => { const c = e.target.closest('[data-sm]'); if (!c) return; e.stopPropagation(); $('#tsm', sh).value = c.dataset.sm; $('#tss', sh).value = c.dataset.sx; tandaShift(); };
         $('#tsm', sh).addEventListener('change', tandaShift); $('#tss', sh).addEventListener('change', tandaShift);

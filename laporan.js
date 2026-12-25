@@ -156,7 +156,7 @@ const Lap = (() => {
       const hadir = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
       const bloks = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
       const lain = (t.lain || []).filter((x) => x.IDTim === tm.IDTim);
-      const bagL = Data.bagianTim(hadir, bloks);   // 3.30: bagian tanpa anggota tetap tampil dengan jamnya
+      const bagL = Data.bagianTim(hadir, bloks);   // 3.13.1: bagian tanpa anggota tetap tampil dengan jamnya
       const bagian = bagL.map((x) => String(x.Bagian));
       const blokRow = (b) => {
         const bb = toNum(b.QttBahan), hh = toNum(b.QttHasil), sp = toNum(b.SisaSimpan); B += bb - sp; H += hh;
@@ -199,7 +199,7 @@ const Lap = (() => {
           const hh = perBag ? g.orang : hadir;
           const bk = perBag ? g.blok : bloks;
           const jm = g.JamMulai ? `${esc(g.JamMulai)}–${esc(g.JamSelesai)}${lemburJam({ ...g, JamLembur: g.JamLembur })}` : '';
-          const plg = hh.filter((x) => Data.pulangAwal(g, x));   // 3.30
+          const plg = hh.filter((x) => Data.pulangAwal(g, x));   // 3.13.1
           return `${perBag ? `<div class="small muted" style="margin-top:6px">Bagian ${esc(String(g.Bagian))}${jm ? ` · ${jm}` : ''}</div>` : ''}
             <div class="small" style="margin:4px 0">${icon('users')} ${hh.length ? hh.map((x) => `${esc(x.Nama)}${String(x.Pekerjaan || '').trim() ? ` <span class="muted">(pekerjaan lain: ${esc(x.Pekerjaan)}${x.Alasan ? ', ' + esc(x.Alasan) : ''})</span>` : x.Tipe && x.Tipe !== 'Borongan' ? ` <span class="muted">(${esc(x.Tipe)})</span>` : ''}`).join(', ') : `<span class="muted">${dv === Data.UTAMA ? 'tidak ada data personel' : 'tanpa nama anggota'}</span>`}
             ${!perBag && jm ? `<span class="muted"> · ${jm}</span>` : ''}</div>
@@ -256,9 +256,9 @@ const Lap = (() => {
   }
 
   /** 3.29: langkah laporan Draft → Terkirim → Final. Dikembalikan = kembali ke Draft dengan tanda. */
-  /** 3.30: waktu "yyyy-MM-dd HH:mm(:ss)" atau teks tanggal lain → milidetik (0 bila kosong). */
+  /** 3.13.1: waktu "yyyy-MM-dd HH:mm(:ss)" atau teks tanggal lain → milidetik (0 bila kosong). */
   const msWaktu = (v) => { const m = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime(); const d = Date.parse(v); return isNaN(d) ? 0 : d; };
-  /** 3.30: keadaan cetak PDF: 'belum' (belum Final) · 'siap' (Final, belum dicetak) · 'ok' (sudah) · 'ulang' (diedit setelah dicetak). */
+  /** 3.13.1: keadaan cetak PDF: 'belum' (belum Final) · 'siap' (Final, belum dicetak) · 'ok' (sudah) · 'ulang' (diedit setelah dicetak). */
   function pdfState(l) {
     if (String(l.Rekap).toLowerCase() !== 'direkap') return 'belum';
     const c = msWaktu(l.Dicetak); if (!c) return 'siap';
@@ -298,7 +298,7 @@ const Lap = (() => {
       tim: tims.map((tm) => {
         const had = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
         const bl = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
-        const bag = Data.bagianTim(had, bl);   // 3.30: jam bagian tanpa anggota dari Blok
+        const bag = Data.bagianTim(had, bl);   // 3.13.1: jam bagian tanpa anggota dari Blok
         return { NamaTim: str(tm.NamaTim), Divisi: str(tm.Divisi), PekerjaanTim: str(tm.PekerjaanTim), Mode: str(tm.PekerjaanTim) ? 'lain' : '', Skema: str(tm.Skema), Target: str(tm.Target), Inner: str(tm.Inner), InnerJumlah: str(tm.InnerJumlah), Forklift: str(tm.Forklift),
           AlasanSkema: str(tm.AlasanSkema), SakPolos: str(tm.SakPolos), SakPolosJumlah: str(tm.SakPolosJumlah),
           bagian: bag.map((gb, j) => { const h = gb.orang, bid = gb.IDBagian;

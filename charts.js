@@ -12,7 +12,7 @@ const Charts = (() => {
   };
 
   /** Batang + garis target opsional. data: [{label, value, target?}] */
-  /** 3.30: d.b = nilai pembanding (batang samar di belakang); warna = [..] + d.vals = beberapa anggota berdampingan. */
+  /** 3.13.1: d.b = nilai pembanding (batang samar di belakang); warna = [..] + d.vals = beberapa anggota berdampingan. */
   function bars(data, { h = 200, unit = 'kg', showTarget = false, warna = null } = {}) {
     if (!data.length) return '';
     const id = 'c' + (++uid), W = 640, padL = 44, padB = 26, padT = 10, ch = h - padB - padT;

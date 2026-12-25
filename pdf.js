@@ -51,7 +51,7 @@ const Pdf = (() => {
     try {
       const r = await Api.call('pdf', R ? { jenis, nama, R } : { jenis, nama, html }, { timeout: 180000 });
       clearInterval(jam); closeSheet();
-      if (R && R.ids) Sync.refresh().then(() => App.refreshView && App.refreshView({ tetapGulir: true })).catch(() => {});   // 3.30: langkah PDF ikut berubah
+      if (R && R.ids) Sync.refresh().then(() => App.refreshView && App.refreshView({ tetapGulir: true })).catch(() => {});   // 3.13.1: langkah PDF ikut berubah
       openSheet(`<div class="pdf-load"><div class="pdf-ok">✓</div><h3 style="margin:0">Tersimpan di Drive</h3>
         <p class="small muted" style="margin:4px 0 12px">${esc(r.nama)} · folder ${jenis === 'rekap' ? 'Rekap' : 'Laporan Harian'} · ${Math.round((Date.now() - t0) / 1000)} detik</p></div>
         <a class="btn primary block" href="${esc(r.url)}" target="_blank" rel="noopener">${icon('note')} Buka PDF</a>
@@ -103,7 +103,7 @@ const Pdf = (() => {
   async function cetak(t, tgl, Ls, id, dilewati) {
     const R = susun(data(t, tgl, Ls), id === 'Gabungan' ? `Gabungan ${Ls.length} laporan` : id);
     R.dilewati = dilewati || 0;
-    R.ids = Ls.map((l) => l.IDLaporan);   // 3.30: server mencatat waktu cetak per laporan (langkah PDF)
+    R.ids = Ls.map((l) => l.IDLaporan);   // 3.13.1: server mencatat waktu cetak per laporan (langkah PDF)
     await simpan('harian', `${tglPanjang(tgl)} - ${id}`, null, R);
   }
 
@@ -161,7 +161,7 @@ const Pdf = (() => {
     Ls.forEach((L) => t.tim.filter((x) => x.IDLaporan === L.IDLaporan).forEach((tm) => {
       const had = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
       const bl = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
-      const bagian = Data.bagianTim(had, bl).map((gb, i) => {   // 3.30: bagian tanpa anggota tetap membawa jamnya
+      const bagian = Data.bagianTim(had, bl).map((gb, i) => {   // 3.13.1: bagian tanpa anggota tetap membawa jamnya
         const g = { JamMulai: gb.JamMulai, JamSelesai: gb.JamSelesai, IstirahatLembur: gb.IstirahatLembur };
         return { no: gb.Bagian || i + 1, mulai: gb.JamMulai || '', selesai: gb.JamSelesai || '', lembur: toNum(gb.JamLembur) || Data.jamLembur(g),
           orang: gb.orang.map((o) => ({ nama: o.Nama + (Data.pulangAwal(g, o) ? ` (pulang ${String(o.JamPulang).slice(0, 5)})` : ''), tipe: o.Tipe || 'Borongan', pekerjaan: String(o.Pekerjaan || '').trim() })) };

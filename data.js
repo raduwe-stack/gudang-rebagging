@@ -79,20 +79,20 @@ const Data = (() => {
    * Target satu tim. bagian = [{ JamMulai, JamSelesai, IstirahatLembur, orang:[{Nama,Tipe,Pekerjaan}] }].
    * kgOrang = target kg/orang/hari untuk tim ini. Hasil: { kg, orang (dihitung), nama:Set, lembur (orang·jam), lain, training }
    */
-  /** 3.30: jam kerja efektif dari lama kerja (jam). Istirahat 1 jam setelah 5 jam kerja; 9 jam = 8 jam efektif. */
+  /** 3.13.1: jam kerja efektif dari lama kerja (jam). Istirahat 1 jam setelah 5 jam kerja; 9 jam = 8 jam efektif. */
   const kerjaEfektif = (j) => (j <= 5 ? j : j <= 6 ? 5 : Math.min(JAM_EFEKTIF, j - 1));
-  /** 3.30: orang pulang awal = JamPulang diisi dan lebih awal dari jam selesai bagiannya. */
+  /** 3.13.1: orang pulang awal = JamPulang diisi dan lebih awal dari jam selesai bagiannya. */
   function pulangAwal(g, o) {
     const p = String((o && o.JamPulang) || '').trim(); if (!p || !g || !g.JamMulai) return false;
     const dp = durasi(g.JamMulai, p), ds = g.JamSelesai ? durasi(g.JamMulai, g.JamSelesai) : 24 * 60;
     return dp > 0 && dp < ds;
   }
-  /** 3.30: bagian hari kerja normal seorang anggota (1 = penuh 8 jam). Pulang awal 07:00→12:00 = 5/8. */
+  /** 3.13.1: bagian hari kerja normal seorang anggota (1 = penuh 8 jam). Pulang awal 07:00→12:00 = 5/8. */
   function faktorOrang(g, o) {
     if (!pulangAwal(g, o)) return 1;
     return Math.max(0, Math.min(1, kerjaEfektif(durasi(g.JamMulai, o.JamPulang) / 60) / JAM_EFEKTIF));
   }
-  /** 3.30: daftar bagian satu tim dari baris Kehadiran + Blok. Bagian tanpa anggota memakai jam yang disimpan di Blok
+  /** 3.13.1: daftar bagian satu tim dari baris Kehadiran + Blok. Bagian tanpa anggota memakai jam yang disimpan di Blok
       (kolom Bagian/JamMulai/JamSelesai/IstirahatLembur); data lama tanpa kolom itu tetap terbaca seperti dulu. */
   function bagianTim(had, bloks) {
     const ids = [...new Set((had || []).map((x) => x.IDBagian).concat((bloks || []).map((x) => x.IDBagian)).filter((x) => x !== undefined && x !== null))];
@@ -177,7 +177,7 @@ const Data = (() => {
       const nama = new Map(), fk = new Map(), plg = new Map();
       (bag.get(tm.IDTim) || []).forEach((o) => { const n = String(o.Nama || '').trim().replace(/\s+/g, ' '); if (!n || isLain(o) || isTraining(o) || BUKAN_ORANG.includes(n.toLowerCase())) return;
         const key = n.toLowerCase(), g = { JamMulai: o.JamMulai, JamSelesai: o.JamSelesai };
-        nama.set(key, n); fk.set(key, Math.min(fk.has(key) ? fk.get(key) : 1, faktorOrang(g, o)));   // 3.30: pulang awal → bagian hasil sesuai jam kerja
+        nama.set(key, n); fk.set(key, Math.min(fk.has(key) ? fk.get(key) : 1, faktorOrang(g, o)));   // 3.13.1: pulang awal → bagian hasil sesuai jam kerja
         if (pulangAwal(g, o)) plg.set(key, String(o.JamPulang).slice(0, 5)); });
       if (!nama.size) return;
       const sumF = [...fk.values()].reduce((s, x) => s + x, 0) || nama.size, tgl = d10(l.Tanggal);
@@ -189,7 +189,7 @@ const Data = (() => {
         out.set(key, a);
       });
     });
-    // 3.30: rata-rata per hari kerja penuh (8 jam). Tanpa pulang awal hk = jumlah hari, jadi angka lama tidak berubah.
+    // 3.13.1: rata-rata per hari kerja penuh (8 jam). Tanpa pulang awal hk = jumlah hari, jadi angka lama tidak berubah.
     return [...out.values()].map((a) => ({ ...a, hari: a.hari.size, avg: a.tot / (a.hk || a.hari.size), timUtama: [...a.tim.entries()].sort((x, y) => y[1] - x[1]).map((x) => x[0]) }))
       .sort((a, b) => b.avg - a.avg || b.tot - a.tot);
   }

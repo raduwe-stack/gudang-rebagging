@@ -48,7 +48,7 @@ const MasterData = (() => {
     if (tab === 'produk') produkTab(body, t, ctx); else if (tab === 'hari') await hariTab(body, pend); else rosterTab(body, t, ctx);
   }
 
-  // ================================================================ 3.30 HARI KHUSUS (tampil di layar masuk)
+  // ================================================================ 3.13.1 HARI KHUSUS (tampil di layar masuk)
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const tglTx = (k) => { const [y, m, d] = String(k).split('-'); return `${+d} ${BLN[+m - 1]} ${y}`; };
   async function hariTab(body, pend) {

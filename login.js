@@ -1,5 +1,5 @@
 /* ============================================================
-   FILE: login.js — 3.30 layar masuk: gambar gudang bergerak, sapaan, hari khusus,
+   FILE: login.js — 3.13.1 layar masuk: gambar gudang bergerak, sapaan, hari khusus,
    "Lanjutkan sebagai …" sekali sehari (mulai jam 04:00), login Google (FedCM) setelah keluar / 30 hari.
    ------------------------------------------------------------
    - Login Google tetap sekali, sesi aplikasi 30 hari (SESI_HARI di Auth.gs) tidak berubah.

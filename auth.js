@@ -42,7 +42,7 @@ const Auth = (() => {
         cancel_on_tap_outside: false,
         itp_support: true,
         use_fedcm_for_prompt: true,
-        use_fedcm_for_button: true,   // 3.30: Chrome menampilkan pilih akun di dalam aplikasi (FedCM), bukan tab baru; browser lain tetap popup
+        use_fedcm_for_button: true,   // 3.13.1: Chrome menampilkan pilih akun di dalam aplikasi (FedCM), bukan tab baru; browser lain tetap popup
         button_auto_select: true
       });
       gsiReady = true;

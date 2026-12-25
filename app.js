@@ -1,7 +1,7 @@
 /* ============================================================
    FILE: app.js — Inti aplikasi: login, navigasi, status online, router
    ============================================================ */
-/* 3.18.2 / 3.30: animasi pembuka. Logo tumbuh ±1,4 dtk lalu berkilau sampai data siap. Tanpa tulisan memuat (3.30).
+/* 3.18.2 / 3.13.1: animasi pembuka. Logo tumbuh ±1,4 dtk lalu berkilau sampai data siap. Tanpa tulisan memuat (3.13.1).
    Dibuka dari ikon aplikasi terpasang di HP: tunas menguncup sebentar lalu tumbuh lagi (melanjutkan layar pembuka Android). */
 const Intro = (() => {
   const el = () => document.getElementById('intro');
@@ -18,7 +18,7 @@ const Intro = (() => {
     tLama = setTimeout(() => { if (aktif) el()?.classList.add('lama'); }, 1500);
     tBatas = setTimeout(() => { if (aktif) selesai(); }, 45000);
   }
-  function teks() {}   // 3.30: logo pembuka tanpa tulisan memuat (dipertahankan agar pemanggil lama tidak error)
+  function teks() {}   // 3.13.1: logo pembuka tanpa tulisan memuat (dipertahankan agar pemanggil lama tidak error)
   /** Tampilkan lagi (mis. sesudah login Google pertama: muat semua data). */
   function mulai(ket) {
     const e = el(); if (!e) return;
@@ -104,7 +104,7 @@ const App = (() => {
   const ROUTE_ROLES = { 'input/produksi': ['MASTER'], 'input/kedatangan': ['MASTER'] };
   NAV.forEach((n) => { if (n.id && n.roles) ROUTE_ROLES[n.id] = n.roles; });
 
-  // ---------------------------------------------------------------- 3.30 sidebar laptop
+  // ---------------------------------------------------------------- 3.13.1 sidebar laptop
   // ciut jadi ikon (diingat), grup bisa dilipat (diingat), + Input menempel, akun di bawah, penanda bergeser,
   // ikon bergerak kecil saat disorot, nama menu saat diciutkan, intip angka merah saat baris disorot.
   const IK = {
@@ -256,7 +256,7 @@ const App = (() => {
   // ---------------------------------------------------------------- render shell
   function renderNav() {
     const route = currentRoute();
-    // 3.30: sidebar digambar sekali per akun; pindah halaman cukup memindahkan penanda (bergeser halus)
+    // 3.13.1: sidebar digambar sekali per akun; pindah halaman cukup memindahkan penanda (bergeser halus)
     const u0 = ctx.user || {}, kunci = [u0.peran, u0.nama, u0.picture, canInput(), APP_BUILD].join('|');
     if (kunci !== navKey || !$('#snav')) { navKey = kunci; $('#sidebar').innerHTML = sidebarHtml(route); pasangSidebar(); $('#sideInput')?.addEventListener('click', openInputMenu); }
     else { $$('#snav a').forEach((a) => a.classList.toggle('active', a.dataset.k === route)); geserPenanda(); }
@@ -297,7 +297,7 @@ const App = (() => {
     lencanaKini = n;
     const naik = (k) => (lencanaLalu[k] != null && n[k] > lencanaLalu[k] ? 'naik' : '');
     $$('#sidebar a[href^="#/"]').forEach((a) => { const k = a.getAttribute('href').slice(2); a.querySelector('.lencana')?.remove(); if (n[k]) a.insertAdjacentHTML('beforeend', lencanaHtml(n[k], naik(k))); });
-    lencanaGrup();   // 3.30
+    lencanaGrup();   // 3.13.1
     const diBawah = new Set();
     $$('#bottomnav a[href^="#/"]').forEach((a) => { const k = a.getAttribute('href').slice(2); diBawah.add(k); a.querySelector('.lencana')?.remove(); if (n[k]) a.insertAdjacentHTML('beforeend', lencanaHtml(n[k], naik(k))); });
     const sisa = Object.keys(n).filter((k) => !diBawah.has(k)).reduce((s, k) => s + (n[k] || 0), 0), m = $('#mobMenu');
@@ -399,7 +399,7 @@ const App = (() => {
   }
 
   // ---------------------------------------------------------------- login / logout
-  /** 3.30: layar masuk baru (gambar gudang, sapaan, tombol Google lewat FedCM; popup tetap cadangan). */
+  /** 3.13.1: layar masuk baru (gambar gudang, sapaan, tombol Google lewat FedCM; popup tetap cadangan). */
   async function showLogin(msg) {
     Intro.selesai();   // 3.18.2: layar login tidak boleh tertutup animasi
     $('#app').classList.add('hidden');
@@ -426,12 +426,12 @@ const App = (() => {
       const prev = await DB.kv('user');
       if (prev && prev.email !== me.email) { await DB.clear('cache'); await DB.kv('boot', null); } // data pengguna lain tidak terbawa
       await DB.kv('user', me);
-      Masuk.berhasil(me.nama); Masuk.tandai();   // 3.30: login Google = menu harian hari ini sudah dilewati
+      Masuk.berhasil(me.nama); Masuk.tandai();   // 3.13.1: login Google = menu harian hari ini sudah dilewati
       await new Promise((r) => setTimeout(r, 600));
       await enterApp(me);
       Masuk.tutup();
       DB.persist();
-      Intro.mulai('Memuat semua data untuk pertama kali…');   // 3.18.2 / 3.30: perangkat baru menunggu data
+      Intro.mulai('Memuat semua data untuk pertama kali…');   // 3.18.2 / 3.13.1: perangkat baru menunggu data
       Sync.refresh({ penuh: true }).then(async () => { ctx.boot = await DB.kv('boot'); Data.setBatas(ctx.boot && ctx.boot.batasLosses); refreshView(); Intro.selesai(); }).catch((e) => { Intro.selesai(); handleError(e); });
     } catch (err) {
       Auth.signOut();
@@ -541,7 +541,7 @@ const App = (() => {
     const saved = await DB.kv('user');
     if (saved && Auth.adaLogin()) {
       await enterApp(saved);                                   // buka langsung di belakang logo, walau offline
-      // 3.30: data disiapkan sejak logo tampil. Hasil: 'ok' | 'gagal' | 'offline'
+      // 3.13.1: data disiapkan sejak logo tampil. Hasil: 'ok' | 'gagal' | 'offline'
       const dataSiap = new Promise((res) => {
         if (!navigator.onLine) return res('offline');
         const lepas = Sync.on((e) => { if (e.type === 'done') { lepas(); res(e.error ? 'gagal' : 'ok'); } });

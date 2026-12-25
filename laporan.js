@@ -156,7 +156,8 @@ const Lap = (() => {
       const hadir = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
       const bloks = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
       const lain = (t.lain || []).filter((x) => x.IDTim === tm.IDTim);
-      const bagian = [...new Set(hadir.map((x) => String(x.Bagian || '1')))];
+      const bagL = Data.bagianTim(hadir, bloks);   // 3.30: bagian tanpa anggota tetap tampil dengan jamnya
+      const bagian = bagL.map((x) => String(x.Bagian));
       const blokRow = (b) => {
         const bb = toNum(b.QttBahan), hh = toNum(b.QttHasil), sp = toNum(b.SisaSimpan); B += bb - sp; H += hh;
         const ex = bb > 0 && hh > bb + 0.001 ? hh - bb : 0, tt = tmap[b.IDBlok] || 0; EX += ex - tt;   // 3.13.1 / 3.15
@@ -185,7 +186,7 @@ const Lap = (() => {
       const perBag = bagian.length > 1;
       // 3.7.0: divisi, target, lembur
       const dv = Data.divisiOf(tm, l), ton = Data.targetTon(tm);
-      const bagObj = [...Data.groupBy(hadir, (x) => x.IDBagian || '-').values()].map((r) => ({ JamMulai: r[0].JamMulai, JamSelesai: r[0].JamSelesai, IstirahatLembur: r[0].IstirahatLembur, orang: r }));
+      const bagObj = bagL.filter((g) => g.orang.length).map((g) => ({ JamMulai: g.JamMulai, JamSelesai: g.JamSelesai, IstirahatLembur: g.IstirahatLembur, orang: g.orang }));
       const kgOrang = ton >= 4 ? Data.targetFor(tgl) : ton * 1000;
       const tx = Data.timTarget(kgOrang, ton < 4 ? bagObj.map((g) => ({ ...g, orang: g.orang.map((o) => ({ ...o, Tipe: '' })) })) : bagObj);
       const lemburJam = (h) => { const j = toNum(h.JamLembur) || Data.jamLembur(h); return j ? ` · lembur ${fmt.num(j)} jam` : ''; };
@@ -194,12 +195,15 @@ const Lap = (() => {
       return `<div class="lap-tim">
         <div class="lap-tim-h"><b>Tim ${esc(tm.NamaTim || '-')}</b><span class="small muted">${dv === Data.UTAMA ? esc(tm.Skema || '') : ''}${tm.Forklift ? ' · forklift ' + esc(tm.Forklift) : ''}${toNum(tm.InnerJumlah) ? ' · inner ' + fmt.num(tm.InnerJumlah) : ''}${toNum(tm.SakPolosJumlah) ? ' · sak polos ' + fmt.num(tm.SakPolosJumlah) : ''}</span></div>
         ${tgtLine}
-        ${(perBag ? bagian : ['*']).map((bg) => {
-          const hh = perBag ? hadir.filter((x) => String(x.Bagian || '1') === bg) : hadir;
-          const bk = perBag ? bloks.filter((x) => String(x.IDBagian) === String(hh[0]?.IDBagian)) : bloks;
-          return `${perBag ? `<div class="small muted" style="margin-top:6px">Bagian ${esc(bg)}${hh[0]?.JamMulai ? ` · ${esc(hh[0].JamMulai)}–${esc(hh[0].JamSelesai)}${lemburJam(hh[0])}` : ''}</div>` : ''}
-            <div class="small" style="margin:4px 0">${icon('users')} ${hh.length ? hh.map((x) => `${esc(x.Nama)}${String(x.Pekerjaan || '').trim() ? ` <span class="muted">(pekerjaan lain: ${esc(x.Pekerjaan)}${x.Alasan ? ', ' + esc(x.Alasan) : ''})</span>` : x.Tipe && x.Tipe !== 'Borongan' ? ` <span class="muted">(${esc(x.Tipe)})</span>` : ''}`).join(', ') : '<span class="muted">tidak ada data personel</span>'}
-            ${!perBag && hh[0]?.JamMulai ? `<span class="muted"> · ${esc(hh[0].JamMulai)}–${esc(hh[0].JamSelesai)}${lemburJam(hh[0])}</span>` : ''}</div>
+        ${(perBag ? bagL : [bagL[0] || { orang: hadir, blok: bloks }]).map((g) => {
+          const hh = perBag ? g.orang : hadir;
+          const bk = perBag ? g.blok : bloks;
+          const jm = g.JamMulai ? `${esc(g.JamMulai)}–${esc(g.JamSelesai)}${lemburJam({ ...g, JamLembur: g.JamLembur })}` : '';
+          const plg = hh.filter((x) => Data.pulangAwal(g, x));   // 3.30
+          return `${perBag ? `<div class="small muted" style="margin-top:6px">Bagian ${esc(String(g.Bagian))}${jm ? ` · ${jm}` : ''}</div>` : ''}
+            <div class="small" style="margin:4px 0">${icon('users')} ${hh.length ? hh.map((x) => `${esc(x.Nama)}${String(x.Pekerjaan || '').trim() ? ` <span class="muted">(pekerjaan lain: ${esc(x.Pekerjaan)}${x.Alasan ? ', ' + esc(x.Alasan) : ''})</span>` : x.Tipe && x.Tipe !== 'Borongan' ? ` <span class="muted">(${esc(x.Tipe)})</span>` : ''}`).join(', ') : `<span class="muted">${dv === Data.UTAMA ? 'tidak ada data personel' : 'tanpa nama anggota'}</span>`}
+            ${!perBag && jm ? `<span class="muted"> · ${jm}</span>` : ''}</div>
+            ${plg.length ? `<div class="small" style="margin:-2px 0 4px">${plg.map((x) => `<span class="tag">${esc(x.Nama)} pulang ${esc(String(x.JamPulang).slice(0, 5))}${x.AlasanPulang ? ' · ' + esc(x.AlasanPulang) : ''}</span>`).join(' ')}</div>` : ''}
             ${bk.map(blokRow).join('')}`;
         }).join('')}
         ${lain.length ? `<div class="small"><b>Pekerjaan lain:</b> ${lain.map((x) => `${esc(x.Nama)} · ${esc(x.Pekerjaan)}`).join('; ')}</div>` : ''}
@@ -252,13 +256,26 @@ const Lap = (() => {
   }
 
   /** 3.29: langkah laporan Draft → Terkirim → Final. Dikembalikan = kembali ke Draft dengan tanda. */
+  /** 3.30: waktu "yyyy-MM-dd HH:mm(:ss)" atau teks tanggal lain → milidetik (0 bila kosong). */
+  const msWaktu = (v) => { const m = String(v || '').match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/); if (m) return new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)).getTime(); const d = Date.parse(v); return isNaN(d) ? 0 : d; };
+  /** 3.30: keadaan cetak PDF: 'belum' (belum Final) · 'siap' (Final, belum dicetak) · 'ok' (sudah) · 'ulang' (diedit setelah dicetak). */
+  function pdfState(l) {
+    if (String(l.Rekap).toLowerCase() !== 'direkap') return 'belum';
+    const c = msWaktu(l.Dicetak); if (!c) return 'siap';
+    return msWaktu(l.Diubah) > c + 1000 ? 'ulang' : 'ok';
+  }
   function langkah(l) {
     if (String(l.SumberLama || '').trim()) return '';
     const final = String(l.Rekap).toLowerCase() === 'direkap', balik = l.Status === 'Dikembalikan';
     const k = final ? 3 : balik || l.Status === 'Draft' ? 0 : 1;
+    const ps = pdfState(l);
     const ck = '<svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg>';
-    return `<div class="langkah${balik ? ' balik' : ''}" role="img" aria-label="Status laporan: ${balik ? 'dikembalikan' : ['Draft', 'Terkirim', 'Final', 'Final'][k]}">${['Draft', 'Terkirim', 'Final'].map((t, i) =>
-      `<div class="lk ${i < k ? 'done' : i === k ? 'kini' : ''}" style="--i:${i}"><div class="bul">${i < k ? ck : i + 1}</div>${i === 0 && balik ? 'Dikembalikan' : t}</div>`).join('')}</div>`;
+    const jamCetak = l.Dicetak ? String(l.Dicetak).replace(/^'/, '').slice(11, 16) : '';
+    const pdfLbl = ps === 'ok' ? `PDF${jamCetak ? ' ' + jamCetak : ''}` : ps === 'ulang' ? 'Cetak ulang' : ps === 'siap' ? 'Belum dicetak' : 'PDF';
+    const pdfCls = ps === 'ok' ? 'done' : ps === 'ulang' ? 'kini ulang' : ps === 'siap' ? 'kini' : '';
+    const aria = balik ? 'dikembalikan' : ['Draft', 'Terkirim', 'Final', 'Final'][k] + (ps === 'ok' ? ', PDF sudah dicetak' : ps === 'ulang' ? ', perlu cetak ulang' : ps === 'siap' ? ', PDF belum dicetak' : '');
+    return `<div class="langkah lk4${balik ? ' balik' : ''}" role="img" aria-label="Status laporan: ${aria}">${['Draft', 'Terkirim', 'Final'].map((t, i) =>
+      `<div class="lk ${i < k ? 'done' : i === k && k < 3 ? 'kini' : ''}" style="--i:${i}"><div class="bul">${i < k ? ck : i + 1}</div>${i === 0 && balik ? 'Dikembalikan' : t}</div>`).join('')}<div class="lk ${pdfCls}" style="--i:3"><div class="bul">${ps === 'ok' ? ck : ps === 'ulang' ? '↻' : 4}</div>${pdfLbl}</div></div>`;
   }
 
   // ================================================================ EDIT (3.3.0, khusus Master)
@@ -281,13 +298,13 @@ const Lap = (() => {
       tim: tims.map((tm) => {
         const had = t.kehadiran.filter((x) => x.IDTim === tm.IDTim);
         const bl = t.blok.filter((x) => x.IDTim === tm.IDTim).sort((a, b) => toNum(a.Urutan) - toNum(b.Urutan));
-        const bag = [...new Set(had.map((x) => x.IDBagian).concat(bl.map((x) => x.IDBagian)))]
-          .sort((a, b) => toNum((had.find((x) => x.IDBagian === a) || {}).Bagian) - toNum((had.find((x) => x.IDBagian === b) || {}).Bagian));
+        const bag = Data.bagianTim(had, bl);   // 3.30: jam bagian tanpa anggota dari Blok
         return { NamaTim: str(tm.NamaTim), Divisi: str(tm.Divisi), PekerjaanTim: str(tm.PekerjaanTim), Mode: str(tm.PekerjaanTim) ? 'lain' : '', Skema: str(tm.Skema), Target: str(tm.Target), Inner: str(tm.Inner), InnerJumlah: str(tm.InnerJumlah), Forklift: str(tm.Forklift),
           AlasanSkema: str(tm.AlasanSkema), SakPolos: str(tm.SakPolos), SakPolosJumlah: str(tm.SakPolosJumlah),
-          bagian: bag.map((bid, j) => { const h = had.filter((x) => x.IDBagian === bid);
-            return { Bagian: toNum(h[0]?.Bagian) || j + 1, JamMulai: jam(h[0]?.JamMulai), JamSelesai: jam(h[0]?.JamSelesai), IstirahatLembur: str(h[0]?.IstirahatLembur),
-              orang: h.map((o) => ({ Nama: str(o.Nama), Tipe: str(o.Tipe) || 'Borongan', Skema: str(o.Skema), Pekerjaan: str(o.Pekerjaan), Alasan: str(o.Alasan) })),
+          bagian: bag.map((gb, j) => { const h = gb.orang, bid = gb.IDBagian;
+            return { Bagian: gb.Bagian || j + 1, JamMulai: jam(gb.JamMulai), JamSelesai: jam(gb.JamSelesai), IstirahatLembur: str(gb.IstirahatLembur),
+              orang: h.map((o) => ({ Nama: str(o.Nama), Tipe: str(o.Tipe) || 'Borongan', Skema: str(o.Skema), Pekerjaan: str(o.Pekerjaan), Alasan: str(o.Alasan),
+                ...(jam(o.JamPulang) ? { JamPulang: jam(o.JamPulang), AlasanPulang: str(o.AlasanPulang) } : {}) })),
               blok: bl.filter((b) => b.IDBagian === bid).map((b) => ({ Produk: str(b.Produk), QttBahan: str(b.QttBahan), QttHasil: str(b.QttHasil), Jenis: str(b.Jenis) || 'Produk jadi',
                 KgSak: str(b.KgSak), PesananKhusus: str(b.PesananKhusus), HasilKotor: str(b.HasilKotor), SisaSimpan: str(b.SisaSimpan), ProdukHasil: str(b.ProdukHasil), KetExcess: str(b.KetExcess),
                 IDKerja: pakai[b.IDBlok] || '', _kerjaManual: true,

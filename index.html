@@ -11,38 +11,28 @@
   <meta name="apple-mobile-web-app-title" content="Rebagging">
   <title>Gudang Rebagging</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
-  <link rel="icon" href="icons/icon-192.png" sizes="192x192">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=3.29">
-  <link rel="stylesheet" href="tema.css?v=3.29">
+  <link rel="icon" href="icons/tunas-favicon-32.png" sizes="32x32">
+  <link rel="icon" href="icons/tunas-192.png" sizes="192x192">
+  <link rel="apple-touch-icon" href="icons/tunas-apple-180.png">
+  <link rel="stylesheet" href="styles.css?v=3.30">
+  <link rel="stylesheet" href="tema.css?v=3.30">
   <script>/* pasang tema sebelum halaman tampil (tanpa kedip) */
     (function () { var t = localStorage.getItem('rb_theme') || 'light'; document.documentElement.setAttribute('data-theme', t);
       document.querySelector('meta[name=theme-color]').setAttribute('content', t === 'dark' ? '#062A22' : '#0B5A4A'); })();</script>
 </head>
 <body>
-  <!-- 3.18.2: animasi pembuka — tunas tumbuh & bercabang 3, tulisan URP muncul; tetap tampil (berkilau) sampai data siap -->
-  <div id="intro" class="intro"><div class="lg"><img class="tx" src="icons/urp-teks.png?v=3.29" alt=""><img class="lc" src="icons/tunas-c.png?v=3.29" alt=""><img class="ll" src="icons/tunas-l.png?v=3.29" alt=""><img class="lr" src="icons/tunas-r.png?v=3.29" alt=""><div class="kilap"></div></div>
-    <div class="ket"><span id="introTx">Membuka aplikasi…</span><small id="introSub">&nbsp;</small><span class="titik"><i></i></span><button type="button" id="introLewati" hidden>Masuk sekarang</button></div></div>
-  <!-- Layar login -->
-  <section id="login" class="login hidden">
-    <div class="box">
-      <div class="logo"><img class="lg-c" src="icons/logo.png" alt="URP Agro Industry"><img class="lg-w" src="icons/logo-white.png" alt="URP Agro Industry"></div>
-      <h1>Gudang Rebagging</h1>
-      <p>Masuk dengan akun Google yang sudah didaftarkan oleh Master.</p>
-      <div id="gbtn" class="gbtn"></div>
-      <div id="loginMsg" class="err hidden"></div>
-      <button type="button" class="btn block" id="viewerBtn" style="margin-top:14px">Lihat daftar siap rebagging (tanpa login)</button>
-      <p class="small muted" style="margin:18px 0 0">Setelah login sekali, aplikasi tetap bisa dibuka dan dipakai input tanpa sinyal.</p>
-    </div>
-  </section>
+  <!-- 3.18.2 / 3.30: animasi pembuka — tunas tumbuh & bercabang 3, tulisan URP muncul, logo berkilau sampai data siap (tanpa tulisan memuat) -->
+  <div id="intro" class="intro"><div class="lg"><img class="tx" src="icons/urp-teks.png?v=3.30" alt=""><img class="lc" src="icons/tunas-c.png?v=3.30" alt=""><img class="ll" src="icons/tunas-l.png?v=3.30" alt=""><img class="lr" src="icons/tunas-r.png?v=3.30" alt=""><div class="kilap"></div></div>
+    <div class="lambat" id="introLambat"></div></div>
+  <!-- 3.30: layar masuk (isi digambar oleh login.js) -->
+  <section id="login" class="masuk2 hidden" aria-label="Masuk"></section>
 
   <!-- Aplikasi -->
   <div id="app" class="app hidden">
     <aside class="sidebar" id="sidebar"></aside>
     <main class="main">
       <header class="topbar">
-        <div class="brand"><div class="logo"><img class="lg-c" src="icons/logo.png" alt="URP Agro Industry"><img class="lg-w" src="icons/logo-white.png" alt="URP Agro Industry"></div><span>Rebagging</span></div>
+        <div class="brand"><div class="logo"><img class="lg-c" src="icons/logo.png" alt="URP Agro Industry"><img class="lg-w" src="icons/logo-urp-gelap.png" alt="URP Agro Industry"></div><span>Rebagging</span></div>
         <div class="crumb" id="crumb">Sistem Gudang &amp; Rebagging</div>
         <div class="spacer"></div>
         <button class="theme-btn" id="themeBtn" aria-label="Ganti tema terang/gelap"></button>
@@ -74,27 +64,28 @@
       document.body.appendChild(d);
     }, 6000); });
   </script>
-  <script src="config.js?v=3.29"></script>
-  <script src="versi.js?v=3.29"></script>
-  <script src="ui.js?v=3.29"></script>
-  <script src="db.js?v=3.29"></script>
-  <script src="auth.js?v=3.29"></script>
-  <script src="api.js?v=3.29"></script>
-  <script src="sync.js?v=3.29"></script>
-  <script src="forms.js?v=3.29"></script>
-  <script src="data.js?v=3.29"></script>
-  <script src="charts.js?v=3.29"></script>
-  <script src="views.js?v=3.29"></script>
-  <script src="dash.js?v=3.29"></script>
-  <script src="kpi.js?v=3.29"></script>
-  <script src="produksi.js?v=3.29"></script>
-  <script src="laporan.js?v=3.29"></script>
-  <script src="siap.js?v=3.29"></script>
-  <script src="karung.js?v=3.29"></script>
-  <script src="master.js?v=3.29"></script>
-  <script src="pdf.js?v=3.29"></script>
-  <script src="rekap.js?v=3.29"></script>
-  <script src="app.js?v=3.29"></script>
+  <script src="config.js?v=3.30"></script>
+  <script src="versi.js?v=3.30"></script>
+  <script src="ui.js?v=3.30"></script>
+  <script src="db.js?v=3.30"></script>
+  <script src="auth.js?v=3.30"></script>
+  <script src="api.js?v=3.30"></script>
+  <script src="sync.js?v=3.30"></script>
+  <script src="forms.js?v=3.30"></script>
+  <script src="data.js?v=3.30"></script>
+  <script src="charts.js?v=3.30"></script>
+  <script src="views.js?v=3.30"></script>
+  <script src="dash.js?v=3.30"></script>
+  <script src="kpi.js?v=3.30"></script>
+  <script src="produksi.js?v=3.30"></script>
+  <script src="laporan.js?v=3.30"></script>
+  <script src="siap.js?v=3.30"></script>
+  <script src="karung.js?v=3.30"></script>
+  <script src="master.js?v=3.30"></script>
+  <script src="pdf.js?v=3.30"></script>
+  <script src="rekap.js?v=3.30"></script>
+  <script src="login.js?v=3.30"></script>
+  <script src="app.js?v=3.30"></script>
   <script src="https://accounts.google.com/gsi/client" async defer onload="Auth.onGsiLoaded()"></script>
 </body>
 </html>

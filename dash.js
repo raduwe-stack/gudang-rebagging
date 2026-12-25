@@ -4,7 +4,7 @@
    Pencapaian vs target hanya tampil untuk MASTER (bagian dari KPI).
    ============================================================ */
 const Dash = (() => {
-  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus', 'pembersihan', 'riwayatQc', 'targetLama'];
+  const TABLES = ['laporan', 'tim', 'blok', 'kehadiran', 'kedatangan', 'tier', 'tierDiambil', 'batchDiambil', 'rebaggingLog', 'produksi', 'simpananPakai', 'simpananHapus', 'pembersihan', 'riwayatQc', 'targetLama', 'roster'];
   const isDel = (r) => Data.isDel(r);
 
   // ---------------------------------------------------------------- periode
@@ -39,7 +39,7 @@ const Dash = (() => {
   }
   /** 3.28: ▲▼ dibanding periode lalu. jenis 'rel' = persen perubahan, 'poin' = selisih persen. naikBaik: true/false/null (netral). */
   function banding(a, b, jenis, naikBaik, label, dp = 1) {
-    if (b == null || (!b && jenis === 'rel')) return `<div class="cmp netral">belum ada data ${esc(label || 'pembanding')}</div>`;
+    if (b == null || (!b && jenis === 'rel')) return '';   // 3.30: tidak menulis "belum ada data …"
     const sel = jenis === 'poin' ? (a - b) * 100 : (a - b) / b * 100, naik = sel >= 0, kecil = Math.abs(sel) < (jenis === 'poin' ? 0.005 : 0.5);
     const cls = naikBaik == null || kecil ? 'netral' : naik === naikBaik ? 'baik' : 'buruk';
     const tx = jenis === 'poin' ? `${fmt.num(Math.abs(sel), dp)} poin` : `${fmt.num(Math.abs(sel), 0)}%`;
@@ -50,6 +50,101 @@ const Dash = (() => {
     v = v.filter((x) => Number.isFinite(x)).slice(-24); if (v.length < 2) return '';
     const mn = Math.min(...v), mx = Math.max(...v);
     return `<svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><path d="${v.map((y, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1) * 100).toFixed(1)},${(25 - (mx > mn ? (y - mn) / (mx - mn) : 0.5) * 22).toFixed(1)}`).join('')}"/></svg>`;
+  }
+  // ================================================================ 3.30
+  const LAPTOP = () => matchMedia('(min-width: 1024px)').matches;
+  const akhirBln = (y, m) => iso(new Date(y, m + 1, 0));
+  /** 3.30: tombol ‹ › menggeser periode. Bulan penuh → bulan, tahun → tahun, lainnya → sepanjang periode. null = tidak bisa. */
+  function geser(f, arah) {
+    const T = todayISO(), D = (s) => new Date(s + 'T00:00');
+    let a = f.dari, b = f.sampai; const d0 = D(a), d1 = D(b);
+    const satuTahun = a.slice(5) === '01-01' && a.slice(0, 4) === b.slice(0, 4) && (b.slice(5) === '12-31' || b === T);
+    const blnPenuh = d0.getDate() === 1 && (b === akhirBln(d1.getFullYear(), d1.getMonth()) || b === T);
+    if (f.preset === 'tahun' || satuTahun) { const y = +a.slice(0, 4) + arah; a = `${y}-01-01`; b = `${y}-12-31`; }
+    else if (blnPenuh) { const n = (d1.getFullYear() - d0.getFullYear()) * 12 + d1.getMonth() - d0.getMonth() + 1, na = new Date(d0.getFullYear(), d0.getMonth() + n * arah, 1); a = iso(na); b = akhirBln(na.getFullYear(), na.getMonth() + n - 1); }
+    else { const n = Math.round((d1 - d0) / 864e5) + 1; a = iso(new Date(d0.getTime() + n * arah * 864e5)); b = iso(new Date(d1.getTime() + n * arah * 864e5)); }
+    if (a > T) return null;
+    if (b > T) b = T;
+    for (const k of ['hari', '7h', 'bulan', 'bulanLalu', 'tahun']) { const p = preset(k); if (p[0] === a && p[1] === b) return { preset: k, naik: '' }; }
+    return { preset: 'custom', dari: a, sampai: b, naik: '' };
+  }
+  /** 3.30: nama periode yang mudah dibaca: "Desember 2026", "2026", "1–25 Des 2026". */
+  function labelP(a, b) {
+    const A = new Date(a + 'T00:00'), B = new Date(b + 'T00:00'), T = todayISO();
+    if (a === b) return fmt.date(a);
+    if (a.slice(5) === '01-01' && a.slice(0, 4) === b.slice(0, 4) && (b.slice(5) === '12-31' || b === T)) return a.slice(0, 4) + (b === T && b.slice(5) !== '12-31' ? ' (sampai hari ini)' : '');
+    if (A.getDate() === 1 && A.getMonth() === B.getMonth() && A.getFullYear() === B.getFullYear() && (b === akhirBln(B.getFullYear(), B.getMonth()) || b === T)) return `${BULANP[A.getMonth()]} ${A.getFullYear()}`;
+    return `${fmt.date(a)} – ${fmt.date(b)}`;
+  }
+  /** 3.30: periode B untuk "Bandingkan periode". Periode yang belum selesai dibandingkan dengan jumlah hari yang sama. */
+  function rentangB(f) {
+    if (f.bJenis === 'tahunlalu') {
+      const m = (s) => { const d = new Date(s + 'T00:00'); d.setFullYear(d.getFullYear() - 1); return iso(d); };
+      return [m(f.dari), m(f.sampai), 'tanggal sama ' + (+f.dari.slice(0, 4) - 1)];
+    }
+    return sebelum(f);
+  }
+  const WARNA_NAMA = () => (document.documentElement.dataset.theme === 'dark' ? ['#F39A1E', '#3FD0A4', '#b9a4ff'] : ['#0B5A4A', '#F39A1E', '#5b45b0']);
+  const WARNA_DIV = ['var(--chart-1)', '#F39A1E', '#5b8def', '#b07cc6', '#9aa5b1', '#d6705a'];
+  let NONAKTIF = new Set(), curT = null, curAll = null, tahunW = null;
+  const tagAng = (a) => `${NONAKTIF.has(a.nama.toLowerCase()) ? '<span class="tg ta">tidak aktif</span>' : ''}${a.hari && a.hari < 5 ? '<span class="tg ds">data sedikit</span>' : ''}`;
+  /** 3.30: angka untuk 1–3 anggota terpilih: hasil & bahan sesuai porsi orang di timnya, target 4 t × hari kerja (sesuai jam). */
+  function statAng(rows, ang, nama) {
+    const bahanTim = new Map();
+    rows.forEach((r) => { if (r.src !== 'laporan' || !r.kpi || r.bb) return; const k = r.IDLaporan + '|' + r.NamaTim; bahanTim.set(k, (bahanTim.get(k) || 0) + r.bahan); });
+    const pilih = nama.map((n) => ang.find((a) => a.nama.toLowerCase() === n.toLowerCase()) || null);
+    let h = 0, b = 0, tg = 0;
+    pilih.forEach((a) => { if (a) a.per.forEach((p) => { h += p.kg; b += p.hasilTim ? p.kg / p.hasilTim * (bahanTim.get(p.IDLaporan + '|' + p.tim) || 0) : 0; tg += Data.TARGET_KG_PER_ORANG * p.f; }); });
+    return { h, b, tg, pilih, capai: tg ? h / tg : null };
+  }
+  /** 3.30 (laptop): gambar kecil di kartu. */
+  function cincin(list, uk = 54, tb = 9) {
+    const tot = list.reduce((s, x) => s + x[1], 0) || 1, r = (uk - tb) / 2, c = uk / 2; let ofs = 0;
+    const seg = list.map(([, v], i) => { const p = v / tot * 100, s = `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${WARNA_DIV[i % WARNA_DIV.length]}" stroke-width="${tb}" pathLength="100" stroke-dasharray="${Math.max(p - 0.8, 0.1)} ${100 - p + 0.8}" stroke-dashoffset="${-ofs}" transform="rotate(-90 ${c} ${c})"/>`; ofs += p; return s; }).join('');
+    return `<svg class="cincin" viewBox="0 0 ${uk} ${uk}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--line)" stroke-width="${tb}"/>${seg}</svg>`;
+  }
+  function gaugeBatas(v, batas) {
+    const maks = batas * 2, p = Math.max(0, Math.min(100, v / maks * 100)), cls = v > batas + 1e-12 ? 'bad' : 'ok';
+    const ang = Math.PI * 0.5, x1 = 100 + 64 * Math.cos(ang), y1 = 100 - 64 * Math.sin(ang), x2 = 100 + 96 * Math.cos(ang), y2 = 100 - 96 * Math.sin(ang);
+    return `<svg class="gauge gb ${cls}" viewBox="0 0 200 108" aria-hidden="true"><path d="M20,100 A80,80 0 0 1 180,100" class="g-bg" pathLength="100"/><path d="M20,100 A80,80 0 0 1 180,100" class="g-fg" pathLength="100" style="--p:${p.toFixed(1)}"/>
+      <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="g-batas"/><text x="100" y="${y1 + 26}" text-anchor="middle" class="g-bt">batas ${fmt.pct(batas, 1)}</text></svg>`;
+  }
+  const hbarT = (list, fv = (v) => fmt.ton(v)) => {
+    const mx = Math.max(1, ...list.map((x) => x[1]));
+    return `<div class="hbars">${list.map(([n, v, sub]) => `<div class="hb"><span class="hb-l" title="${esc(String(n))}">${esc(String(n))}</span><div class="hb-t"><div class="hb-f" style="width:${Math.max(0, v) / mx * 100}%"></div></div><b class="hb-v">${fv(v)}${sub ? ` <small class="muted">${sub}</small>` : ''}</b></div>`).join('')}</div>`;
+  };
+  /** 3.30 (laptop): garis waktu 12 bulan. Tekan satu bulan, atau tarik untuk beberapa bulan. */
+  function waktuHtml(all, f) {
+    const y = tahunW, T = todayISO(), rr = Data.filterRows(all, { ...f, dari: `${y}-01-01`, sampai: `${y}-12-31` }), per = Array(12).fill(0);
+    rr.forEach((r) => { per[+r.Tanggal.slice(5, 7) - 1] += r.hasil; });
+    const mx = Math.max(1, ...per), thnMin = Math.min(...all.map((r) => +r.Tanggal.slice(0, 4)).filter(Boolean), y);
+    const on = (m) => { const a = `${y}-${String(m + 1).padStart(2, '0')}-01`; return a <= f.sampai && akhirBln(y, m) >= f.dari; };
+    return `<div class="w-thn"><button class="btn sm" data-wth="-1" ${y <= thnMin ? 'disabled' : ''} aria-label="Tahun sebelumnya">‹</button><b>${y}</b><button class="btn sm" data-wth="1" ${y >= +T.slice(0, 4) ? 'disabled' : ''} aria-label="Tahun berikutnya">›</button></div>
+      <div class="w-bln">${per.map((v, m) => { const depan = `${y}-${String(m + 1).padStart(2, '0')}-01` > T; return `<div class="wb ${on(m) ? 'on' : ''} ${depan ? 'kosong' : ''}" data-wm="${m}" title="${BULANP[m]} ${y}: ${fmt.ton(v)}"><div class="wt"><i style="height:${v / mx * 100}%"></i></div><span>${BULAN[m]}</span></div>`; }).join('')}</div>
+      <p class="small muted" style="margin:4px 0 0">Tekan satu bulan, atau tarik untuk beberapa bulan.</p>`;
+  }
+  /** 3.30: pilih 1–3 anggota (urut abjad). Daftar nama mengikuti periode. */
+  function pilihAnggota(ang, f, simpan) {
+    const dipilih = [...(f.ang || [])];
+    const lain = dipilih.filter((n) => !ang.some((a) => a.nama.toLowerCase() === n.toLowerCase())).map((n) => ({ nama: n, hari: 0, avg: 0, tot: 0 }));
+    const semua = [...ang, ...lain].sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+    const isi = (q) => semua.filter((a) => !q || a.nama.toLowerCase().includes(q)).map((a) => {
+      const on = dipilih.some((n) => n.toLowerCase() === a.nama.toLowerCase()), mati = !on && dipilih.length >= 3;
+      return `<label class="pa ${mati ? 'mati' : ''}"><input type="checkbox" value="${esc(a.nama)}" ${on ? 'checked' : ''} ${mati ? 'disabled' : ''}><span class="pa-n">${esc(a.nama)}${tagAng(a)}</span><small>${a.hari ? `${fmt.ton(a.avg)}/hari · ${a.hari} hari` : 'tidak bekerja di periode ini'}</small></label>`;
+    }).join('') || '<p class="small muted">Tidak ada nama yang cocok.</p>';
+    openSheet(`<h3>Pilih anggota</h3><p class="small muted" style="margin:0">Pilih 1–3 nama untuk dilihat atau dibandingkan. Hanya tim Rebagging, nama yang bekerja di periode ini.</p>${cariHtml('Cari nama…')}
+      <div class="pa-ls" id="paLs">${isi('')}</div>
+      <div class="pa-ft"><span id="paJml">${dipilih.length}/3 dipilih</span><span><button class="btn sm" data-a="semua">Semua anggota</button> <button class="btn sm primary" data-a="selesai">Selesai</button></span></div>`, (sh) => {
+      const inp = sh.querySelector('[data-cari]'), ls = sh.querySelector('#paLs');
+      inp.oninput = () => { ls.innerHTML = isi(inp.value.trim().toLowerCase()); };
+      ls.onchange = (e) => {
+        const n = e.target.value; if (e.target.checked) { if (dipilih.length < 3) dipilih.push(n); } else dipilih.splice(dipilih.findIndex((x) => x.toLowerCase() === n.toLowerCase()), 1);
+        if (dipilih.length === 3) { closeSheet(); toast('3 nama dipilih'); return simpan(dipilih); }
+        sh.querySelector('#paJml').textContent = `${dipilih.length}/3 dipilih`; ls.innerHTML = isi(inp.value.trim().toLowerCase());
+      };
+      sh.querySelector('[data-a=semua]').onclick = () => { closeSheet(); simpan([]); };
+      sh.querySelector('[data-a=selesai]').onclick = () => { closeSheet(); simpan(dipilih); };
+    });
   }
   let lalu = null;   // 3.28: nilai & filter gambar sebelumnya (angka bergerak halus, losses berdenyut)
 
@@ -66,7 +161,13 @@ const Dash = (() => {
     if (isMaster) await Kpi.loadTargets();
     const t = await DB.tables(TABLES);
     const f = await getFilter();
+    const lap = LAPTOP();
+    if (isMaster) f.tim = '';   // 3.30: Master & Captain memilih anggota, bukan tim
+    f.ang = isMaster ? (f.ang || []).slice(0, 3) : [];
+    const adaAng = f.ang.length > 0, band = lap && !!f.banding && f.preset !== 'semua';
+    NONAKTIF = new Set((t.roster || []).filter((r) => String(r.Aktif).toUpperCase() === 'TIDAK').map((r) => String(r.Nama || '').trim().replace(/\s+/g, ' ').toLowerCase()));
     const { rows: all, cutover } = Data.rebagRows(t);
+    curT = t; curAll = all;
     const hd = Data.hadir(t);
     const rows = Data.filterRows(all, f);
     const S = Data.sum(rows);
@@ -87,77 +188,116 @@ const Dash = (() => {
     const days = (new Date(f.sampai) - new Date(f.dari)) / 864e5;
     const daily = days <= 62;
     const g = Data.groupBy(rows, (r) => (daily ? r.Tanggal : r.Tanggal.slice(0, 7)));
-    const keys = [...g.keys()].sort();
+    // 3.30: saat Bandingkan periode, semua tanggal/bulan ditampilkan supaya A dan B sejajar
+    const kalender = (a, b) => { const o = []; if (daily) for (let d = new Date(a + 'T00:00'); iso(d) <= b; d.setDate(d.getDate() + 1)) o.push(iso(d)); else for (let d = new Date(a.slice(0, 7) + '-01T00:00'); iso(d).slice(0, 7) <= b.slice(0, 7); d.setMonth(d.getMonth() + 1)) o.push(iso(d).slice(0, 7)); return o; };
+    const keys = band && !adaAng ? kalender(f.dari, f.sampai) : [...g.keys()].sort();
     const series = keys.map((k) => {
-      const rr = g.get(k), s = Data.sum(rr);
+      const rr = g.get(k) || [], s = Data.sum(rr);
       const tg = isMaster ? Data.target(all, rr, hd, f).target : 0;
       const label = daily ? String(+k.slice(8, 10)) + ' ' + BULAN[+k.slice(5, 7) - 1] : BULAN[+k.slice(5, 7) - 1] + ' ' + k.slice(2, 4);
       return { label, value: s.h, target: tg, pct: s.pct };
     });
 
     // 3.28: pembanding periode lalu
-    const P = sebelum(f);
+    const P = band ? rentangB(f) : sebelum(f);
     const masukDi = (a, b) => { const ids = new Set(t.kedatangan.filter((k) => { if (isDel(k)) return false; const d = String(k['Tanggal datang']).slice(0, 10); return d >= a && d <= b; }).map((k) => k.ID)); return t.tier.filter((x) => !isDel(x) && ids.has(x['ID Kedatangan'])).reduce((s, x) => s + toNum(x['Berat (kg)']), 0); };
     let SP = null, TP = null, masukP = null;
     if (P) { const fP = { ...f, dari: P[0], sampai: P[1] }, rP = Data.filterRows(all, fP); SP = Data.sum(rP); TP = isMaster ? Data.target(all, rP, hd, fP) : null; masukP = masukDi(P[0], P[1]); }
-    const PL = P ? P[2] : '';
+    const PL = P ? (band ? 'periode B' : P[2]) : '';
+    // 3.30: anggota terpilih (1–3 nama)
+    const ang = isMaster ? Data.perAnggota(t, rows) : [];   // 3.28-p1: hanya tim Rebagging 4 ton, urut rata-rata per hari kerja
+    const SA = adaAng ? statAng(rows, ang, f.ang) : null;
+    const SAP = adaAng && P ? (() => { const rP = Data.filterRows(all, { ...f, dari: P[0], sampai: P[1] }); return statAng(rP, Data.perAnggota(t, rP), f.ang); })() : null;
+    let keysH = keys, seriesH = series;
+    const warnaN = WARNA_NAMA();
+    if (adaAng) {
+      const mp = SA.pilih.map((a) => { const m = new Map(); (a ? a.per : []).forEach((p) => { const k = daily ? p.tgl : p.tgl.slice(0, 7); m.set(k, (m.get(k) || 0) + p.kg); }); return m; });
+      const ks = new Set(); mp.forEach((m) => m.forEach((_, k) => ks.add(k))); keysH = [...ks].sort();
+      seriesH = keysH.map((k) => { const vals = mp.map((m) => m.get(k) || 0); return { label: daily ? String(+k.slice(8, 10)) + ' ' + BULAN[+k.slice(5, 7) - 1] : BULAN[+k.slice(5, 7) - 1] + ' ' + k.slice(2, 4), value: vals.reduce((x, y) => x + y, 0), vals, target: 0, pct: 0 }; });
+    } else if (band && P) {
+      const rB = Data.filterRows(all, { ...f, dari: P[0], sampai: P[1] }), gB = Data.groupBy(rB, (r) => (daily ? r.Tanggal : r.Tanggal.slice(0, 7))), kB = kalender(P[0], P[1]);
+      seriesH = series.map((x, i) => ({ ...x, b: kB[i] ? Data.sum(gB.get(kB[i]) || []).h : 0, kb: kB[i] || '' }));
+    }
+    // 3.30: bahan masuk yang sudah dikerjakan (JB diambil laporan atau ditandai dikerjakan)
+    const diambil = new Set((t.tierDiambil || []).map((x) => x.IDKedatangan + '|' + x.KodeTier));
+    const terpakai = lap ? t.tier.filter((x) => !isDel(x) && kedIds.has(x['ID Kedatangan']) && (diambil.has(x['ID Kedatangan'] + '|' + x['Kode tier']) || String(x.Dikerjakan || '').trim())).reduce((s, x) => s + toNum(x['Berat (kg)']), 0) : 0;
     // 3.28: bahan masuk per titik grafik (grafik mini)
-    const kedKey = new Map(kedIn.map((k) => [k.ID, String(k['Tanggal datang']).slice(0, daily ? 10 : 7)]));
-    const masukPer = new Map(); t.tier.forEach((x) => { const k = kedKey.get(x['ID Kedatangan']); if (k && !isDel(x)) masukPer.set(k, (masukPer.get(k) || 0) + toNum(x['Berat (kg)'])); });
-    const sB = keys.map((k) => Data.sum(g.get(k)).b);
     // 3.28: peta kalender (laptop): tahun dari tanggal akhir periode, saringan produk/tim/divisi tetap berlaku
-    const thn = f.sampai.slice(0, 4), petaRows = Data.filterRows(all, { ...f, dari: thn + '-01-01', sampai: thn + '-12-31' });
+    const thn = f.sampai.slice(0, 4), petaRows = lap ? Data.filterRows(all, { ...f, dari: thn + '-01-01', sampai: thn + '-12-31' }) : [];   // 3.30: HP tidak menghitung peta
     const peta = new Map(); petaRows.forEach((r) => peta.set(r.Tanggal, (peta.get(r.Tanggal) || 0) + r.hasil));
     const petaMax = Math.max(1, ...peta.values());
     let petaHtml = '<span></span>'.repeat((new Date(+thn, 0, 1).getDay() + 6) % 7);
-    for (let d = new Date(+thn, 0, 1); d.getFullYear() === +thn; d.setDate(d.getDate() + 1)) {
+    if (lap) for (let d = new Date(+thn, 0, 1); d.getFullYear() === +thn; d.setDate(d.getDate() + 1)) {
       const k = iso(d), v = peta.get(k) || 0, lv = v ? 1 + Math.min(3, Math.floor(v / petaMax * 4)) : 0;
       petaHtml += `<button class="pk l${lv}" data-hari="${k}" title="${fmt.date(k)}: ${fmt.num(v)} kg" aria-label="${fmt.date(k)}: ${fmt.num(v)} kg"></button>`;
     }
 
     const byProd = [...Data.groupBy(rows, (r) => r.Produk).entries()].map(([p, rr]) => ({ produk: p, ...Data.sum(rr) })).sort((a, b) => b.h - a.h);
     // 3.28-p1: per anggota (Master & Captain), hanya tim Rebagging 4 ton, urut rata-rata per hari kerja
-    const ang = isMaster ? Data.perAnggota(t, rows) : [];
     const byTim = [...Data.groupBy(rows.filter((r) => r.NamaTim !== '-'), (r) => r.NamaTim).entries()].map(([n, rr]) => ({ tim: n, ...Data.sum(rr) })).sort((a, b) => b.h - a.h);
     const pctAch = T ? T.pct : null;
     const lossCls = Data.lossBad(S.pct) ? 'bad' : 'good';
     const periodLabel = f.dari === f.sampai ? fmt.date(f.dari) : `${fmt.date(f.dari)} – ${fmt.date(f.sampai)}`;
+    if (tahunW == null || !lalu || lalu.f !== JSON.stringify([f.preset, f.dari, f.sampai, f.produk, f.tim, f.divisi, f.ang, !!f.banding, f.bJenis])) tahunW = +f.sampai.slice(0, 4);
+    const bisaMaju = f.preset !== 'semua' && f.sampai < todayISO();
+    // 3.30: angka kartu (anggota terpilih: hasil, bahan, capaian sesuai porsi mereka; losses & bahan masuk tetap semua tim)
+    const vH = adaAng ? SA.h : S.h, vB = adaAng ? SA.b : S.b, vC = adaAng ? SA.capai : pctAch;
+    const pH = P ? (adaAng ? SAP.h : SP.h) : null, pB = P ? (adaAng ? SAP.b : SP.b) : null, pC = P ? (adaAng ? SAP.capai : (TP && TP.target ? TP.pct : null)) : null;
+    const bL = (tx) => (band && P ? `<div class="vB">B: ${tx}</div>` : '');
+    const rinc = '<span class="rinc" aria-hidden="true">Rincian ›</span>', nmA = adaAng ? ' · anggota' : '';
+    const perDiv = [...Data.groupBy(rows, (r) => (Data.isUtama(r.Divisi) ? Data.UTAMA : r.Divisi)).entries()].map(([d, rr]) => [d, rr.reduce((x, r) => x + r.hasil, 0)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    const gfHasil = !lap ? '' : adaAng ? `<div class="gf">${hbarT(SA.pilih.map((a, i) => [f.ang[i], a ? a.tot : 0]))}</div>`
+      : perDiv.length ? `<div class="gf"><div class="ring-row">${cincin(perDiv)}<ul>${perDiv.slice(0, 3).map(([d, v], i) => `<li><i style="background:${WARNA_DIV[i]}"></i>${esc(d)} ${fmt.num(v / (S.h || 1) * 100, 0)}%</li>`).join('')}</ul></div></div>` : '';
+    const gfBahan = lap && vB ? `<div class="gf dua"><div class="r"><span>Bahan</span><i style="width:100%"></i></div><div class="r"><span>Hasil</span><i class="h" style="width:${Math.min(100, vH / vB * 100)}%"></i></div></div>` : '';
+    const gfLoss = lap && S.b ? `<div class="gf gfl">${gaugeBatas(S.pct, Data.batasLosses())}</div>` : '';
+    const gfMasuk = lap && masuk ? `<div class="gf tumpuk"><div class="bar"><i style="width:${terpakai / masuk * 100}%"></i><i class="s" style="width:${(masuk - terpakai) / masuk * 100}%"></i></div><div class="k"><span>Dikerjakan ${fmt.ton(terpakai)}</span><span>Sisa ${fmt.ton(masuk - terpakai)}</span></div></div>` : '';
 
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Dashboard</h1><p>Produksi rebagging, losses, dan bahan masuk · ${periodLabel}</p></div>
+      ${lap ? `<div class="card waktu desk-only" id="waktu">${waktuHtml(all, f)}</div>` : ''}
       <div class="card filters">
+        <div class="geser-p"><button class="btn sm" data-geser="-1" ${f.preset === 'semua' ? 'disabled' : ''} aria-label="Periode sebelumnya">‹</button><b>${esc(f.preset === 'semua' ? 'Semua data' : labelP(f.dari, f.sampai))}</b><button class="btn sm" data-geser="1" ${bisaMaju ? '' : 'disabled'} aria-label="Periode berikutnya">›</button></div>
         <div class="chips" style="margin-bottom:10px">${PRESETS.map(([k, l]) => `<button class="chip ${f.preset === k ? 'on' : ''}" data-preset="${k}">${l}</button>`).join('')}
           <button class="chip ${f.preset === 'custom' ? 'on' : ''}" data-preset="custom">Pilih tanggal</button></div>
         <div class="filter-row">
           ${f.preset === 'custom' ? `<input class="input" type="date" data-f="dari" value="${f.dari}"><input class="input" type="date" data-f="sampai" value="${f.sampai}">` : ''}
           ${f.produk ? `<button class="chip on" data-act="hapusProduk" title="Hapus saringan produk">Produk ${esc(f.produk)} ✕</button>` : ''}
           <select class="input" data-f="produk"><option value="">Semua produk</option>${produkList.map((p) => `<option ${f.produk === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
-          <select class="input" data-f="tim"><option value="">Semua tim</option>${timList.map((p) => `<option ${f.tim === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+          ${isMaster ? `<button class="btn sm ${adaAng ? 'on' : ''}" data-act="anggota">${icon('users')} ${adaAng ? f.ang.length + ' anggota' : 'Semua anggota'} ▾</button>${f.ang.map((n, i) => `<span class="chip on ang-chip" style="background:${warnaN[i]}">${esc(n)}<button data-hapusang="${esc(n)}" aria-label="Hapus ${esc(n)}">✕</button></span>`).join('')}`
+            : `<select class="input" data-f="tim"><option value="">Semua tim</option>${timList.map((p) => `<option ${f.tim === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`}
           ${divList.length > 1 || f.divisi ? `<select class="input" data-f="divisi"><option value="">Semua divisi</option>${divList.map((p) => `<option ${f.divisi === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>` : ''}
+          <button class="btn sm desk-only ${band ? 'on' : ''}" data-act="banding" ${f.preset === 'semua' ? 'disabled title="Pilih periode selain Semua"' : ''}>⇄ Bandingkan periode</button>
           <button class="btn sm" data-act="csv" title="Unduh data terfilter (CSV)">${icon('list')} CSV</button>
           ${ctx.user.peran === 'MASTER' ? `<button class="btn sm" data-act="rekappdf" title="Simpan rekap periode ini sebagai PDF di Drive">${icon('note')} Rekap PDF</button>` : ''}
           ${isMaster ? `<button class="btn sm" data-act="rwbatch" title="Spreadsheet riwayat rebagging per batch, satu file per tahun">${icon('list')} Riwayat per batch</button>` : ''}
         </div>
       </div>
+      ${band && P ? `<div class="band-info desk-only"><span><i class="sw"></i><b>A:</b> ${esc(labelP(f.dari, f.sampai))}</span><span><i class="sw b"></i><b>B:</b> ${esc(labelP(P[0], P[1]))}</span>
+        <select class="input" data-f="bJenis"><option value="sebelum" ${f.bJenis !== 'tahunlalu' ? 'selected' : ''}>Periode sebelumnya</option><option value="tahunlalu" ${f.bJenis === 'tahunlalu' ? 'selected' : ''}>Tanggal sama tahun lalu</option></select><span class="small muted">Tekan kartu untuk rincian A dan B.</span></div>` : ''}
       ${!rows.length && !kedIn.length ? `<div class="card">${emptyState('chart', 'Tidak ada data pada filter ini', 'Coba ubah periode atau pilih "Semua produk".')}</div>` : `
-      <div class="stats">
-        <div class="stat"><div class="lbl">Hasil rebagging</div><div class="val" data-n="h" data-v="${S.h}">${fmt.ton(S.h)}</div><div class="sub">${fmt.kg(S.h)}${belumFinal ? ` · <span class="badge warn">${fmt.kg(belumFinal)} belum Final</span>` : ''}</div>${P ? banding(S.h, SP.h, 'rel', true, PL) : ''}${spark(series.map((s) => s.value))}</div>
-        <div class="stat"><div class="lbl">Total bahan</div><div class="val" data-n="b" data-v="${S.b}">${fmt.ton(S.b)}</div><div class="sub">${S.n} catatan</div>${P ? banding(S.b, SP.b, 'rel', null, PL) : ''}${spark(sB)}</div>
-        <div class="stat ${lossCls}" id="statLoss"><div class="lbl">Losses</div><div class="val" data-n="l" data-v="${S.pct}">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · ${Data.batasTeks()}${S.tt ? ` · ditutup saldo excess ${fmt.kg(S.tt)}` : ''}${S.ex ? ` · excess ${fmt.kg(S.ex)}` : ''}</div>${P ? banding(S.pct, SP.b ? SP.pct : null, 'poin', false, PL, 2) : ''}${spark(series.map((s) => s.pct))}</div>
-        ${isMaster ? `<div class="stat stat-g"><div class="lbl">Pencapaian target</div>${pctAch === null ? '<div class="val">–</div>' : `<div class="gw">${Charts.gauge(pctAch)}<div class="val g-${Charts.warnaCapai(pctAch)}" data-n="c" data-v="${pctAch}">${fmt.pct(pctAch, 1)}</div></div>`}<div class="sub">${T.target ? fmt.ton(T.hasil) + ' dari target ' + fmt.ton(T.target) : 'belum ada data kehadiran'}${pctAch > 1 ? ` · <b class="g-t-emas">▲ ${fmt.num((pctAch - 1) * 100, 1)}% di atas target</b>` : ''}</div>${P && pctAch !== null ? banding(pctAch, TP && TP.target ? TP.pct : null, 'poin', true, PL) : ''}${spark(series.map((s) => (s.target ? s.value / s.target : NaN)))}</div>` : ''}
-        <div class="stat"><div class="lbl">Bahan masuk</div><div class="val" data-n="m" data-v="${masuk}">${fmt.ton(masuk)}</div><div class="sub">${kedIn.length} truk</div>${P ? banding(masuk, masukP, 'rel', null, PL) : ''}${spark(keys.map((k) => masukPer.get(k) || 0))}</div>
+      <div class="stats" id="stats">
+        <div class="stat tap" data-k="hasil" tabindex="0" role="button"><div class="lbl">Hasil rebagging${nmA}${rinc}</div><div class="val" data-n="h" data-v="${vH}">${fmt.ton(vH)}</div><div class="sub">${adaAng ? `${f.ang.length} anggota · porsi di timnya` : fmt.kg(S.h)}${!adaAng && belumFinal ? ` · <span class="badge warn">${fmt.kg(belumFinal)} belum Final</span>` : ''}</div>${P ? banding(vH, pH, 'rel', true, PL) : ''}${bL(fmt.ton(pH || 0))}${gfHasil}</div>
+        <div class="stat tap" data-k="bahan" tabindex="0" role="button"><div class="lbl">Total bahan${nmA}${rinc}</div><div class="val" data-n="b" data-v="${vB}">${fmt.ton(vB)}</div><div class="sub">${adaAng ? 'porsi anggota di timnya' : S.n + ' catatan'}</div>${P ? banding(vB, pB, 'rel', null, PL) : ''}${bL(fmt.ton(pB || 0))}${gfBahan}</div>
+        <div class="stat tap ${lossCls}" id="statLoss" data-k="loss" tabindex="0" role="button"><div class="lbl">Losses${adaAng ? ' · semua tim' : ''}${rinc}</div><div class="val" data-n="l" data-v="${S.pct}">${fmt.pct(S.pct, 3)}</div><div class="sub">${fmt.kg(S.loss)} · ${Data.batasTeks()}${S.tt ? ` · ditutup saldo excess ${fmt.kg(S.tt)}` : ''}${S.ex ? ` · excess ${fmt.kg(S.ex)}` : ''}</div>${P ? banding(S.pct, SP.b ? SP.pct : null, 'poin', false, PL, 2) : ''}${bL(SP && SP.b ? fmt.pct(SP.pct, 3) : '–')}${gfLoss}</div>
+        ${isMaster ? `<div class="stat stat-g tap" data-k="capai" tabindex="0" role="button"><div class="lbl">Pencapaian target${nmA}${rinc}</div>${vC == null ? '<div class="val">–</div>' : `<div class="gw">${Charts.gauge(vC)}<div class="val g-${Charts.warnaCapai(vC)}" data-n="c" data-v="${vC}">${fmt.pct(vC, 1)}</div></div>`}<div class="sub">${adaAng ? (SA.tg ? fmt.ton(SA.h) + ' dari target ' + fmt.ton(SA.tg) : 'tidak bekerja di periode ini') : T.target ? fmt.ton(T.hasil) + ' dari target ' + fmt.ton(T.target) : 'belum ada data kehadiran'}${vC > 1 ? ` · <b class="g-t-emas">▲ ${fmt.num((vC - 1) * 100, 1)}% di atas target</b>` : ''}</div>${P && vC != null ? banding(vC, pC, 'poin', true, PL) : ''}${bL(pC == null ? '–' : fmt.pct(pC, 1))}</div>` : ''}
+        <div class="stat tap" data-k="masuk" tabindex="0" role="button"><div class="lbl">Bahan masuk${adaAng ? ' · semua' : ''}${rinc}</div><div class="val" data-n="m" data-v="${masuk}">${fmt.ton(masuk)}</div><div class="sub">${kedIn.length} truk</div>${P ? banding(masuk, masukP, 'rel', null, PL) : ''}${bL(fmt.ton(masukP || 0))}${gfMasuk}</div>
       </div>
       <div class="grid two">
-        <div class="card"><h3>Hasil rebagging ${daily ? 'per hari' : 'per bulan'}${isMaster ? ' vs target' : ''}</h3>
+        <div class="card"><h3>${adaAng ? 'Hasil per anggota' : 'Hasil rebagging'} ${daily ? 'per hari' : 'per bulan'}${isMaster && !adaAng ? ' vs target' : ''}</h3>
+          ${adaAng ? `<div class="legend">${f.ang.map((n, i) => `<span><i class="lg-bar" style="background:${warnaN[i]}"></i>${esc(n)}</span>`).join('')}</div>` : band && P ? '<div class="legend"><span><i class="lg-bar"></i>A (periode ini)</span><span><i class="lg-bar b"></i>B (pembanding)</span></div>' : ''}
           ${f.naik ? `<button class="btn sm" data-act="naik" style="margin:2px 0 6px">‹ Kembali ke ${esc((PRESETS.find((x) => x[0] === f.naik) || [, 'periode sebelumnya'])[1])}</button>` : ''}
-          ${series.length ? `<p class="small muted" style="margin:0 0 4px">${daily ? 'Geser jari di grafik untuk melihat angka. Tekan batang untuk membuka laporan hari itu.' : 'Geser jari di grafik untuk melihat angka. Tekan batang bulan untuk melihat harinya.'}</p>
-          <div class="cwrap" id="hasilChart">${Charts.bars(series, { showTarget: isMaster })}<div class="ctip" id="ctip"></div></div>` : emptyState('chart', 'Belum ada hasil', '')}
-          ${isMaster ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (tim Rebagging 4 ton: orang × target + lembur)</span></div>' : ''}</div>
+          ${seriesH.length ? `<p class="small muted" style="margin:0 0 4px">${daily ? 'Geser jari di grafik untuk melihat angka. Tekan batang untuk membuka laporan hari itu.' : 'Geser jari di grafik untuk melihat angka. Tekan batang bulan untuk melihat harinya.'}</p>
+          <div class="cwrap" id="hasilChart">${Charts.bars(seriesH, { showTarget: isMaster && !adaAng, warna: adaAng ? warnaN : null })}<div class="ctip" id="ctip"></div></div>` : emptyState('chart', 'Belum ada hasil', '')}
+          ${isMaster && !adaAng ? '<div class="legend"><span><i class="lg-bar"></i>Hasil</span><span><i class="lg-line"></i>Target (tim Rebagging 4 ton: orang × target + lembur)</span></div>' : ''}</div>
         <div class="card"><h3>Tren losses</h3>${series.length ? Charts.line(series.map((s) => ({ label: s.label, value: s.pct })), { limit: Data.batasLosses(), limitLabel: Data.batasTeks() }) : emptyState('chart', 'Belum ada data', '')}</div>
       </div>
       <div class="grid two" style="margin-top:12px">
         <div class="card"><h3>Hasil per produk</h3>${byProd.length ? `<p class="small muted" style="margin:0 0 4px">${f.produk ? 'Tekan lagi untuk kembali ke semua produk.' : 'Tekan produk untuk menyaring semua angka dan grafik.'}</p>` : ''}<div id="perProduk">${byProd.length ? daftarProduk(byProd, f, 4) : emptyState('box', 'Belum ada data', '')}</div></div>
-        ${isMaster ? `<div class="card" id="perAnggota"><h3>Per anggota</h3>${ang.length ? `<p class="small muted" style="margin:0 0 4px">Rata-rata hasil per hari kerja, hanya tim Rebagging. Tekan nama untuk rinciannya.</p>${daftarAnggota(ang, 4)}` : emptyState('users', 'Belum ada data anggota', 'Nama anggota tersedia sejak memakai laporan harian (akhir November 2026).')}</div>` : `<div class="card"><h3>Per tim</h3>${byTim.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tim</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
+        ${isMaster && adaAng ? `<div class="card" id="perAnggota"><h3>Anggota dipilih</h3><p class="small muted" style="margin:0 0 4px">Rata-rata ton per hari kerja, hanya tim Rebagging. Tekan nama untuk rinciannya.</p>
+          ${SA.pilih.map((a, i) => a ? `<div class="ag-row tap" data-angp="${i}" tabindex="0" role="button"><i class="dot" style="background:${warnaN[i]}"></i><div class="grow"><b>${esc(a.nama)}</b>${tagAng(a)}<div class="small muted">${a.hari} hari kerja · total ${fmt.ton(a.tot)}${a.pulang ? ` · ${a.pulang} kali pulang awal` : ''} · capaian ${fmt.pct(a.tot / (Data.TARGET_KG_PER_ORANG * (a.hk || a.hari)), 1)}</div></div><b class="nw">${fmt.ton(a.avg)}<small class="muted"> /hari</small></b></div>`
+            : `<div class="ag-row"><i class="dot" style="background:${warnaN[i]}"></i><div class="grow"><b>${esc(f.ang[i])}</b>${NONAKTIF.has(f.ang[i].toLowerCase()) ? '<span class="tg ta">tidak aktif</span>' : ''}<div class="small muted">Tidak bekerja di periode ini</div></div><b>–</b></div>`).join('')}
+          <p class="small muted" style="margin:8px 0 0">Losses dan Bahan masuk tetap untuk semua tim, karena losses dihitung per tim.</p></div>`
+        : isMaster ? `<div class="card" id="perAnggota"><h3>Per anggota</h3>${ang.length ? `<p class="small muted" style="margin:0 0 4px">Rata-rata hasil per hari kerja, hanya tim Rebagging. Tekan nama untuk rinciannya.</p>${daftarAnggota(ang, 4)}` : emptyState('users', 'Belum ada data anggota', 'Nama anggota tersedia sejak memakai laporan harian (akhir November 2026).')}</div>` : `<div class="card"><h3>Per tim</h3>${byTim.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Tim</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Losses</th></tr></thead><tbody>
           ${byTim.map((x) => `<tr><td><b>${esc(x.tim)}</b></td><td class="n">${fmt.num(x.b)}</td><td class="n">${fmt.num(x.h)}</td><td class="n"><span class="badge ${Data.lossBad(x.pct) ? 'bad' : 'ok'}">${fmt.pct(x.pct, 3)}</span></td></tr>`).join('')}
           </tbody></table></div>` : emptyState('users', 'Belum ada data per tim', 'Data per tim tersedia sejak memakai laporan harian.')}</div>`}
       </div>
@@ -169,7 +309,7 @@ const Dash = (() => {
 
     const save = async (patch) => { await DB.kv('dashFilter', { ...f, ...patch }); App.refreshView(); };
     // 3.28: angka bergerak halus ke nilai baru & batang tumbuh saat periode/saringan diganti; losses berdenyut bila lewat batas
-    const kunciF = JSON.stringify([f.preset, f.dari, f.sampai, f.produk, f.tim, f.divisi]), ganti = !lalu || lalu.f !== kunciF;
+    const kunciF = JSON.stringify([f.preset, f.dari, f.sampai, f.produk, f.tim, f.divisi, f.ang, !!f.banding, f.bJenis]), ganti = !lalu || lalu.f !== kunciF;
     const FMT = { h: (v) => fmt.ton(v), b: (v) => fmt.ton(v), m: (v) => fmt.ton(v), l: (v) => fmt.pct(v, 3), c: (v) => fmt.pct(v, 1) };
     const kurangGerak = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (ganti && lalu && !kurangGerak) el.querySelectorAll('[data-n]').forEach((v) => {
@@ -184,26 +324,50 @@ const Dash = (() => {
     // 3.28: produk di "Hasil per produk" bisa ditekan untuk menyaring
     // 3.28: geser jari di grafik → angka tiap titik; tekan → bulan (perincian) / hari (laporan)
     const cw = el.querySelector('#hasilChart');
-    const titik = (cx) => { const sv = cw.querySelector('svg'), r = sv.getBoundingClientRect(), x = (cx - r.left) / r.width * 640, bw = (640 - 44) / series.length; return Math.max(0, Math.min(series.length - 1, Math.floor((x - 44) / bw))); };
+    const titik = (cx) => { const sv = cw.querySelector('svg'), r = sv.getBoundingClientRect(), x = (cx - r.left) / r.width * 640, bw = (640 - 44) / seriesH.length; return Math.max(0, Math.min(seriesH.length - 1, Math.floor((x - 44) / bw))); };
     const tampilTip = (cx) => {
-      const i = titik(cx), s = series[i], tip = cw.querySelector('#ctip'), sv = cw.querySelector('svg'), r = sv.getBoundingClientRect(), bw = (640 - 44) / series.length;
-      tip.innerHTML = `<b>${esc(s.label)}</b> · ${fmt.num(s.value)} kg${isMaster && s.target ? ` · ${fmt.pct(s.value / s.target, 0)} target` : ''} · losses ${fmt.pct(s.pct, 2)}`;
-      const px = (44 + (i + 0.5) * bw) / 640 * r.width;
+      const i = titik(cx), s = seriesH[i], tip = cw.querySelector('#ctip'), sv = cw.querySelector('svg'), r = sv.getBoundingClientRect(), bw = (640 - 44) / series.length;
+      tip.innerHTML = adaAng ? `<b>${esc(s.label)}</b> · ${f.ang.map((n, j) => `${esc(n)} ${fmt.num(Math.round(s.vals[j]))} kg`).join(' · ')}`
+        : `<b>${esc(s.label)}</b> · ${fmt.num(s.value)} kg${isMaster && s.target ? ` · ${fmt.pct(s.value / s.target, 0)} target` : ''} · losses ${fmt.pct(s.pct, 2)}${s.kb != null && band ? ` · B ${s.kb ? (daily ? fmt.date(s.kb) : s.kb) : ''} ${fmt.num(s.b || 0)} kg` : ''}`;
+      const px = (44 + (i + 0.5) * (640 - 44) / seriesH.length) / 640 * r.width;
       tip.style.left = Math.max(tip.offsetWidth / 2, Math.min(r.width - tip.offsetWidth / 2, px)) + 'px'; tip.classList.add('on');
-      sv.querySelectorAll('.bar').forEach((b, j) => b.classList.toggle('aktif', j === i));
+      sv.querySelectorAll('.bar').forEach((b) => b.classList.toggle('aktif', +b.dataset.i === i));
     };
     const lepasTip = () => { cw.querySelector('#ctip').classList.remove('on'); cw.querySelectorAll('.bar.aktif').forEach((b) => b.classList.remove('aktif')); };
     if (cw) {
       cw.addEventListener('pointermove', (e) => tampilTip(e.clientX)); cw.addEventListener('pointerdown', (e) => tampilTip(e.clientX));
       cw.addEventListener('pointerleave', lepasTip); cw.addEventListener('pointercancel', lepasTip);
       cw.addEventListener('click', (e) => {
-        const k = keys[titik(e.clientX)]; if (!k) return;
+        const k = keysH[titik(e.clientX)]; if (!k) return;
         if (daily) return hariSheet(k, all, f);
         const [yy, mm] = k.split('-').map(Number);
         save({ preset: 'custom', dari: `${k}-01`, sampai: iso(new Date(yy, mm, 0)), naik: f.preset === 'custom' ? (f.naik || '') : f.preset });
       });
     }
+    const X = { t, f, all, rows, hd, S, T, isMaster, adaAng, SA, SAP, band, P, SP, TP, masuk, masukP, kedIn, terpakai, byProd, byTim, belumFinal, perDiv, series, daily, ang, pH, pB, pC, vH, vB, vC };
+    // 3.30 (laptop): garis waktu 12 bulan — tekan satu bulan / tarik beberapa bulan
+    const wk = el.querySelector('#waktu');
+    if (wk) {
+      let m0 = null, m1 = null;
+      const tandai = () => wk.querySelectorAll('.wb').forEach((c) => c.classList.toggle('on', +c.dataset.wm >= Math.min(m0, m1) && +c.dataset.wm <= Math.max(m0, m1)));
+      wk.onpointerdown = (e) => { const c = e.target.closest('.wb'); if (!c || c.classList.contains('kosong')) return; m0 = m1 = +c.dataset.wm; wk.setPointerCapture(e.pointerId); tandai(); };
+      wk.onpointermove = (e) => { if (m0 == null) return; const c = document.elementFromPoint(e.clientX, e.clientY)?.closest('.wb'); if (c && !c.classList.contains('kosong') && +c.dataset.wm !== m1) { m1 = +c.dataset.wm; tandai(); } };
+      wk.onpointerup = () => {
+        if (m0 == null) return; const a = Math.min(m0, m1), z = Math.max(m0, m1), y = tahunW; m0 = null;
+        const dari = `${y}-${String(a + 1).padStart(2, '0')}-01`; let sampai = akhirBln(y, z); if (sampai > todayISO()) sampai = todayISO();
+        const pr = ['bulan', 'bulanLalu', 'tahun'].find((k) => { const q = preset(k); return q[0] === dari && q[1] === sampai; });
+        if (a !== z) toast(`${z - a + 1} bulan dipilih: ${BULAN[a]}–${BULAN[z]} ${y}`);
+        save(pr ? { preset: pr, naik: '' } : { preset: 'custom', dari, sampai, naik: '' });
+      };
+      wk.onclick = (e) => { const b = e.target.closest('[data-wth]'); if (b) { tahunW += +b.dataset.wth; wk.innerHTML = waktuHtml(all, f); } };
+    }
     el.onclick = (e) => {
+      const gs = e.target.closest('[data-geser]'); if (gs) { const pt = geser(f, +gs.dataset.geser); return pt ? save(pt) : null; }
+      if (e.target.closest('[data-act=anggota]')) return pilihAnggota(ang, f, (n) => save({ ang: n }));
+      const ha = e.target.closest('[data-hapusang]'); if (ha) return save({ ang: f.ang.filter((n) => n !== ha.dataset.hapusang) });
+      if (e.target.closest('[data-act=banding]')) { if (!f.banding) toast('Bandingkan periode: angka B tampil di bawah tiap kartu'); return save({ banding: !f.banding }); }
+      const ap = e.target.closest('[data-angp]'); if (ap) return anggotaSheet(SA.pilih[+ap.dataset.angp], all);
+      const kt = e.target.closest('.stat[data-k]'); if (kt) return rincian(kt.dataset.k, X);
       const pf = e.target.closest('[data-prodf]'); if (pf) return save({ produk: prodKey(f.produk || '') === pf.dataset.prodf ? '' : pf.dataset.prodf });
       const sm = e.target.closest('[data-semua]'); if (sm) return sm.dataset.semua === 'produk' ? semuaProduk(byProd, f, (p) => save({ produk: p })) : semuaAnggota(ang, urutAng);
       const ag = e.target.closest('[data-ang]'); if (ag) return anggotaSheet(ang[+ag.dataset.ang], all);
@@ -226,7 +390,7 @@ const Dash = (() => {
       if (e.target.closest('[data-act=rwbatch]')) return riwayatBatch(ctx);   // 3.22
     };
     el.onchange = (e) => { const k = e.target.dataset.f; if (k) save({ [k]: e.target.value, ...(k === 'dari' || k === 'sampai' ? { naik: '' } : {}) }); };
-    el.onkeydown = (e) => { if (e.key === 'Enter' && (e.target.dataset.prodf || e.target.dataset.ang || e.target.dataset.semua)) e.target.click(); };
+    el.onkeydown = (e) => { if (e.key === 'Enter' && (e.target.dataset.prodf || e.target.dataset.ang || e.target.dataset.semua || e.target.dataset.k || e.target.dataset.angp)) e.target.click(); };
     const rkPg = pageDom(el.querySelector('#rkWrap'), '.rk-row', 10, '.rk-sub');   // 3.16: 10 baris per halaman, Total di atas
     const rq = el.querySelector('[data-rkq]');
     if (rq) rq.oninput = () => {                  // cari produk/tanggal tanpa memuat ulang halaman
@@ -247,7 +411,7 @@ const Dash = (() => {
       ${sisa.length ? barisHb('data-semua="produk"', '+', `Lainnya (${sisa.length} produk)`, fmt.ton(sisa.reduce((s, p) => s + p.h, 0)), 0, 'tekan untuk melihat semua', false, 'lain') : ''}</div>
       ${sisa.length ? `<button class="btn block sm hb-semua" data-semua="produk">Lihat semua ${list.length} produk ›</button>` : ''}`;
   }
-  const subAng = (a, k) => `${k === 'tot' ? fmt.ton(a.avg) + '/hari' : 'total ' + fmt.ton(a.tot)} · ${a.hari} hari · tim ${esc(a.timUtama.join(', '))}${a.avg >= Data.TARGET_KG_PER_ORANG ? ' · ✓ target' : ''}`;
+  const subAng = (a, k) => `${k === 'tot' ? fmt.ton(a.avg) + '/hari' : 'total ' + fmt.ton(a.tot)} · ${a.hari} hari · tim ${esc(a.timUtama.join(', '))}${a.avg >= Data.TARGET_KG_PER_ORANG ? ' · ✓ target' : ''}${a.pulang ? ` · ${a.pulang}× pulang awal` : ''}${tagAng(a)}`;
   function daftarAnggota(list, n, k = 'avg', idx) {
     const v = (a) => (k === 'tot' ? a.tot : a.avg), mx = Math.max(1, ...list.map(v)), top = n ? list.slice(0, n) : list, sisa = n ? list.slice(n) : [];
     return `<div class="hbars">${top.map((a, i) => barisHb(`data-ang="${idx ? idx(a) : i}"`, i + 1, a.nama, k === 'tot' ? fmt.ton(a.tot) : fmt.ton(a.avg) + '/hari', v(a) / mx * 100, subAng(a, k), false)).join('')}
@@ -279,21 +443,105 @@ const Dash = (() => {
       };
     });
   }
+  /** 3.30: jumlah hari kerja orang ini per tahun (semua data, bukan hanya periode). */
+  function perTahun(a) {
+    if (!curT || !curAll) return '';
+    const x = Data.perAnggota(curT, curAll).find((q) => q.nama.toLowerCase() === a.nama.toLowerCase()); if (!x) return '';
+    const th = new Map(); new Set(x.per.map((p) => p.tgl)).forEach((d) => th.set(d.slice(0, 4), (th.get(d.slice(0, 4)) || 0) + 1));
+    return `<p class="small muted" style="margin:4px 0">Hari kerja per tahun: ${[...th.entries()].sort().map(([y, n]) => `<b>${y}</b> ${n} hari`).join(' · ')}</p>`;
+  }
   function anggotaSheet(a, _all, kembali) {
     if (!a) return;
     const per = [...a.per].sort((x, y) => (x.tgl < y.tgl ? -1 : 1)), T = Data.TARGET_KG_PER_ORANG, mx = Math.max(T * 1.25, ...per.map((p) => p.kg));
     openSheet(`${kembali ? '<button class="btn sm" data-act="kembali" style="margin-bottom:6px">‹ Semua anggota</button>' : ''}<h3>${esc(a.nama)}</h3>
       <p class="small muted" style="margin:0">Tim ${esc(a.timUtama.join(', '))} · periode Dashboard</p>
       <div class="stat3"><div><b>${fmt.ton(a.avg)}</b><span>rata-rata/hari</span></div><div><b>${fmt.ton(a.tot)}</b><span>total</span></div><div><b>${a.hari}</b><span>hari kerja</span></div></div>
+      ${tagAng(a) ? `<p style="margin:4px 0">${tagAng(a)}</p>` : ''}${a.pulang ? `<p class="small" style="margin:4px 0"><b>${a.pulang} kali pulang awal</b> <span class="muted">· hanya catatan, tidak menurunkan KPI. Rata-rata dihitung per 8 jam kerja.</span></p>` : ''}
+      ${perTahun(a)}
       <div class="small muted">Hasil per hari (oranye = di bawah ${fmt.ton(T)})</div>
       <div class="mini-bar">${per.slice(-31).map((p) => `<i class="${p.kg < T - 0.5 ? 'kurang' : ''}" style="height:${p.kg / mx * 100}%" title="${fmt.date(p.tgl)}: ${fmt.num(p.kg)} kg"></i>`).join('')}</div>
-      <div class="list">${per.slice().reverse().map((p) => `<div class="item tap" data-lap="${esc(p.IDLaporan)}"><div class="grow"><b>${fmt.date(p.tgl)}</b><div class="small muted">tim ${esc(p.tim)} · ${p.n} orang · hasil tim ${fmt.num(p.hasilTim)} kg · buka laporan ›</div></div><b style="white-space:nowrap">${fmt.num(Math.round(p.kg))} kg</b></div>`).join('')}</div>
+      <div class="list">${per.slice().reverse().map((p) => `<div class="item tap" data-lap="${esc(p.IDLaporan)}"><div class="grow"><b>${fmt.date(p.tgl)}</b><div class="small muted">tim ${esc(p.tim)} · ${p.n} orang · hasil tim ${fmt.num(p.hasilTim)} kg${p.pulang ? ` · <b>pulang ${esc(p.pulang)}</b>` : ''} · buka laporan ›</div></div><b style="white-space:nowrap">${fmt.num(Math.round(p.kg))} kg</b></div>`).join('')}</div>
       <p class="small muted">Hasil per hari = hasil tim dibagi rata jumlah anggota tim hari itu. Losses tidak dihitung per orang.</p>
       <button class="btn block" style="margin-top:8px" onclick="closeSheet()">Tutup</button>`, (sh) => {
       sh.onclick = (e) => {
         if (e.target.closest('[data-act=kembali]')) return kembali();
         const l = e.target.closest('[data-lap]'); if (l) { closeSheet(); Lap.detail(l.dataset.lap); }
       };
+    });
+  }
+
+  /** 3.30: rincian kartu Dashboard (dihitung saat ditekan). Bandingkan periode → angka B ikut tampil. */
+  function rincian(k, X) {
+    const { f, rows, S, T, adaAng, SA, band, P, SP, TP } = X, B = band && P;
+    const sub = `${f.preset === 'semua' ? 'Semua data' : labelP(f.dari, f.sampai)}${adaAng ? ' · ' + f.ang.join(', ') : ''}${B ? ' · B: ' + labelP(P[0], P[1]) : ''}`;
+    const bdg = (a, b, d) => (B && b != null ? `<p class="small muted" style="margin:2px 0 0">B: <b>${d(b)}</b> · selisih ${a - b >= 0 ? '+' : '−'}${d(Math.abs(a - b))}</p>` : '');
+    const bln = (m) => BULANP[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+    let j = '', h = '';
+    if (k === 'hasil') {
+      j = 'Hasil rebagging' + (adaAng ? ' anggota' : '');
+      if (adaAng) {
+        h = `<div class="stat-big">${fmt.ton(SA.h)}</div>${bdg(SA.h, X.pH, fmt.ton)}<h4>Per anggota</h4>${hbarT(SA.pilih.map((a, i) => [f.ang[i], a ? a.tot : 0, a ? `${a.hari} hari` : '–']))}
+          <p class="small muted">Hasil tiap orang = hasil timnya dibagi sesuai jam kerja anggota hari itu. Hanya tim Rebagging.</p>`;
+      } else {
+        const perBln = [...Data.groupBy(rows, (r) => r.Tanggal.slice(0, 7)).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+        const waktu = perBln.length > 1 ? perBln.map(([m, rr]) => [bln(m), Data.sum(rr).h]) : [...Data.groupBy(rows, (r) => r.Tanggal).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([d, rr]) => [fmt.date(d), Data.sum(rr).h]);
+        h = `<div class="stat-big">${fmt.ton(S.h)}</div>${bdg(S.h, SP && SP.h, fmt.ton)}${X.belumFinal ? `<p class="small"><span class="badge warn">${fmt.kg(X.belumFinal)} belum Final</span></p>` : ''}
+          ${X.perDiv.length ? `<h4>Per divisi</h4><div class="ring-row besar">${cincin(X.perDiv, 96, 15)}<div class="grow">${hbarT(X.perDiv.map(([d, v]) => [d, v, fmt.num(v / (S.h || 1) * 100, 0) + '%']))}</div></div>` : ''}
+          <h4>${perBln.length > 1 ? 'Per bulan' : 'Per hari'}</h4>${hbarT(waktu)}
+          <h4>Per produk</h4>${hbarT(X.byProd.slice(0, 10).map((p) => [p.produk, p.h]))}${X.byProd.length > 10 ? `<p class="small muted">${X.byProd.length - 10} produk lain ada di "Hasil per produk".</p>` : ''}
+          ${X.byTim.length ? `<h4>Per tim</h4>${hbarT(X.byTim.slice(0, 10).map((x) => [x.tim, x.h]))}` : ''}`;
+      }
+    } else if (k === 'bahan') {
+      j = 'Total bahan' + (adaAng ? ' anggota' : '');
+      const vB = adaAng ? SA.b : S.b, vH = adaAng ? SA.h : S.h;
+      const fg = rows.filter((r) => !r.bb), bb = rows.filter((r) => r.bb), sF = Data.sum(fg), sBb = Data.sum(bb);
+      const perP = [...Data.groupBy(rows, (r) => r.Produk).entries()].map(([p, rr]) => [p, Data.sum(rr).b]).sort((a, b) => b[1] - a[1]);
+      h = `<div class="stat-big">${fmt.ton(vB)}</div>${bdg(vB, X.pB, fmt.ton)}
+        <h4>Bahan dibanding hasil</h4>${hbarT([['Bahan', vB], ['Hasil', vH, vB ? fmt.pct(vH / vB, 1) : '']])}
+        ${adaAng ? '<p class="small muted">Porsi bahan anggota = bahan timnya dibagi sesuai porsi hasilnya.</p>' : `<h4>Produk jadi dan bahan baku</h4>
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>Jenis</th><th class="n">Bahan</th><th class="n">Hasil</th><th class="n">Porsi</th></tr></thead><tbody>
+          <tr><td>Produk jadi</td><td class="n">${fmt.ton(sF.b)}</td><td class="n">${fmt.ton(sF.h)}</td><td class="n">${fmt.pct(sF.b / (S.b || 1), 0)}</td></tr>
+          <tr><td>Bahan baku</td><td class="n">${fmt.ton(sBb.b)}</td><td class="n">${fmt.ton(sBb.h)}</td><td class="n">${fmt.pct(sBb.b / (S.b || 1), 0)}</td></tr></tbody></table></div>
+        <h4>Per produk</h4>${hbarT(perP.slice(0, 10))}`}`;
+    } else if (k === 'loss') {
+      j = 'Losses · semua tim';
+      const batas = Data.batasLosses();
+      const lp = X.byProd.filter((p) => p.b > 0).sort((a, b) => b.pct - a.pct).slice(0, 5).map((p) => [p.produk, p.pct, fmt.kg(p.loss)]);
+      const lh = [...Data.groupBy(rows, (r) => r.Tanggal).entries()].map(([d, rr]) => [fmt.date(d), Data.sum(rr).loss]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      h = `<div class="ring-row besar"><div style="width:170px;flex:none">${gaugeBatas(S.pct, batas)}</div><div><div class="stat-big ${Data.lossBad(S.pct) ? 'bad-t' : ''}">${fmt.pct(S.pct, 3)}</div>
+        <p class="small muted" style="margin:0">${fmt.kg(S.loss)} dari ${fmt.ton(S.b)} bahan<br>Batas KPI ${fmt.pct(batas, 1)} · ${Data.lossBad(S.pct) ? '<b class="bad-t">di atas batas</b>' : '<b class="ok-t">dalam batas</b>'}</p></div></div>
+        ${bdg(S.pct * 100, SP && SP.b ? SP.pct * 100 : null, (v) => fmt.num(v, 3) + '%')}
+        ${lp.length ? `<h4>Produk dengan losses terbesar</h4>${hbarT(lp, (v) => fmt.pct(v, 3))}` : ''}
+        ${lh.length ? `<h4>Hari dengan losses terbanyak</h4>${hbarT(lh, (v) => fmt.kg(v))}` : ''}
+        <p class="small muted">Losses selalu untuk semua tim, karena dihitung per tim, bukan per orang.</p>`;
+    } else if (k === 'capai') {
+      j = 'Pencapaian target' + (adaAng ? ' anggota' : '');
+      if (adaAng) {
+        h = `<div class="stat-big">${SA.capai == null ? '–' : fmt.pct(SA.capai, 1)}</div>${bdg((SA.capai || 0) * 100, X.pC == null ? null : X.pC * 100, (v) => fmt.num(v, 1) + '%')}
+          <p class="small muted">Capaian = hasil anggota ÷ target. Target = 4 t × hari kerja (pulang awal dihitung sesuai jam kerja).</p>
+          ${hbarT(SA.pilih.map((a, i) => [f.ang[i], a ? a.tot / (Data.TARGET_KG_PER_ORANG * (a.hk || a.hari)) : 0, a ? fmt.ton(a.tot) : '–']), (v) => fmt.pct(v, 1))}`;
+      } else {
+        const perBln = [...Data.groupBy(rows, (r) => r.Tanggal.slice(0, 7)).entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([m, rr]) => { const x = Data.target(X.all, rr, X.hd, f); return [m, x]; }).filter(([, x]) => x.target);
+        h = `<div class="stat-big">${T && T.pct != null ? fmt.pct(T.pct, 1) : '–'}</div>${bdg((T && T.pct || 0) * 100, TP && TP.target ? TP.pct * 100 : null, (v) => fmt.num(v, 1) + '%')}
+          <p class="small muted">Capaian = hasil tim Rebagging 4 ton ÷ target. Target = jumlah orang × 4 t per hari (sesuai jam kerja) + lembur 0,5 t per orang per jam.${T && T.target ? ` Periode ini: ${fmt.ton(T.hasil)} ÷ ${fmt.ton(T.target)}.` : ''}</p>
+          ${perBln.length ? `<h4>Per bulan</h4><div class="table-wrap"><table class="tbl"><thead><tr><th>Bulan</th><th class="n">Hasil</th><th class="n">Target</th><th class="n">Capaian</th></tr></thead><tbody>
+            ${perBln.map(([m, x]) => `<tr><td>${bln(m)}</td><td class="n">${fmt.ton(x.hasil)}</td><td class="n">${fmt.ton(x.target)}</td><td class="n"><b class="g-${Charts.warnaCapai(x.pct)}">${fmt.pct(x.pct, 1)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+      }
+    } else if (k === 'masuk') {
+      j = 'Bahan masuk · semua';
+      const tierKed = Data.groupBy(X.t.tier.filter((x) => !isDel(x)), (x) => x['ID Kedatangan']);
+      const truk = X.kedIn.map((kd) => { const tt = tierKed.get(kd.ID) || []; return { kd, kg: tt.reduce((s, x) => s + toNum(x['Berat (kg)']), 0), jb: tt.length }; }).sort((a, b) => (String(a.kd['Tanggal datang']) < String(b.kd['Tanggal datang']) ? 1 : -1));
+      const perB = [...Data.groupBy(truk, (x) => prodKey(x.kd.Bahan) || '-').entries()].map(([b, xs]) => [b, xs.reduce((s, x) => s + x.kg, 0), xs.length + ' truk']).sort((a, b) => b[1] - a[1]);
+      const pakai = X.terpakai || (() => { const ids = new Set(X.kedIn.map((k) => k.ID)), dm = new Set((X.t.tierDiambil || []).map((x) => x.IDKedatangan + '|' + x.KodeTier)); return X.t.tier.filter((x) => !isDel(x) && ids.has(x['ID Kedatangan']) && (dm.has(x['ID Kedatangan'] + '|' + x['Kode tier']) || String(x.Dikerjakan || '').trim())).reduce((s, x) => s + toNum(x['Berat (kg)']), 0); })();
+      h = `<div class="stat-big">${fmt.ton(X.masuk)}</div>${bdg(X.masuk, X.masukP, fmt.ton)}
+        <p class="small muted" style="margin:4px 0 0">${X.kedIn.length} truk · sudah dikerjakan ${fmt.ton(pakai)} · sisa ${fmt.ton(X.masuk - pakai)}</p>
+        ${X.masuk ? `<div class="gf tumpuk" style="margin-top:8px"><div class="bar"><i style="width:${pakai / X.masuk * 100}%"></i><i class="s" style="width:${(X.masuk - pakai) / X.masuk * 100}%"></i></div><div class="k"><span>Dikerjakan</span><span>Sisa</span></div></div>` : ''}
+        ${perB.length ? `<h4>Per bahan</h4>${hbarT(perB.slice(0, 10))}` : ''}
+        ${truk.length ? `<h4>Daftar truk</h4><div class="list">${truk.slice(0, 40).map((x) => `<div class="item tap" data-ked="${esc(x.kd.ID)}"><div class="grow"><b>${esc(x.kd.Bahan || '-')}</b><div class="small muted">${fmt.date(String(x.kd['Tanggal datang']).slice(0, 10))} · ${esc(x.kd.Plat || '')} · ${x.jb} JB</div></div><b class="nw">${fmt.kg(x.kg)}</b></div>`).join('')}</div>${truk.length > 40 ? `<p class="small muted">${truk.length - 40} truk lain ada di menu Kedatangan bahan.</p>` : ''}` : ''}`;
+    }
+    openSheet(`<h3>${esc(j)}</h3><p class="small muted" style="margin:0 0 8px">${esc(sub)}</p><div class="rinc-isi">${h}</div>
+      <button class="btn block" style="margin-top:12px" onclick="closeSheet()">Tutup</button>`, (sh) => {
+      sh.onclick = (e) => { const kd = e.target.closest('[data-ked]'); if (kd && typeof Prod !== 'undefined' && Prod.kedDetail) { closeSheet(); Prod.kedDetail(kd.dataset.ked); } };
     });
   }
 

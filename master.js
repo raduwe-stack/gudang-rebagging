@@ -31,20 +31,65 @@ const MasterData = (() => {
   const cocokF = (r, ctx) => !ctx.query.f || String(r.Tipe || 'Borongan').toLowerCase() === String(ctx.query.f).toLowerCase();
 
   async function page(el, ctx) {
-    const tab = ctx.query.tab === 'roster' ? 'roster' : 'produk';
+    const tab = ['roster', 'hari'].includes(ctx.query.tab) ? ctx.query.tab : 'produk';
     if (tab !== 'roster') { pilih = false; dipilih.clear(); }
     const t = await DB.tables(['master', 'roster', 'kehadiran', 'tim', 'laporan']);
-    const pend = (await Sync.pending()).filter((x) => x.type === 'master_produk' || x.type === 'roster' || x.type === 'roster_banyak');
+    const pend = (await Sync.pending()).filter((x) => ['master_produk', 'roster', 'roster_banyak', 'hari_khusus'].includes(x.type));
     const nBaru = t.roster.filter((r) => String(r.Status).toLowerCase() === 'baru').length;
     el.innerHTML = `<div class="view">
       <div class="view-head"><h1>Master data</h1><p>Daftar produk dan nama personel yang dipakai sebagai pilihan di semua input</p></div>
       <div class="tim-tabs" style="margin-bottom:12px"><button class="${tab === 'produk' ? 'on' : ''}" data-tab="produk"><b>Master produk</b></button>
-        <button class="${tab === 'roster' ? 'on' : ''}" data-tab="roster"><b>Roster${nBaru ? ` (${nBaru} baru)` : ''}</b></button></div>
+        <button class="${tab === 'roster' ? 'on' : ''}" data-tab="roster"><b>Roster${nBaru ? ` (${nBaru} baru)` : ''}</b></button>
+        <button class="${tab === 'hari' ? 'on' : ''}" data-tab="hari"><b>Hari khusus</b></button></div>
       ${pend.length ? `<div class="banner">${icon('cloudOff')}<span><b>${pend.length} perubahan</b> belum terkirim. Daftar di bawah berubah setelah terkirim.</span></div>` : ''}
       <div id="mdBody"></div></div>`;
     el.onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) location.hash = '#/master?tab=' + b.dataset.tab; };
     const body = $('#mdBody', el);
-    if (tab === 'produk') produkTab(body, t, ctx); else rosterTab(body, t, ctx);
+    if (tab === 'produk') produkTab(body, t, ctx); else if (tab === 'hari') await hariTab(body, pend); else rosterTab(body, t, ctx);
+  }
+
+  // ================================================================ 3.30 HARI KHUSUS (tampil di layar masuk)
+  const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const tglTx = (k) => { const [y, m, d] = String(k).split('-'); return `${+d} ${BLN[+m - 1]} ${y}`; };
+  async function hariTab(body, pend) {
+    const boot = (await DB.kv('boot')) || {};
+    const hapusTunda = new Set(pend.filter((x) => x.type === 'hari_khusus' && x.data.aksi === 'hapus').map((x) => x.data.ID));
+    const tambahTunda = pend.filter((x) => x.type === 'hari_khusus' && x.data.aksi === 'tambah').map((x) => ({ ...x.data, tunda: true }));
+    const isi = [...(boot.hariKhusus || []).filter((r) => !hapusTunda.has(r.ID)), ...tambahTunda].sort((a, b) => String(a.Tanggal).localeCompare(String(b.Tanggal)));
+    const tetap = (typeof Masuk !== 'undefined' && Masuk.KHUSUS) || [];
+    const baris = (r) => `<div class="item"><div class="body"><div class="t">${esc(r.Nama)}</div>
+      <div class="s">${tglTx(r.Tanggal)}${r.Sampai && r.Sampai !== r.Tanggal ? ' – ' + tglTx(r.Sampai) : ''} · ${r.Jenis === 'nama' ? 'nama saja' : 'dengan ucapan'}${r.tunda ? ' · belum terkirim' : ''}</div></div>
+      <div class="r">${r.ID && !r.tunda ? `<button class="btn ghost sm" data-hk-hapus="${esc(r.ID)}">Hapus</button>` : ''}</div></div>`;
+    body.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between;align-items:center"><div><h3 style="margin:0">Acara sendiri</h3>
+        <p class="small muted" style="margin:4px 0 0">Tampil di layar masuk pada tanggalnya, untuk semua pengguna.</p></div>
+        <button class="btn primary sm" id="hkTambah">+ Tambah</button></div>
+        <div class="list" style="margin-top:10px">${isi.length ? isi.map(baris).join('') : '<p class="small muted">Belum ada acara.</p>'}</div></div>
+      <div class="card"><h3>Hari nasional dan hari besar Islam</h3><p class="small muted">Sudah ada di aplikasi. Hari yang khidmat hanya menampilkan namanya.</p>
+        <div class="list">${tetap.map(([tg, sp, teks, n]) => `<div class="item"><div class="body"><div class="t">${esc(teks)}</div><div class="s">${tglTx(tg)}${sp ? ' – ' + tglTx(sp) : ''}${n ? ' · nama saja' : ''}</div></div></div>`).join('')}</div></div>`;
+    body.onclick = async (e) => {
+      const h = e.target.closest('[data-hk-hapus]');
+      if (h) { e.stopPropagation(); const r = isi.find((x) => x.ID === h.dataset.hkHapus); if (r && confirm(`Hapus "${r.Nama}"?`)) await kirim('hari_khusus', { aksi: 'hapus', ID: r.ID }, 'Hapus hari khusus ' + r.Nama); return; }
+      if (e.target.closest('#hkTambah')) formHari();
+    };
+  }
+  function formHari() {
+    const hariIni = new Date(Date.now() - 4 * 36e5 + 7 * 36e5).toISOString().slice(0, 10);
+    openSheet(`<h3>Tambah hari khusus</h3>
+      <div class="field"><label>Nama acara</label><input class="input" id="hkNama" maxlength="80" placeholder="mis. HUT Perusahaan ke-30" autocomplete="off"></div>
+      <div class="field"><label>Tanggal</label><input class="input" type="date" id="hkTgl" value="${hariIni}"></div>
+      <div class="field"><label>Sampai (opsional, untuk lebih dari 1 hari)</label><input class="input" type="date" id="hkSampai"></div>
+      <div class="field"><label>Tampilan</label>${seg('hkJenis', [['ucapan', 'Dengan ucapan'], ['nama', 'Nama saja']], 'ucapan')}
+        <p class="small muted" style="margin:6px 0 0">"Nama saja" untuk hari duka atau peringatan yang khidmat.</p></div>
+      <button class="btn primary block" id="hkSimpan">Simpan</button>`, (sh) => {
+      segWire(sh);
+      $('#hkSimpan', sh).onclick = () => {
+        const Nama = $('#hkNama', sh).value.trim().replace(/\s+/g, ' '), Tanggal = $('#hkTgl', sh).value, Sampai = $('#hkSampai', sh).value;
+        if (Nama.length < 3) return toast('Isi nama acara (minimal 3 huruf)', 'bad');
+        if (!Tanggal) return toast('Isi tanggal', 'bad');
+        if (Sampai && Sampai < Tanggal) return toast('Tanggal "sampai" tidak boleh sebelum tanggal mulai', 'bad');
+        kirim('hari_khusus', { aksi: 'tambah', Tanggal, Sampai: Sampai || '', Nama, Jenis: segVal(sh, 'hkJenis') || 'ucapan' }, 'Tambah hari khusus ' + Nama);
+      };
+    });
   }
 
   // ================================================================ MASTER PRODUK

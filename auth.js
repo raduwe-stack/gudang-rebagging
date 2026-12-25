@@ -41,7 +41,9 @@ const Auth = (() => {
         auto_select: true,
         cancel_on_tap_outside: false,
         itp_support: true,
-        use_fedcm_for_prompt: true
+        use_fedcm_for_prompt: true,
+        use_fedcm_for_button: true,   // 3.30: Chrome menampilkan pilih akun di dalam aplikasi (FedCM), bukan tab baru; browser lain tetap popup
+        button_auto_select: true
       });
       gsiReady = true;
       document.dispatchEvent(new Event('gsi-ready'));
@@ -51,7 +53,8 @@ const Auth = (() => {
     renderButton(el) {
       if (!gsiReady) return false;
       el.innerHTML = '';
-      google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: 280 });
+      const gelap = document.documentElement.getAttribute('data-theme') === 'dark';
+      google.accounts.id.renderButton(el, { theme: gelap ? 'filled_black' : 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: 'id', width: Math.min(320, el.offsetWidth || 300) });
       return true;
     },
 

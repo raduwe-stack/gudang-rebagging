@@ -8,6 +8,20 @@
    Apps Script memakai nomor yang sama (Config.gs → VERSION dan baris 1 setiap file).
    ============================================================ */
 const CHANGELOG = [
+  { v: '3.30', tgl: '2026-12-25', jenis: 'Fitur', isi: [
+    'Laporan: divisi tanpa nama anggota (Granul, Supply, CRF, dll.) tetap menyimpan jam tiap bagian. Jam otomatis per shift: Shift 1 07:00–16:00, Shift 2 16:00–01:00, tetap bisa diubah.',
+    'Laporan: jam pulang per orang dengan alasan (boleh kosong). Target dan hasil orang itu mengikuti jam kerjanya (0,5 ton/jam); keterangan "pulang awal" tidak menurunkan KPI. Laporan lama tidak berubah.',
+    'Langkah laporan sekarang 4: Draft → Terkirim → Final → PDF. Langkah PDF menunjukkan belum dicetak, sudah dicetak (dengan jam), atau perlu cetak ulang bila laporan diubah sesudah dicetak.',
+    'Dashboard: 5 kotak angka bisa ditekan untuk melihat rincian (per divisi, bahan vs hasil, losses dengan garis batas, rumus pencapaian per bulan, bahan masuk dikerjakan/sisa). Tombol ‹ › untuk pindah periode.',
+    'Dashboard (Master & Captain): saringan "Semua tim" diganti "Semua anggota": pilih 1–3 nama (urut abjad, mengikuti periode), tanda "tidak aktif" dan "data sedikit", jumlah hari kerja per tahun di detail anggota.',
+    'Dashboard (laptop): gambar di kotak angka, garis waktu 12 bulan yang bisa digeser, dan "Bandingkan periode". Tulisan "belum ada data periode yang sama" dihilangkan. Di HP Dashboard tidak lebih lambat.',
+    'Menu samping laptop: bisa diciutkan jadi ikon (diingat), grup bisa dilipat (diingat), tombol + Input selalu terlihat, kotak akun di bawah (Akun, Riwayat versi, Keluar), penanda menu bergeser, ikon bergerak saat disorot, nama menu muncul saat diciutkan, dan intip isi saat baris menu disorot.',
+    'Layar masuk baru dengan gambar gudang bergerak, pas satu layar di HP dan laptop. Sekali sehari (mulai jam 04:00) cukup tekan "Lanjutkan sebagai …", juga tanpa internet. Data disiapkan di belakang; maksimal 8 detik, lalu masuk dengan data di HP dan "Memperbarui data…".',
+    'Buka lagi di hari yang sama: hanya logo berkilau. Bila lambat muncul "📶 Sinyal lambat" setelah 3 detik, dan aplikasi terbuka dengan data di HP pada detik ke-8.',
+    'Hari khusus di layar masuk: hari nasional dan hari besar Islam, ditambah acara sendiri yang diisi Master di Master data → Hari khusus.',
+    'Ikon aplikasi baru (tunas di hijau polos) dan logo URP bersih tanpa garis putih di semua tempat. Dari ikon HP, tunas menguncup lalu tumbuh menjadi logo.',
+    'Login Google di Chrome memakai jendela pilih akun di dalam aplikasi (tidak membuka tab baru); browser lain tetap memakai jendela kecil seperti dulu.',
+  ] },
   { v: '3.29', tgl: '2026-12-24', jenis: 'Tampilan', isi: [
     'Angka merah di menu: Master melihat jumlah laporan yang menunggu Final (Laporan) dan batch menunggu QC (Produksi & QC, di HP lewat tombol Menu). Admin melihat jumlah laporan yang dikembalikan. Angka berdenyut sekali saat bertambah dan hilang bila 0.',
     'Tombol Kirim laporan dan Final langsung terkunci saat ditekan, berputar sebentar, lalu berubah hijau "✓ Terkirim" / "✓ Final", jadi tidak terkirim dua kali.',

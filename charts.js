@@ -12,10 +12,11 @@ const Charts = (() => {
   };
 
   /** Batang + garis target opsional. data: [{label, value, target?}] */
-  function bars(data, { h = 200, unit = 'kg', showTarget = false } = {}) {
+  /** 3.30: d.b = nilai pembanding (batang samar di belakang); warna = [..] + d.vals = beberapa anggota berdampingan. */
+  function bars(data, { h = 200, unit = 'kg', showTarget = false, warna = null } = {}) {
     if (!data.length) return '';
     const id = 'c' + (++uid), W = 640, padL = 44, padB = 26, padT = 10, ch = h - padB - padT;
-    const max = Math.max(1, ...data.map((d) => Math.max(d.value, showTarget ? d.target || 0 : 0))) * 1.1;
+    const max = Math.max(1, ...data.map((d) => Math.max(d.value, d.b || 0, ...(d.vals || []), showTarget ? d.target || 0 : 0))) * 1.1;
     const bw = (W - padL) / data.length;
     const y = (v) => padT + ch - ch * v / max;
     let s = `<svg class="chart" viewBox="0 0 ${W} ${h}" role="img" aria-label="Grafik batang"><defs>
@@ -27,7 +28,14 @@ const Charts = (() => {
     const every = Math.ceil(data.length / (window.innerWidth < 640 ? 6 : 12));
     data.forEach((d, i) => {
       const x = padL + i * bw + bw * 0.18, w = Math.max(2, bw * 0.64), yy = y(d.value);
-      s += `<rect class="bar" x="${x}" y="${yy}" width="${w}" height="${padT + ch - yy}" rx="${Math.min(4, w / 3)}" fill="url(#${id}g)"><title>${esc(d.label)}: ${fmt.num(d.value)} ${unit}${showTarget && d.target ? ' · target ' + fmt.num(Math.round(d.target)) : ''}</title></rect>`;
+      if (d.b) { const yb = y(d.b); s += `<rect class="bar-b" x="${x - w * 0.12}" y="${yb}" width="${w * 1.24}" height="${padT + ch - yb}" rx="${Math.min(4, w / 3)}"/>`; }
+      if (warna && d.vals) {
+        const n = d.vals.length, wi = Math.max(1.5, w / n);
+        d.vals.forEach((v, j) => { const yv = y(v); s += `<rect class="bar" data-i="${i}" x="${x + j * wi}" y="${yv}" width="${Math.max(1, wi - 1)}" height="${padT + ch - yv}" rx="${Math.min(3, wi / 3)}" fill="${warna[j]}"/>`; });
+        if (i % every === 0) s += `<text x="${x + w / 2}" y="${h - 8}" class="ax" text-anchor="middle">${esc(d.label)}</text>`;
+        return;
+      }
+      s += `<rect class="bar" data-i="${i}" x="${x}" y="${yy}" width="${w}" height="${padT + ch - yy}" rx="${Math.min(4, w / 3)}" fill="url(#${id}g)"><title>${esc(d.label)}: ${fmt.num(d.value)} ${unit}${showTarget && d.target ? ' · target ' + fmt.num(Math.round(d.target)) : ''}</title></rect>`;
       if (i % every === 0) s += `<text x="${x + w / 2}" y="${h - 8}" class="ax" text-anchor="middle">${esc(d.label)}</text>`;
     });
     if (showTarget && data.some((d) => d.target)) {

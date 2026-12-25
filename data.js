@@ -79,20 +79,47 @@ const Data = (() => {
    * Target satu tim. bagian = [{ JamMulai, JamSelesai, IstirahatLembur, orang:[{Nama,Tipe,Pekerjaan}] }].
    * kgOrang = target kg/orang/hari untuk tim ini. Hasil: { kg, orang (dihitung), nama:Set, lembur (orang·jam), lain, training }
    */
+  /** 3.30: jam kerja efektif dari lama kerja (jam). Istirahat 1 jam setelah 5 jam kerja; 9 jam = 8 jam efektif. */
+  const kerjaEfektif = (j) => (j <= 5 ? j : j <= 6 ? 5 : Math.min(JAM_EFEKTIF, j - 1));
+  /** 3.30: orang pulang awal = JamPulang diisi dan lebih awal dari jam selesai bagiannya. */
+  function pulangAwal(g, o) {
+    const p = String((o && o.JamPulang) || '').trim(); if (!p || !g || !g.JamMulai) return false;
+    const dp = durasi(g.JamMulai, p), ds = g.JamSelesai ? durasi(g.JamMulai, g.JamSelesai) : 24 * 60;
+    return dp > 0 && dp < ds;
+  }
+  /** 3.30: bagian hari kerja normal seorang anggota (1 = penuh 8 jam). Pulang awal 07:00→12:00 = 5/8. */
+  function faktorOrang(g, o) {
+    if (!pulangAwal(g, o)) return 1;
+    return Math.max(0, Math.min(1, kerjaEfektif(durasi(g.JamMulai, o.JamPulang) / 60) / JAM_EFEKTIF));
+  }
+  /** 3.30: daftar bagian satu tim dari baris Kehadiran + Blok. Bagian tanpa anggota memakai jam yang disimpan di Blok
+      (kolom Bagian/JamMulai/JamSelesai/IstirahatLembur); data lama tanpa kolom itu tetap terbaca seperti dulu. */
+  function bagianTim(had, bloks) {
+    const ids = [...new Set((had || []).map((x) => x.IDBagian).concat((bloks || []).map((x) => x.IDBagian)).filter((x) => x !== undefined && x !== null))];
+    return ids.map((id, j) => {
+      const h = (had || []).filter((x) => x.IDBagian === id), b = (bloks || []).filter((x) => x.IDBagian === id);
+      const src = h[0] && (h[0].JamMulai || !b[0] || !b[0].JamMulai) ? h[0] : b[0] || {};
+      return { IDBagian: id, Bagian: toNum((h[0] || {}).Bagian) || toNum((b[0] || {}).Bagian) || j + 1, JamMulai: src.JamMulai || '', JamSelesai: src.JamSelesai || '',
+        IstirahatLembur: src.IstirahatLembur ?? '', JamLembur: (h[0] || {}).JamLembur || '', orang: h, blok: b };
+    }).sort((x, y) => x.Bagian - y.Bagian);
+  }
   function timTarget(kgOrang, bagian) {
-    const per = {}; let lain = 0, training = 0;
+    const per = {}, fak = {}; let lain = 0, training = 0;
     (bagian || []).forEach((g) => {
       const lb = jamLembur(g);
       (g.orang || []).forEach((o) => {
         const n = String(o.Nama || '').trim(); if (!n) return;
         if (isLain(o)) { lain++; return; }
         if (isTraining(o)) { training++; return; }
-        per[n] = (per[n] || 0) + lb;
+        const pa = pulangAwal(g, o);
+        per[n] = (per[n] || 0) + (pa ? jamLembur({ ...g, JamSelesai: o.JamPulang }) : lb);
+        fak[n] = Math.min(fak[n] === undefined ? 1 : fak[n], faktorOrang(g, o));
       });
     });
     const nama = new Set(Object.keys(per));
     const lembur = Object.values(per).reduce((s, x) => s + x, 0);
-    return { kg: nama.size * kgOrang + lembur * kgOrang / JAM_EFEKTIF, orang: nama.size, nama, lembur, lain, training };
+    const hari = Object.values(fak).reduce((s, x) => s + x, 0);   // orang·hari penuh (pulang awal dihitung sebagian)
+    return { kg: hari * kgOrang + lembur * kgOrang / JAM_EFEKTIF, orang: nama.size, nama, lembur, lain, training, fak };
   }
   /** Tim masuk KPI produktivitas: divisi Rebagging, target 4 ton, skema bukan Training. */
   const timKpi = (tm, l) => divisiOf(tm, l) === UTAMA && targetTon(tm) >= 4 && String(tm.Skema || '').toLowerCase() !== 'training' && !String(tm.PekerjaanTim || '').trim();   // 3.8.0: tim pekerjaan lain tidak masuk KPI
@@ -147,18 +174,23 @@ const Data = (() => {
     t.tim.forEach((tm) => {
       const k = tm.IDLaporan + '|' + (tm.NamaTim || '-'); if (!hasilTim.has(k)) return;
       const l = lap[tm.IDLaporan]; if (!l || !timKpi(tm, l)) return;
-      const nama = new Map();
-      (bag.get(tm.IDTim) || []).forEach((o) => { const n = String(o.Nama || '').trim().replace(/\s+/g, ' '); if (!n || isLain(o) || isTraining(o) || BUKAN_ORANG.includes(n.toLowerCase())) return; nama.set(n.toLowerCase(), n); });
+      const nama = new Map(), fk = new Map(), plg = new Map();
+      (bag.get(tm.IDTim) || []).forEach((o) => { const n = String(o.Nama || '').trim().replace(/\s+/g, ' '); if (!n || isLain(o) || isTraining(o) || BUKAN_ORANG.includes(n.toLowerCase())) return;
+        const key = n.toLowerCase(), g = { JamMulai: o.JamMulai, JamSelesai: o.JamSelesai };
+        nama.set(key, n); fk.set(key, Math.min(fk.has(key) ? fk.get(key) : 1, faktorOrang(g, o)));   // 3.30: pulang awal → bagian hasil sesuai jam kerja
+        if (pulangAwal(g, o)) plg.set(key, String(o.JamPulang).slice(0, 5)); });
       if (!nama.size) return;
-      const kg = hasilTim.get(k) / nama.size, tgl = d10(l.Tanggal);
+      const sumF = [...fk.values()].reduce((s, x) => s + x, 0) || nama.size, tgl = d10(l.Tanggal);
       nama.forEach((n, key) => {
-        const a = out.get(key) || { nama: n, tot: 0, hari: new Set(), tim: new Map(), per: [] };
-        a.tot += kg; a.hari.add(tgl); a.tim.set(tm.NamaTim || '-', (a.tim.get(tm.NamaTim || '-') || 0) + 1);
-        a.per.push({ tgl, kg, tim: tm.NamaTim || '-', n: nama.size, hasilTim: hasilTim.get(k), IDLaporan: tm.IDLaporan });
+        const f = fk.get(key), kg = hasilTim.get(k) * f / sumF;
+        const a = out.get(key) || { nama: n, tot: 0, hari: new Set(), hk: 0, pulang: 0, tim: new Map(), per: [] };
+        a.tot += kg; a.hari.add(tgl); a.hk += f; if (plg.has(key)) a.pulang++; a.tim.set(tm.NamaTim || '-', (a.tim.get(tm.NamaTim || '-') || 0) + 1);
+        a.per.push({ tgl, kg, tim: tm.NamaTim || '-', n: nama.size, hasilTim: hasilTim.get(k), IDLaporan: tm.IDLaporan, pulang: plg.get(key) || '', f });
         out.set(key, a);
       });
     });
-    return [...out.values()].map((a) => ({ ...a, hari: a.hari.size, avg: a.tot / a.hari.size, timUtama: [...a.tim.entries()].sort((x, y) => y[1] - x[1]).map((x) => x[0]) }))
+    // 3.30: rata-rata per hari kerja penuh (8 jam). Tanpa pulang awal hk = jumlah hari, jadi angka lama tidak berubah.
+    return [...out.values()].map((a) => ({ ...a, hari: a.hari.size, avg: a.tot / (a.hk || a.hari.size), timUtama: [...a.tim.entries()].sort((x, y) => y[1] - x[1]).map((x) => x[0]) }))
       .sort((a, b) => b.avg - a.avg || b.tot - a.tot);
   }
 
@@ -508,6 +540,6 @@ const Data = (() => {
     return Object.values(m).map((s) => ({ ...s, saldo: s.masuk - s.keluar })).filter((s) => s.masuk > 0).sort((a, b) => b.saldo - a.saldo);
   }
 
-  return { stikerAuto, TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, perAnggota, orangHari, hasilKpiHari, sum, target, filterRows, groupBy,
+  return { bagianTim, pulangAwal, faktorOrang, kerjaEfektif, stikerAuto, TARGET_KG_PER_ORANG, setTargets, setBatas, batasLosses: () => BATAS_LOSSES, lossBad: (p) => p > BATAS_LOSSES + 1e-9, batasTeks: () => 'batas ' + fmt.pct(BATAS_LOSSES, 3), targetFor, getTargets: () => targets, rebagRows, hadir, perAnggota, orangHari, hasilKpiHari, sum, target, filterRows, groupBy,
     fixSL, saldoExcess, setSaldo, pakaiSaldo: () => PAKAI_SALDO, DIVISI, UTAMA, isUtama, JAM_EFEKTIF, divisiOf, targetTon, jamLuar, jamLembur, durasi, shiftNo, timTarget, timKpi, simpanan, stokBahan, sejakBersih, periodeTeks, stokProduksi, batches, reworkNet, penyesuaian, jenisKey, JENIS, isDel };
 })();

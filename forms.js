@@ -294,7 +294,7 @@ const Forms = (() => {
           <div class="field"><label>Lembur efektif</label><div style="padding-top:10px"><b data-lembur="${p}">${fmt.num(Data.jamLembur(g))} jam</b> <span class="small muted">/ orang</span></div></div>
         </div>` : ''}
         <div class="chips orang-chips">
-          ${g.orang.map((o, oi) => `<button type="button" class="chip on" data-act="orang" data-t="${ti}" data-g="${gi}" data-o="${oi}">${esc(o.Nama)}${String(o.Pekerjaan || '').trim() ? ` <small>(${esc(o.Pekerjaan)})</small>` : String(o.Tipe || '').toLowerCase() === 'training' ? ' <small>(Training)</small>' : ''} <span class="x" data-act="delOrang" data-t="${ti}" data-g="${gi}" data-o="${oi}">✕</span></button>`).join('')}
+          ${g.orang.map((o, oi) => `<button type="button" class="chip on" data-act="orang" data-t="${ti}" data-g="${gi}" data-o="${oi}">${esc(o.Nama)}${String(o.Pekerjaan || '').trim() ? ` <small>(${esc(o.Pekerjaan)})</small>` : String(o.Tipe || '').toLowerCase() === 'training' ? ' <small>(Training)</small>' : ''}${Data.pulangAwal(g, o) ? ` <small>(pulang ${esc(o.JamPulang)})</small>` : ''} <span class="x" data-act="delOrang" data-t="${ti}" data-g="${gi}" data-o="${oi}">✕</span></button>`).join('')}
           ${g.orang.length ? '' : `<span class="small muted">${Data.divisiOf(st.tim[ti]) === Data.UTAMA ? 'Belum ada anggota.' : 'Anggota opsional untuk divisi lain.'}</span>`}
         </div>
         <button type="button" class="btn sm" data-act="pickOrang" data-t="${ti}" data-g="${gi}" style="margin-top:6px">${icon('users')} Ubah anggota &amp; jam</button>
@@ -378,6 +378,14 @@ const Forms = (() => {
       });
     }
     /** 3.7.0: status personel: normal / Training / pekerjaan lain (dengan keterangan). */
+    /** 3.30: pilihan jam per 30 menit setelah jam mulai dan sebelum jam selesai bagian (lewat tengah malam ikut). */
+    function jamOpsiAntara(mulai, selesai) {
+      const mn = (v) => { const m = String(v || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+      const a = mn(mulai), b = mn(selesai); if (a === null) return [];
+      const dur = b === null ? 16 * 60 : ((b - a + 1440) % 1440 || 1440), out = [];
+      for (let d = 30; d < dur; d += 30) { const x = (a + d) % 1440; out.push(String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0')); }
+      return out;
+    }
     function aturOrang(ti, gi, oi) {
       const o = st.tim[ti].bagian[gi].orang[oi];
       const lain = !!String(o.Pekerjaan || '').trim(), tr = String(o.Tipe || '').toLowerCase() === 'training';
@@ -388,7 +396,12 @@ const Forms = (() => {
         <div id="ol" ${mode0 === 'lain' ? '' : 'hidden'}>
           <div class="field"><label>Pekerjaan (wajib)</label><input class="input" id="op" value="${esc(o.Pekerjaan || '')}" placeholder="mis. bongkar truk, bersih gudang"></div>
           <div class="field"><label>Keterangan</label><input class="input" id="oa" value="${esc(o.Alasan || '')}"></div></div>
+        <div class="field" style="margin-top:6px"><label>Jam pulang</label>${(() => { const g = st.tim[ti].bagian[gi]; const opsi = jamOpsiAntara(g.JamMulai, g.JamSelesai);
+          return `<select class="input" id="opl"><option value="">Sesuai jam tim (${esc(g.JamSelesai || '-')})</option>${opsi.map((j) => `<option ${o.JamPulang === j ? 'selected' : ''}>${j}</option>`).join('')}</select>`; })()}
+          <p class="small muted" style="margin:4px 0 0">Isi bila pulang awal. Target dan bagian hasilnya mengikuti jam kerja (0,5 ton/jam); pulang awal hanya catatan, tidak menurunkan KPI.</p></div>
+        <div class="field" id="oplA" ${o.JamPulang ? '' : 'hidden'}><label>Alasan pulang (boleh kosong)</label><input class="input" id="opa" value="${esc(o.AlasanPulang || '')}" placeholder="mis. izin keluarga"></div>
         <button class="btn primary block" id="ok">Simpan</button>`, (sh) => {
+        $('#opl', sh).onchange = (e) => { $('#oplA', sh).hidden = !e.target.value; };
         let m = mode0;
         const HINT = { normal: 'Dihitung dalam target tim.', training: 'Hadir, tidak dihitung target dan KPI produktivitas.', lain: 'Hadir tapi mengerjakan pekerjaan lain, tidak dihitung target.' };
         const upd = () => { $$('#om button', sh).forEach((b) => b.classList.toggle('on', b.dataset.m === m)); $('#ol', sh).hidden = m !== 'lain'; $('#oh', sh).textContent = HINT[m]; };
@@ -397,6 +410,8 @@ const Forms = (() => {
         $('#ok', sh).onclick = () => {
           if (m === 'lain') { const pk = $('#op', sh).value.trim(); if (!pk) return toast('Isi pekerjaannya', 'bad'); o.Pekerjaan = pk; o.Alasan = $('#oa', sh).value.trim(); if (o.Tipe === 'Training') o.Tipe = 'Harian'; }
           else { o.Pekerjaan = ''; o.Alasan = ''; o.Tipe = m === 'training' ? 'Training' : (o.Tipe === 'Training' ? (o.Skema || 'Borongan') : o.Tipe || 'Borongan'); }
+          const jp = $('#opl', sh).value;   // 3.30: jam pulang per orang
+          if (jp) { o.JamPulang = jp; o.AlasanPulang = $('#opa', sh).value.trim(); } else { delete o.JamPulang; delete o.AlasanPulang; }
           closeSheet(); saveDraft(DK, st); render();
         };
       });
@@ -622,6 +637,7 @@ const Forms = (() => {
         <div class="field"><label>Nama tim</label>
           <div class="chips">${timOpts.map((o) => `<button type="button" class="chip ${o === namaAwal ? 'on' : ''}" data-tn="${esc(o)}" ${!baru && gi > 0 ? 'disabled' : ''}>${esc(o)}</button>`).join('')}${!baru && gi > 0 ? '' : `<button type="button" class="chip ${namaAwal && !timOpts.includes(namaAwal) ? 'on' : ''}" data-tnl>+ Lainnya</button>`}</div>
           <input class="input" id="tsn" value="${esc(namaAwal)}" placeholder="Ketik nama tim, mis. H" autocomplete="off" style="margin-top:8px" ${namaAwal && !timOpts.includes(namaAwal) ? '' : 'hidden'} ${!baru && gi > 0 ? 'disabled' : ''}></div>
+        <div class="chips" id="tshift" style="margin-bottom:6px">${[['07:00', '16:00', 'Shift 1 · 07:00–16:00'], ['16:00', '01:00', 'Shift 2 · 16:00–01:00']].map(([m, x, l]) => `<button type="button" class="chip ${(g.JamMulai || '07:00') === m && (g.JamSelesai || '16:00') === x ? 'on' : ''}" data-sm="${m}" data-sx="${x}">${l}</button>`).join('')}</div>
         <div class="row2"><div class="field"><label>Jam mulai</label>${jamSelect('', g.JamMulai || '07:00', 'tsm')}</div>
           <div class="field"><label>Jam selesai</label>${jamSelect('', g.JamSelesai || '16:00', 'tss')}</div></div>
         <p class="small muted" style="margin:-4px 0 10px">Jam per 30 menit. Jam normal Shift 1 07:00–16:00, Shift 2 16:00–01:00 (9 jam termasuk istirahat 1 jam); kelebihannya dihitung lembur. Jam selesai lebih kecil dari jam mulai = lewat tengah malam.</p>
@@ -637,6 +653,10 @@ const Forms = (() => {
           if (l) { const inp = $('#tsn', sh); inp.hidden = false; inp.value = ''; $$('[data-tn],[data-tnl]', sh).forEach((x) => x.classList.toggle('on', x === l)); inp.focus(); return; }
           const c = e.target.closest('[data-tn]'); if (!c) return;
           $('#tsn', sh).value = c.dataset.tn; $('#tsn', sh).hidden = true; $$('[data-tn],[data-tnl]', sh).forEach((x) => x.classList.toggle('on', x === c)); });
+        // 3.30: jam otomatis per shift, tetap bisa diubah lewat pilihan jam
+        const tandaShift = () => $$('#tshift [data-sm]', sh).forEach((c) => c.classList.toggle('on', c.dataset.sm === $('#tsm', sh).value && c.dataset.sx === $('#tss', sh).value));
+        $('#tshift', sh).onclick = (e) => { const c = e.target.closest('[data-sm]'); if (!c) return; e.stopPropagation(); $('#tsm', sh).value = c.dataset.sm; $('#tss', sh).value = c.dataset.sx; tandaShift(); };
+        $('#tsm', sh).addEventListener('change', tandaShift); $('#tss', sh).addEventListener('change', tandaShift);
         $('#tsq', sh).oninput = (e) => { $('#tsl', sh).innerHTML = listHtml(e.target.value); };
         $('#tsl', sh).onchange = (e) => { const c = e.target; if (c.type !== 'checkbox') return; if (c.checked) pilih.add(c.value); else pilih.delete(c.value); cnt(); };
         $('#tsa', sh).onclick = () => {
